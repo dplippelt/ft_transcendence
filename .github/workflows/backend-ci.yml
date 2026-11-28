@@ -32,7 +32,7 @@ jobs:
       TWO_FACTOR_RECOVERY_HMAC_KEY: ${{ secrets.CI_TWO_FACTOR_RECOVERY_HMAC_KEY }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Validate CI secrets
         run: |
