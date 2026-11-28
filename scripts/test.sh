@@ -2,23 +2,73 @@
 
 set -euo pipefail
 
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-COMPOSE_FILE="./docker-compose.test.yml"
 COMPOSE_PROJECT="ft_transcendence-test"
 
 COMPOSE=(
 	docker compose
 	-p "$COMPOSE_PROJECT"
-	-f "$COMPOSE_FILE"
+	--env-file .env.test
+	-f docker-compose.yml
+	-f docker-compose.test.yml
 )
+
+
+generate_secret()
+{
+	python3 -c 'import secrets; print(secrets.token_hex(32))'
+}
+
+
+generate_fernet_key()
+{
+	python3 -c '
+import base64
+import secrets
+print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())
+'
+}
+
+
+prepare_test_environment()
+{
+	# Ignore exported development configuration.
+	unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD
+	unset CONTAINER_FE FE_PORT VOLUME_FE_HOST VOLUME_FE_CONTAINER
+	unset GOOGLE_CLIENT_ID
+
+	if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+		: "${SECRET_KEY:?Missing CI_SECRET_KEY}"
+		: "${TWO_FACTOR_ENCRYPTION_KEY:?Missing CI_TWO_FACTOR_ENCRYPTION_KEY}"
+		: "${TWO_FACTOR_RECOVERY_HMAC_KEY:?Missing CI_TWO_FACTOR_RECOVERY_HMAC_KEY}"
+	else
+		SECRET_KEY="${SECRET_KEY:-$(generate_secret)}"
+		TWO_FACTOR_ENCRYPTION_KEY="${TWO_FACTOR_ENCRYPTION_KEY:-$(generate_fernet_key)}"
+		TWO_FACTOR_RECOVERY_HMAC_KEY="${TWO_FACTOR_RECOVERY_HMAC_KEY:-$(generate_secret)}"
+	fi
+
+	export SECRET_KEY
+	export TWO_FACTOR_ENCRYPTION_KEY
+	export TWO_FACTOR_RECOVERY_HMAC_KEY
+}
 
 
 cleanup()
 {
-	"${COMPOSE[@]}" down --remove-orphans
-}
+	local status=$?
 
-trap cleanup EXIT
+	trap - EXIT
+
+	if ! "${COMPOSE[@]}" down --volumes --remove-orphans; then
+		echo "Failed to clean up the test environment." >&2
+		if (( status == 0 )); then
+			status=1
+		fi
+	fi
+
+	exit "$status"
+}
 
 
 run_pytest()
@@ -26,7 +76,7 @@ run_pytest()
 	local path="$1"
 	shift
 
-	"${COMPOSE[@]}" run --rm --build backend-test \
+	"${COMPOSE[@]}" run --rm --build backend \
 		python -m pytest "$path" \
 		-v \
 		--maxfail=1 \
@@ -35,53 +85,30 @@ run_pytest()
 }
 
 
-case "${1:-all}" in
+group="${1:-all}"
+shift || true
+
+case "$group" in
 	all)
-		shift || true
-		run_pytest tests "$@"
+		test_path="tests"
 		;;
 
-	auth)
-		shift
-		run_pytest tests/auth "$@"
-		;;
-
-	security)
-		shift
-		run_pytest tests/security "$@"
+	auth|security|lobby|friends|websocket)
+		test_path="tests/$group"
 		;;
 
 	two-factor)
-		shift
-		run_pytest tests/two_factor "$@"
+		test_path="tests/two_factor"
 		;;
-
-	lobby)
-		shift
-		run_pytest tests/lobby "$@"
-		;;
-    
-    friends)
-		shift
-		run_pytest tests/friends "$@"
-		;;
-
-    websocket)
-        shift
-        run_pytest tests/websocket "$@"
-        ;;
 
 	*)
-		echo "Unknown test group: $1"
-		echo
-		echo "Usage:"
-		echo "  $0 all"
-		echo "  $0 auth"
-		echo "  $0 security"
-		echo "  $0 two-factor"
-		echo "  $0 lobby"
-        echo "  $0 friends"
-        echo "  $0 websocket"
+		echo "Unknown test group: $group" >&2
+		echo "Usage: $0 {all|auth|security|two-factor|lobby|friends|websocket}" >&2
 		exit 1
 		;;
 esac
+
+prepare_test_environment
+trap cleanup EXIT
+
+run_pytest "$test_path" "$@"

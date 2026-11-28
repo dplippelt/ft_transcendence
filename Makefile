@@ -71,7 +71,7 @@ stop:
 
 test-all: test test-frontend
 
-test: ensure-env
+test:
 	./scripts/test.sh all
 
 test-auth:
@@ -89,7 +89,7 @@ test-lobby:
 test-friends:
 	./scripts/test.sh friends
 
-test-websocket: ensure-env
+test-websocket:
 	./scripts/test.sh websocket
 
 test-frontend: ensure-env

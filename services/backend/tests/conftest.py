@@ -26,7 +26,7 @@ def check_test_database():
         url.get_backend_name() != "postgresql"
         or url.database != "game_test_db"
         or url.username != "test_user"
-        or url.host not in ("db-test", "localhost", "127.0.0.1")
+        or url.host not in ("db", "localhost", "127.0.0.1")
     ):
         pytest.fail( "Tests must run against the dedicated PostgreSQL test database.")
 

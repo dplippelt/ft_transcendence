@@ -1,6 +1,7 @@
 .claude/
 
 .env.secrets
+!.env.test
 
 # Python generated files
 __pycache__/

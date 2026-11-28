@@ -5,7 +5,9 @@ on:
     paths:
       - "services/backend/**"
       - ".github/workflows/backend-ci.yml"
+      - "docker-compose.yml"
       - "docker-compose.test.yml"
+      - ".env.test"
       - "scripts/test.sh"
       - "Makefile"
   push:
@@ -14,7 +16,9 @@ on:
     paths:
       - "services/backend/**"
       - ".github/workflows/backend-ci.yml"
+      - "docker-compose.yml"
       - "docker-compose.test.yml"
+      - ".env.test"
       - "scripts/test.sh"
       - "Makefile"
 
@@ -22,14 +26,27 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
+    env:
+      SECRET_KEY: ${{ secrets.CI_SECRET_KEY }}
+      TWO_FACTOR_ENCRYPTION_KEY: ${{ secrets.CI_TWO_FACTOR_ENCRYPTION_KEY }}
+      TWO_FACTOR_RECOVERY_HMAC_KEY: ${{ secrets.CI_TWO_FACTOR_RECOVERY_HMAC_KEY }}
+
     steps:
       - uses: actions/checkout@v4
+
+      - name: Validate CI secrets
+        run: |
+          : "${SECRET_KEY:?Missing CI_SECRET_KEY}"
+          : "${TWO_FACTOR_ENCRYPTION_KEY:?Missing CI_TWO_FACTOR_ENCRYPTION_KEY}"
+          : "${TWO_FACTOR_RECOVERY_HMAC_KEY:?Missing CI_TWO_FACTOR_RECOVERY_HMAC_KEY}"
 
       - name: Ruff
         run: |
           docker compose -p ft_transcendence-test \
+            --env-file .env.test \
+            -f docker-compose.yml \
             -f docker-compose.test.yml \
-            run --rm --no-deps --build backend-test \
+            run --rm --no-deps --build backend \
             python -m ruff check app tests
 
       - name: Pytest
@@ -39,5 +56,7 @@ jobs:
         if: always()
         run: |
           docker compose -p ft_transcendence-test \
+            --env-file .env.test \
+            -f docker-compose.yml \
             -f docker-compose.test.yml \
-            down --remove-orphans
+            down --volumes --remove-orphans
