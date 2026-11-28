@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 from itertools import count
+import math
 
 from app.game.combat import executor
 from app.game.combat.card import Card, Operator
@@ -187,7 +188,7 @@ class CombatManager:
             return False
 
         combo = executor.combo_for(cards)
-        if combo is None or self.target_numbers[combo - 1] != result:
+        if combo is None or not math.isclose(self.target_numbers[combo - 1], result):
             self._add_event(PlayMissedEvent(
                 seq=next(self._event_seq),
                 tick=tick,
