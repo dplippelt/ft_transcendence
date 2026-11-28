@@ -554,7 +554,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
 
     useEffect(() =>
     {
-        if (!canUseLobbies || !auth.accessToken || auth.user?.id === undefined)
+        if (!canUseLobbies)
             return;
 
         const unsubscribeOpen = subscribeOpen(() =>

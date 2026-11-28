@@ -160,20 +160,18 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
   {
     EventBus.emit(GameEvent.gameVis, isGameURL);
 
-    function preserveGame() : boolean {
-    if ( matchPath(RoutePath.playerProfile, location.pathname) )
-        return true;
-    
-    switch ( location.pathname )
-    {
-        case RoutePath.game:
-        case RoutePath.friends:
-        case RoutePath.profile:
-        case RoutePath.howToPlay:
-            return true;
-        default:
-            return false;
-    }
+      function preserveGame(): boolean
+      {
+        switch ( location.pathname )
+        {
+            case RoutePath.game:
+            case RoutePath.friends:
+            case RoutePath.profile:
+            case RoutePath.howToPlay:
+                return true;
+            default:
+                return Boolean(matchPath(RoutePath.playerProfile, location.pathname));
+        }
     }
 
     function navToValidGameUrl() {
