@@ -125,12 +125,8 @@ fre: fclean setup check up
 .PHONY: ensure-env rotate-2fa-key \
 	setup build check check-frontend check-backend \
 	lint-backend lint-backend-fix dead-code \
-<<<<<<< HEAD
-	test test-auth test-security test-2fa test-lobby test-friends\
-=======
 	test test-auth test-security test-2fa test-lobby \
 	test-friends test-websocket \
 	test-frontend test-frontend-contexts test-all \
->>>>>>> master
 	migrate-db check-users-table check-2fa-migration \
 	up down start stop restart reset-db re clean fclean fre
