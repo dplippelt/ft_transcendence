@@ -15,6 +15,7 @@ import { MenuTitle } from "../../components/PageTitle";
 import noAvatar from "../../assets/no_avatar.png";
 import sharedStyle from "./Tab.module.scss";
 import styles from "./PublicProfile.module.scss";
+import SideBar from "../../components/SideBar";
 
 interface IProfileResult
 {
@@ -112,6 +113,7 @@ export default function PublicProfile()
                 <BottomButtons>
                     <BackButton fallback={RoutePath.friends} />
                 </BottomButtons>
+                <SideBar />
             </Page>
         </>
     );
