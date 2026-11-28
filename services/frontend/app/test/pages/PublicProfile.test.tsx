@@ -35,9 +35,13 @@ vi.mock("../../src/contexts/FriendsContext", () => ({
     }),
 }));
 
-// The page itself is under test; unrelated shared button dependencies are not.
+// The page itself is under test; shared navigation and chat dependencies are not.
 vi.mock("../../src/components/Buttons", () => ({
     BackButton: () => <button type="button">Back</button>,
+}));
+
+vi.mock("../../src/components/SideBar", () => ({
+    default: () => <aside data-testid="sidebar" />,
 }));
 
 const player: PublicUser = {
@@ -103,6 +107,7 @@ describe("PublicProfile", () =>
         expect(container.textContent).toContain("Bob");
         expect(container.textContent).toContain("Not friends");
         expect(container.textContent).not.toContain("Status:");
+        expect(container.querySelector('[data-testid="sidebar"]')).not.toBeNull();
         expect(mocks.getUserProfile).toHaveBeenCalledExactlyOnceWith(2, "token");
     });
 

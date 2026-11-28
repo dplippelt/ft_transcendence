@@ -24,6 +24,10 @@ const apiMock = vi.hoisted(() => ({
     removeFriend: vi.fn(),
 }));
 
+const authApiMock = vi.hoisted(() => ({
+    getWebSocketTicket: vi.fn(),
+}));
+
 const chatMock = vi.hoisted(() => ({
     addChatHistoryEntry: vi.fn(),
     removeChatHistoryEntry: vi.fn(),
@@ -42,8 +46,9 @@ vi.mock("../../src/api/friendsApi", async (importOriginal) => ({
     ...apiMock,
 }));
 
-vi.mock("../../src/api/http", () => ({
-    getWsUrl: (path: string) => `ws://localhost:8000${path}`,
+vi.mock("../../src/api/authApi", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../src/api/authApi")>(),
+    ...authApiMock,
 }));
 
 class MockWebSocket extends EventTarget
@@ -152,6 +157,11 @@ describe("Friends presence", () =>
         apiMock.getIncomingFriendRequests.mockReset().mockResolvedValue([]);
         apiMock.getOutgoingFriendRequests.mockReset().mockResolvedValue([]);
         apiMock.removeFriend.mockReset().mockResolvedValue(undefined);
+        // Each connection attempt must receive a fresh single-use ticket.
+        authApiMock.getWebSocketTicket.mockReset().mockImplementation(async () => ({
+            ticket: `test-ticket-${authApiMock.getWebSocketTicket.mock.calls.length}`,
+            expires_in: 30,
+        }));
         MockWebSocket.instances = [];
         vi.stubGlobal("WebSocket", MockWebSocket);
         vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -178,6 +188,7 @@ describe("Friends presence", () =>
         expect(apiMock.getFriends).not.toHaveBeenCalled();
         expect(apiMock.getIncomingFriendRequests).not.toHaveBeenCalled();
         expect(apiMock.getOutgoingFriendRequests).not.toHaveBeenCalled();
+        expect(authApiMock.getWebSocketTicket).not.toHaveBeenCalled();
         expect(MockWebSocket.instances).toHaveLength(0);
 
         authMock.current.auth.user.username = "alice";
@@ -186,6 +197,7 @@ describe("Friends presence", () =>
         expect(apiMock.getFriends).toHaveBeenCalledTimes(1);
         expect(apiMock.getIncomingFriendRequests).toHaveBeenCalledTimes(1);
         expect(apiMock.getOutgoingFriendRequests).toHaveBeenCalledTimes(1);
+        expect(authApiMock.getWebSocketTicket).toHaveBeenCalledTimes(1);
         expect(MockWebSocket.instances).toHaveLength(1);
         expect(context.friends["2"].isOnline).toBe(false);
     });
@@ -230,6 +242,8 @@ describe("Friends presence", () =>
             await vi.advanceTimersByTimeAsync(3000);
         });
 
+        expect(authApiMock.getWebSocketTicket).toHaveBeenCalledTimes(2);
+        expect(MockWebSocket.instances).toHaveLength(2);
         apiMock.getFriends.mockResolvedValue(friendList(true));
         apiMock.getIncomingFriendRequests.mockResolvedValue([pendingRequest(7, 3)]);
         await act(async () => { MockWebSocket.instances[1].open(); });
