@@ -1,12 +1,12 @@
+import math
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 from itertools import count
-import math
 
 from app.game.combat import executor
-from app.game.combat.card import Card, Operator
+from app.game.combat.card import Card, Number, Operator
 from app.game.combat.card_deck import DEFAULT_DECK_CONFIG, CardDeck, CardDeckConfig
 from app.game.combat.card_hand import CardHand
 from app.game.combat.turn_manager import TurnConfig, TurnManager
@@ -69,7 +69,7 @@ class CombatManager:
         self.config = config
 
         self.result: CombatResult | None = None
-        self.target_numbers: list[executor.Number | None] = [None, None, None]
+        self.target_numbers: list[Number | None] = [None, None, None]
 
         self._deck = CardDeck(operators, config.deck)
         self._hand = CardHand(config.hand_size)
