@@ -1,0 +1,9 @@
+@use '../../variables' as *;
+
+.inputWarning
+{
+	text-align: center;
+	font-family: $text-font;
+	font-size: 0.8rem;
+	font-weight: 800;
+}

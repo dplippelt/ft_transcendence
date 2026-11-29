@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { useState } from "react";
 import styles from "./LandingPage.module.scss"
 import { AppTitle } from "../../components/PageTitle";
 import { MenuButtons } from "../../components/ButtonContainers";
@@ -6,6 +7,15 @@ import Background from "../../components/Background";
 import Page from "../../components/Page";
 import { MenuButton } from "../../components/Buttons";
 import { buildRoute, DEFAULT_OPS_MASK, GameType, getPathToGame, RouteParamKey, RouteParamValue, RoutePath } from "../../utils/utils";
+import useHasKeyboard from "../../hooks/useHasKeyboard";
+import InputWarningPopup from "./InputWarningPopup";
+
+const INPUT_WARNING_DISMISSED_KEY = "inputWarningDismissed";
+
+function isInputWarningDismissed() : boolean
+{
+	return sessionStorage.getItem(INPUT_WARNING_DISMISSED_KEY) === "true";
+}
 
 function GameDescription()
 {
@@ -35,6 +45,15 @@ function Buttons()
 
 export default function LandingPage()
 {
+	const hasKeyboard = useHasKeyboard();
+	const [warningDismissed, setWarningDismissed] = useState<boolean>(isInputWarningDismissed);
+
+	function handleDismissWarning()
+	{
+		setWarningDismissed(true);
+		sessionStorage.setItem(INPUT_WARNING_DISMISSED_KEY, "true");
+	}
+
 	return (
 		<>
 			<Background />
@@ -42,6 +61,7 @@ export default function LandingPage()
 				<AppTitle />
 				<GameDescription />
 				<Buttons />
+				{ !hasKeyboard && !warningDismissed && <InputWarningPopup onDismiss={handleDismissWarning} /> }
 			</Page>
 		</>
 
