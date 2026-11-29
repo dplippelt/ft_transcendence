@@ -11,7 +11,7 @@ export default function Equation()
 
       To deal damage to the enemy build an equation from your cards that results in one of the target numbers.<br/>
       <br/>
-      To start building you equation, pick a card from your hand to move it to the selected cards. Click it again to take it back out.<br/>
+      To start building your equation, pick a card from your hand to move it to the selected cards. Click it again to take it back out.<br/>
       <br/>
       <img className={styles.image} src={equation_1} alt="Picking a card 1"></img><br/>
       An equation always alternates number and operators. It always starts and ends with a number.<br/>
