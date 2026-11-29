@@ -8,6 +8,7 @@ from app.schemas.combat import CombatPlayerStatus, CombatResult
 from app.schemas.game import (
     Action,
     ActionType,
+    Direction,
     Enemy,
     GameSnapshot,
     GameState,
@@ -17,12 +18,13 @@ from app.schemas.game import (
 )
 
 # Combat starts as soon as a player joins, until combat can start from collisions.
-DEBUG_AUTO_COMBAT = True # TODO: remove when the dungeon / enemies are in the game loop
+DEBUG_AUTO_COMBAT = False # TODO: remove when the dungeon / enemies are in the game loop
+DEBUG_ACTIONS_ENABLED = True # TODO: remove when combats start from enemy collisions
 
 # Keep a finished combat in the snapshot for a while, so the client sees combat_end.
 from app.game.combat.combat_manager import TICKS_PER_SECOND
 
-FINISHED_COMBAT_TICKS = 3 * TICKS_PER_SECOND
+FINISHED_COMBAT_TICKS = 1 * TICKS_PER_SECOND
 
 
 class GameSimulation:
@@ -81,13 +83,25 @@ class GameSimulation:
                 combat.play_cards(action.cards, self.tick_id)
             case ActionType.DRAW_CARD if combat:
                 combat.redraw(self.tick_id)
-            # case ActionType.MOVE:
+            case ActionType.MOVE if DEBUG_ACTIONS_ENABLED and combat is None:
+                self._debug_move(self.players[user_id], action.direction)
             # case ActionType.LEAVE:
+            case ActionType.DEBUG_START_COMBAT:
+                if DEBUG_ACTIONS_ENABLED and combat is None and self.players[user_id].state & PlayerState.ALIVE:
+                    self._start_combat(user_id)
             case _:
                 pass
 
+    def _debug_move(self, player: Player, direction: Direction) -> None:
+        DEBUG_MOVE_SPEED = 4
+        dx = int(Direction.RIGHT in direction) - int(Direction.LEFT in direction)
+        dy = int(Direction.DOWN in direction) - int(Direction.UP in direction)
+        player.x += dx * DEBUG_MOVE_SPEED
+        player.y += dy * DEBUG_MOVE_SPEED
+
     def _start_combat(self, user_id: int) -> None:
         player = self.players[user_id]
+        # TODO: max_hp should come from Player.max_hp (add it to the Player model in the final PR)
         combat = CombatManager(
             combat_id=str(uuid4()),
             player_id=player.player_id,
@@ -177,6 +191,7 @@ class GameSimulation:
         return GameSnapshot(
             type="game.snapshot",
             game_id=self.game_id,
+            ticks_per_second=TICKS_PER_SECOND,
             tick_id=self.tick_id,
             state=self.game_state,
             dungeon_seed=self.dungeon_seed,
