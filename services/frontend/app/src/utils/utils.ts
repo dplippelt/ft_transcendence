@@ -30,7 +30,6 @@ export enum PopupType
     editPassword,
     twoFactor,
     createLobby,
-    localCoop,
     operatorSelection,
 }
 
