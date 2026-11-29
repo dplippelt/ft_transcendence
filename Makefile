@@ -71,25 +71,25 @@ stop:
 
 test-all: test test-frontend
 
-test: ensure-env
+test:
 	./scripts/test.sh all
 
-test-auth: ensure-env
+test-auth:
 	./scripts/test.sh auth
 
-test-security: ensure-env
+test-security:
 	./scripts/test.sh security
 
-test-2fa: ensure-env
+test-2fa:
 	./scripts/test.sh two-factor
 
-test-lobby: ensure-env
+test-lobby:
 	./scripts/test.sh lobby
 
-test-friends: ensure-env
+test-friends:
 	./scripts/test.sh friends
 
-test-websocket: ensure-env
+test-websocket:
 	./scripts/test.sh websocket
 
 test-frontend: ensure-env
