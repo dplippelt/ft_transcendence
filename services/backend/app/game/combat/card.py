@@ -1,6 +1,7 @@
 import uuid
 from enum import StrEnum
 
+type Number = int | float
 
 class Operator(StrEnum):
     PLUS = "+"
@@ -9,7 +10,7 @@ class Operator(StrEnum):
     DIVIDE = "/"
     MODULO = "mod"
 
-type CardValue = int | Operator
+type CardValue = Number | Operator
 
 class Card:
     def __init__(

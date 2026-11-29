@@ -1,3 +1,4 @@
+import math
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -5,7 +6,7 @@ from enum import Enum
 from itertools import count
 
 from app.game.combat import executor
-from app.game.combat.card import Card, Operator
+from app.game.combat.card import Card, Number, Operator
 from app.game.combat.card_deck import DEFAULT_DECK_CONFIG, CardDeck, CardDeckConfig
 from app.game.combat.card_hand import CardHand
 from app.game.combat.turn_manager import TurnConfig, TurnManager
@@ -68,7 +69,7 @@ class CombatManager:
         self.config = config
 
         self.result: CombatResult | None = None
-        self.target_numbers: list[executor.Number | None] = [None, None, None]
+        self.target_numbers: list[Number | None] = [None, None, None]
 
         self._deck = CardDeck(operators, config.deck)
         self._hand = CardHand(config.hand_size)
@@ -190,7 +191,7 @@ class CombatManager:
             return False
 
         combo = executor.combo_for(cards)
-        if combo is None or self.target_numbers[combo - 1] != result:
+        if combo is None or not math.isclose(self.target_numbers[combo - 1], result):
             self._add_event(PlayMissedEvent(
                 seq=next(self._event_seq),
                 tick=tick,

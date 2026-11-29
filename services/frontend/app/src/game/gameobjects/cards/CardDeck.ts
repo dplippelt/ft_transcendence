@@ -1,6 +1,5 @@
 import { gRandom } from "../../map/random";
-import type { CardValue } from "./CardBase";
-import { OPERATORS } from "./CardBase";
+import { type CardValue, OPERATORS } from "./CardBase";
 
 interface CardDeckConfig {
   amount: number;

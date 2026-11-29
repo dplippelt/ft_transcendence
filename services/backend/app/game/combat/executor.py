@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from enum import IntEnum
 from itertools import permutations
 
-from app.game.combat.card import Card, CardValue, Operator
+from app.game.combat.card import Card, CardValue, Number, Operator
 from app.game.combat.card_deck import shuffle
 
 
@@ -19,8 +19,6 @@ DAMAGE_TO_ENEMY: dict[ExecuteCombo, int] = {
 }
 
 _RANDOM_FORMULA_TRIES = 3
-
-type Number = int | float
 
 
 def _split_hand_in_numbers_and_operators(cards: list[Card]) -> tuple[list[Card], list[Card]]:
@@ -78,7 +76,7 @@ def _is_valid_card_combination(cards: list[Card]) -> bool:
     for i in range(2, len(cards), 2):
         operator = cards[i - 1]
         number = cards[i]
-        if operator.is_division_operator() and number == 0:
+        if operator.is_division_operator() and number.value == 0:
             return False
     return True
 
@@ -151,6 +149,10 @@ def _evaluate_high_precedence(cards: list[Card]) -> list[CardValue] | None:
         operator = values.pop()
         previous = values.pop()
 
+        assert not isinstance(previous, Operator)
+        assert isinstance(operator, Operator)
+        assert not isinstance(current, Operator)
+
         match operator:
             case Operator.MULTIPLY:
                 values.append(previous * current)
@@ -167,12 +169,16 @@ def _evaluate_high_precedence(cards: list[Card]) -> list[CardValue] | None:
 
     return values
 
-def _evaluate_low_precedence(vales: list[CardValue]) -> Number:
-    result = vales[0]
+def _evaluate_low_precedence(values: list[CardValue]) -> Number:
+    result = values[0]
 
-    for i in range(2, len(vales), 2):
-        current = vales[i]
-        operator = vales[i - 1]
+    for i in range(2, len(values), 2):
+        current = values[i]
+        operator = values[i - 1]
+
+        assert not isinstance(result, Operator)
+        assert not isinstance(current, Operator)
+        assert isinstance(operator, Operator)
 
         match operator:
             case Operator.PLUS:
