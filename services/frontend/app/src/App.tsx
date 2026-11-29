@@ -17,13 +17,10 @@ import LobbyInviteNotifications from "./components/LobbyInviteNotifications";
 import RequireUsernameRoute from "./components/RequireUsernameRoute";
 import CompleteProfile from "./pages/Profile/CompleteProfile";
 import MultiGameLauncher from "./components/MultiGameLauncher"
-// import GameOver from "./pages/GameOver/GameOver"
+import KeyboardWarning from "./components/KeyboardWarning";
 
 export default function App()
 {
-  //  References to the PhaserGame component (game and scene are exposed)
-  // const phaserRef = useRef<IRefPhaserGame | null>(null);
-
   // Event emitted from the PhaserGame component
   const currentScene = (scene: Phaser.Scene) => {
     console.log(`current loaded scene: ${scene.scene.key}`);
@@ -53,6 +50,7 @@ export default function App()
       </Routes>
       <LobbyInviteNotifications />
       <MultiGameLauncher />
+      <KeyboardWarning />
     </BrowserRouter>
   )
 }

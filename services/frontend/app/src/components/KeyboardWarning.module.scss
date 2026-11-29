@@ -1,6 +1,6 @@
-@use '../../variables' as *;
+@use '../variables' as *;
 
-.inputWarning
+.keyboardWarning
 {
 	text-align: center;
 	font-family: $text-font;
