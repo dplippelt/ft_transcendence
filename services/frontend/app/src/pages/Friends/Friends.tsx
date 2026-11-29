@@ -14,6 +14,7 @@ import Popup from "../../components/Popup";
 import AddFriendPopup from "./AddFriendPopup";
 import RemoveFriendPopup from "./RemoveFriendPopup";
 import InviteFriendPopup from "./InviteFriendPopup";
+import FriendRequests from "./FriendRequests";
 import { useFriends } from "../../contexts/FriendsContext";
 
 interface IButtons
@@ -89,6 +90,7 @@ export default function Friends()
 				{ popupType === PopupType.addFriend && <Popup> <AddFriendPopup setPopupType={setPopupType} /> </Popup> }
 				{ popupType === PopupType.removeFriend && <Popup> <RemoveFriendPopup setPopupType={setPopupType} /> </Popup> }
 				{ popupType === PopupType.inviteFriend && <Popup> <InviteFriendPopup setPopupType={setPopupType} /> </Popup> }
+				{ popupType === PopupType.friendRequests && <Popup> <FriendRequests setPopupType={setPopupType} /> </Popup> }
 			</Page>
 		</>
 	);

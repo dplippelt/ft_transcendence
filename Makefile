@@ -98,6 +98,12 @@ test-frontend: ensure-env
 test-frontend-contexts: ensure-env
 	$(COMPOSE) run --rm frontend npm test -- test/contexts
 
+test-frontend-components: ensure-env
+	$(COMPOSE) run --rm frontend npm test -- test/components
+
+test-frontend-pages: ensure-env
+	$(COMPOSE) run --rm frontend npm test -- test/pages
+
 reset-db: ensure-env
 	$(MAKE) down || true
 	docker volume rm $(POSTGRES_VOLUME) 2>/dev/null || true

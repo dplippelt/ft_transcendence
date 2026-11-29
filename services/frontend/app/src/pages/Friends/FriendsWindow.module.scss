@@ -8,6 +8,7 @@
 
 	max-width: max(300px, 40%);
 	row-gap: 0.2rem;
+	grid-template-rows: auto minmax(0, 1fr);
 	padding: 1rem;
 	font-size: 0.7rem;
 	margin-right: 0rem;
@@ -19,10 +20,48 @@
 	}
 }
 
+.header
+{
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 0.3rem;
+	margin-bottom: 0.5rem;
+}
+
 .friendsListTitle
 {
 	font-size: 0.9rem;
-	justify-self: center;
 	border-bottom: 1px solid $primary-text-color;
-	margin-bottom: 0.5rem;
+}
+
+.requestsButton
+{
+	display: inline-flex;
+	align-items: center;
+	background-color: $button-v1-bg-color;
+	gap: 0.25rem;
+	padding: 0.2rem 0.3rem;
+	font-size: 0.6rem;
+	margin-left: auto;
+
+	&:hover
+	{
+		background-color: $button-v1-hover-bg-color;
+	}
+}
+
+.requestCount
+{
+	display: inline-grid;
+	place-items: center;
+	background-color: $moss-green-light;
+	color: $moss-green-darker;
+	min-width: 0.85rem;
+	height: 0.85rem;
+	padding-inline: 0.15rem;
+	border-radius: 0.5rem;
+	font-family: $button-font;
+	font-weight: bold;
 }

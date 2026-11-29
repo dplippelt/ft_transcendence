@@ -4,10 +4,10 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ErrorCode, bad_request, forbidden, not_found
-from app.db.utils import commit_or_bad_request
 from app.models.friend_request import FriendRequest
 from app.models.friendship import Friendship
 from app.models.user import User
+from app.schemas.friend import FriendRequestResponse
 from app.services.friend_notification_service import notify_friend_change
 
 PENDING = "pending"
@@ -35,11 +35,31 @@ def get_existing_friend_request(db: Session, user_a_id: int, user_b_id: int,) ->
             FriendRequest.pair_user_a_id == pair_user_a_id,
             FriendRequest.pair_user_b_id == pair_user_b_id,
         )
+        .with_for_update()
         .first()
     )
 
 
-def handle_existing_friend_request(db: Session, existing_request: FriendRequest, current_user: User, recipient: User,) -> FriendRequest:
+def snapshot_friend_request(db: Session, friend_request: FriendRequest) -> FriendRequestResponse:
+    # A concurrent cancellation/removal can delete the row as soon as
+    # commit releases its lock. Build the response before that happens.
+    db.flush()
+    db.refresh(friend_request)
+    return FriendRequestResponse.model_validate(friend_request)
+
+
+def commit_friend_request(db: Session, friend_request: FriendRequest, detail: str) -> FriendRequestResponse:
+    try:
+        response = snapshot_friend_request(db, friend_request)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise bad_request(detail)
+
+    return response
+
+
+def handle_existing_friend_request(db: Session, existing_request: FriendRequest, current_user: User, recipient: User,) -> FriendRequestResponse:
     if existing_request.status == ACCEPTED:
         raise bad_request("Users are already friends.", code=ErrorCode.ALREADY_FRIENDS)
 
@@ -67,14 +87,13 @@ def handle_existing_friend_request(db: Session, existing_request: FriendRequest,
                 recipient.id
         }
         
-        commit_or_bad_request(
+        response = commit_friend_request(
             db,
+            existing_request,
             "Friend request could not be sent.",
         )
-        notify_friend_change(affected_user_ids)
-        db.refresh(existing_request)
-
-        return existing_request
+        notify_friend_change(affected_user_ids, "friend_requests_changed")
+        return response
 
     raise bad_request("Invalid friend request state.", code=ErrorCode.INVALID_FRIEND_REQUEST_STATE)
 
@@ -115,6 +134,7 @@ def require_pending_received_request(db: Session, request_id: int, current_user_
     friend_request = (
         db.query(FriendRequest)
         .filter(FriendRequest.id == request_id)
+        .with_for_update()
         .first()
     )
 
@@ -130,7 +150,7 @@ def require_pending_received_request(db: Session, request_id: int, current_user_
     return friend_request
 
 
-def accept_pending_friend_request(db: Session, friend_request: FriendRequest,) -> FriendRequest:
+def accept_pending_friend_request(db: Session, friend_request: FriendRequest,) -> FriendRequestResponse:
     friend_request.status = ACCEPTED
     friend_request.responded_at = utc_now()
 
@@ -143,17 +163,17 @@ def accept_pending_friend_request(db: Session, friend_request: FriendRequest,) -
         friend_request.requester_id,
         friend_request.recipient_id
     }
-    commit_or_bad_request(
+    response = commit_friend_request(
         db,
+        friend_request,
         "Friend request could not be accepted.",
     )
 
-    notify_friend_change(affected_user_ids)
-    db.refresh(friend_request)
-    return friend_request
+    notify_friend_change(affected_user_ids, "friendship_changed")
+    return response
 
 
-def send_friend_request(db: Session, current_user: User, recipient: User,) -> FriendRequest:
+def send_friend_request(db: Session, current_user: User, recipient: User,) -> FriendRequestResponse:
     if recipient.id == current_user.id:
         raise bad_request("You cannot send a friend request to yourself.", code=ErrorCode.CANNOT_ADD_SELF)
 
@@ -195,6 +215,7 @@ def send_friend_request(db: Session, current_user: User, recipient: User,) -> Fr
     }
 
     try:
+        response = snapshot_friend_request(db, friend_request)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -215,13 +236,11 @@ def send_friend_request(db: Session, current_user: User, recipient: User,) -> Fr
 
         raise bad_request("Friend request already exists.", code=ErrorCode.FRIEND_REQUEST_ALREADY_SENT)
 
-    notify_friend_change(affected_user_ids)
-    db.refresh(friend_request)
-
-    return friend_request
+    notify_friend_change(affected_user_ids, "friend_requests_changed")
+    return response
 
 
-def accept_friend_request(db: Session, request_id: int, current_user: User,) -> FriendRequest:
+def accept_friend_request(db: Session, request_id: int, current_user: User,) -> FriendRequestResponse:
     friend_request = require_pending_received_request(
         db,
         request_id,
@@ -235,7 +254,7 @@ def accept_friend_request(db: Session, request_id: int, current_user: User,) -> 
     )
 
 
-def reject_friend_request(db: Session, request_id: int, current_user: User,) -> FriendRequest:
+def reject_friend_request(db: Session, request_id: int, current_user: User,) -> FriendRequestResponse:
     friend_request = require_pending_received_request(
         db,
         request_id,
@@ -251,17 +270,17 @@ def reject_friend_request(db: Session, request_id: int, current_user: User,) -> 
     friend_request.status = REJECTED
     friend_request.responded_at = utc_now()
 
+    response = snapshot_friend_request(db, friend_request)
     db.commit()
-    notify_friend_change(affected_user_ids)
-    db.refresh(friend_request)
-
-    return friend_request
+    notify_friend_change(affected_user_ids, "friend_requests_changed")
+    return response
 
 
 def cancel_friend_request(db: Session, request_id: int, current_user: User,) -> None:
     friend_request = (
         db.query(FriendRequest)
         .filter(FriendRequest.id == request_id)
+        .with_for_update()
         .first()
     )
 
@@ -283,13 +302,21 @@ def cancel_friend_request(db: Session, request_id: int, current_user: User,) -> 
     db.delete(friend_request)
     db.commit()
 
-    notify_friend_change(affected_user_ids)
+    notify_friend_change(affected_user_ids, "friend_requests_changed")
 
 
 def remove_friend(db: Session, current_user: User, friend_id: int) -> None:
     if friend_id == current_user.id:
         raise bad_request("You cannot remove yourself as a friend.", code=ErrorCode.CANNOT_REMOVE_SELF)
 
+    # Lock the request before checking/deleting the friendship, matching the
+    # ordering used when a pending request is accepted. 
+    existing_request = get_existing_friend_request(
+        db,
+        current_user.id,
+        friend_id,
+    )
+    
     friendship = get_friendship(
         db,
         current_user.id,
@@ -303,11 +330,6 @@ def remove_friend(db: Session, current_user: User, friend_id: int) -> None:
     
     if friendship is None:
         raise not_found("Friendship not found.", code=ErrorCode.FRIENDSHIP_NOT_FOUND)
-    existing_request = get_existing_friend_request(
-        db,
-        current_user.id,
-        friend_id,
-    )
 
     db.delete(friendship)
 
@@ -315,4 +337,4 @@ def remove_friend(db: Session, current_user: User, friend_id: int) -> None:
         db.delete(existing_request)
 
     db.commit()
-    notify_friend_change(affected_user_ids)
+    notify_friend_change(affected_user_ids, "friendship_changed")

@@ -73,6 +73,7 @@ interface IActionButton
 interface IOpenSideBarButton
 {
 	hasNewMsg: boolean;
+	requestCount: number;
 	onClick: () => void;
 }
 
@@ -218,18 +219,17 @@ export function RemoveFriendButton( { onClick } : IActionButton )
 	);
 }
 
-export function OpenSideBarButton( { hasNewMsg, onClick } : IOpenSideBarButton )
+export function OpenSideBarButton( { hasNewMsg, requestCount, onClick } : IOpenSideBarButton )
 {
-	if ( hasNewMsg )
-		return (
-			<button className={styles.sideBarButton} type="button" aria-label="Toggle chat side bar" title="Toggle chat" onClick={onClick}>
-				<MessageCircleWarning size={30} className={styles.newMsgGlow} />
-			</button>
-		);
+	const label = "Toggle chat side bar" + (hasNewMsg ? ", unread chat messages" : "") +
+		(requestCount > 0 ? `, ${requestCount} pending friend requests` : "");
 
 	return (
-		<button className={styles.sideBarButton} type="button" aria-label="Toggle chat side bar" title="Toggle chat" onClick={onClick}>
-			<MessageCircle size={30} />
+		<button className={styles.sideBarButton} type="button" aria-label={label} title={label} onClick={onClick}>
+			{ hasNewMsg
+				? <MessageCircleWarning size={30} className={styles.newMsgGlow} />
+				: <MessageCircle size={30} /> }
+			{ requestCount > 0 && <span className={styles.sideBarRequestCount}>{requestCount > 99 ? "99+" : requestCount}</span> }
 		</button>
 	);
 }
