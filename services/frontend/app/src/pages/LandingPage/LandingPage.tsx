@@ -44,6 +44,5 @@ export default function LandingPage()
 				<Buttons />
 			</Page>
 		</>
-
 	)
 }
