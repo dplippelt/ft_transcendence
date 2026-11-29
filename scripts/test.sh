@@ -101,6 +101,26 @@ case "$group" in
 		test_path="tests/two_factor"
 		;;
 
+	lobby)
+		shift
+		run_pytest tests/lobby "$@"
+		;;
+    
+    friends)
+		shift
+		run_pytest tests/friends "$@"
+		;;
+
+    websocket)
+        shift
+        run_pytest tests/websocket "$@"
+        ;;
+
+	combat)
+		shift
+		run_pytest tests/game/combat "$@"
+		;;
+
 	*)
 		echo "Unknown test group: $group" >&2
 		echo "Usage: $0 {all|auth|security|two-factor|lobby|friends|websocket}" >&2
