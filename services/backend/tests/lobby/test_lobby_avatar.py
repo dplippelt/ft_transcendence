@@ -1,4 +1,5 @@
 from base64 import b64decode
+from unittest.mock import AsyncMock, call
 
 import pytest
 from fastapi.staticfiles import StaticFiles
@@ -50,7 +51,8 @@ def test_lobby_broadcasts_updated_member_avatar(
     old_avatar = upload_avatar(avatar_client, guest.id, guest_headers)
     assert old_avatar.status_code == 200
     old_url = old_avatar.json()["avatar_url"]
-    assert messages == []  # The guest isn't a lobby member yet.
+    # The guest isn't a lobby member yet.
+    assert messages == [{"type": "public_profile_changed", "user_id": guest.id}]
 
     create = avatar_client.post("/lobbies", json={"name": "Avatar lobby"}, headers=auth_headers)
     assert create.status_code == 201
@@ -87,10 +89,11 @@ def test_lobby_broadcasts_updated_member_avatar(
     new_url = upload.json()["avatar_url"]
     assert new_url != old_url
 
-    assert len(messages) == 1
-    assert messages[0]["type"] == "lobby_updated"
-    assert messages[0]["lobby"]["id"] == lobby_id
-    member = next(member for member in messages[0]["lobby"]["members"] if member["user"]["id"] == guest.id)
+    assert len(messages) == 2
+    assert messages[0] == {"type": "public_profile_changed", "user_id": guest.id}
+    assert messages[1]["type"] == "lobby_updated"
+    assert messages[1]["lobby"]["id"] == lobby_id
+    member = next(member for member in messages[1]["lobby"]["members"] if member["user"]["id"] == guest.id)
     assert member["user"]["avatar_url"] == new_url
 
     refreshed = avatar_client.get(f"/lobbies/{lobby_id}", headers=auth_headers)
@@ -139,7 +142,7 @@ def test_avatar_upload_succeeds_if_lobby_notification_lookup_fails(
     assert refreshed.json()["members"][0]["user"]["avatar_url"] == upload.json()["avatar_url"]
 
 
-def test_avatar_update_notifies_only_confirmed_friends(
+def test_avatar_update_notifies_public_viewers_and_confirmed_friends(
     avatar_client, db, user, auth_headers, make_user, make_auth_headers, monkeypatch,
 ):
     first_friend = make_user()
@@ -151,35 +154,41 @@ def test_avatar_update_notifies_only_confirmed_friends(
     ])
     db.commit()
 
-    notifications = []
-    broadcasts = []
+    first_tab = AsyncMock()
+    second_tab = AsyncMock()
+    other_friend_tab = AsyncMock()
+    unrelated_tab = AsyncMock()
 
-    def capture_notification(user_id, message_type, build_fields):
-        notifications.append((user_id, message_type, build_fields()))
-        return True
-
-    monkeypatch.setattr(connection_manager, "notify_safely", capture_notification)
-    monkeypatch.setattr(connection_manager, "notify_all", broadcasts.append)
+    monkeypatch.setattr(connection_manager, "active_connections", {
+        first_friend.id: [first_tab, second_tab],
+        second_friend.id: [other_friend_tab],
+        unrelated_user.id: [unrelated_tab],
+    })
 
     upload = upload_avatar(avatar_client, user.id, auth_headers)
 
     assert upload.status_code == 200
-    assert len(notifications) == 2
-    assert {recipient for recipient, _, _ in notifications} == {first_friend.id, second_friend.id}
-    assert all(event == "friend_profile_changed" and payload == {} for _, event, payload in notifications)
-    assert all(recipient != unrelated_user.id for recipient, _, _ in notifications)
-    assert broadcasts == []  # No lobby membership.
+    public_event = {"type": "public_profile_changed", "user_id": user.id}
+    for socket in (first_tab, second_tab, other_friend_tab):
+        assert socket.send_json.await_args_list == [
+            call({"type": "friend_profile_changed"}),
+            call(public_event),
+        ]
+    unrelated_tab.send_json.assert_awaited_once_with(public_event)
 
     friend_list = avatar_client.get("/friends", headers=make_auth_headers(first_friend))
     assert friend_list.status_code == 200
     assert friend_list.json()["friends"][0]["friend"]["avatar_url"] == upload.json()["avatar_url"]
+    public_profile = avatar_client.get(f"/users/{user.id}", headers=make_auth_headers(unrelated_user))
+    assert public_profile.status_code == 200
+    assert public_profile.json()["avatar_url"] == upload.json()["avatar_url"]
 
 
 @pytest.mark.parametrize(("field", "value"), [
     ("username", "updated_username"),
     ("display_name", "Updated Name"),
 ])
-def test_profile_update_notifies_friends_and_lobby(
+def test_profile_update_notifies_friends_lobby_and_public_viewers(
     avatar_client, db, user, auth_headers, make_user, make_auth_headers, monkeypatch, field, value,
 ):
     friend = make_user()
@@ -204,10 +213,11 @@ def test_profile_update_notifies_friends_and_lobby(
     assert response.status_code == 200
     assert response.json()[field] == value
     assert notifications == [(friend.id, "friend_profile_changed", {})]
-    assert len(broadcasts) == 1
-    assert broadcasts[0]["type"] == "lobby_updated"
-    assert broadcasts[0]["lobby"]["id"] == lobby_id
-    assert broadcasts[0]["lobby"]["members"][0]["user"][field] == value
+    assert len(broadcasts) == 2
+    assert broadcasts[0] == {"type": "public_profile_changed", "user_id": user.id}
+    assert broadcasts[1]["type"] == "lobby_updated"
+    assert broadcasts[1]["lobby"]["id"] == lobby_id
+    assert broadcasts[1]["lobby"]["members"][0]["user"][field] == value
 
     friend_list = avatar_client.get("/friends", headers=make_auth_headers(friend))
     assert friend_list.status_code == 200
@@ -217,7 +227,7 @@ def test_profile_update_notifies_friends_and_lobby(
     unchanged = avatar_client.patch("/users/me", json={field: value}, headers=auth_headers)
     assert unchanged.status_code == 200
     assert len(notifications) == 1
-    assert len(broadcasts) == 1
+    assert len(broadcasts) == 2
 
 
 def test_rejected_username_update_does_not_send_notifications(
@@ -257,4 +267,5 @@ def test_failed_friend_profile_lookup_does_not_prevent_lobby_update(
     response = avatar_client.patch("/users/me", json={"username": "updated_username"}, headers=auth_headers)
 
     assert response.status_code == 200
-    assert broadcasts[0]["lobby"]["members"][0]["user"]["username"] == "updated_username"
+    assert broadcasts[0] == {"type": "public_profile_changed", "user_id": user.id}
+    assert broadcasts[1]["lobby"]["members"][0]["user"]["username"] == "updated_username"

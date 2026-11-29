@@ -2,9 +2,11 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, File, Request, UploadFile, status
+from sqlalchemy.orm import Session
 
 from app.api.dependencies import CompletedUser, CurrentUser, DbSession, SelfUser
 from app.core.exceptions import bad_request, not_found
+from app.core.websocket_manager import connection_manager
 from app.schemas.user import PublicUserResponse, UserResponse, UserUpdate
 from app.services.avatar_service import AVATAR_DIR, delete_local_avatar
 from app.services.friend_notification_service import notify_friend_profile_changed
@@ -28,6 +30,15 @@ ALLOWED_AVATAR_TYPES = {
 
 MAX_AVATAR_SIZE = 2 * 1024 * 1024
 
+
+def notify_profile_changed(db: Session, user_id: int) -> None:
+    notify_friend_profile_changed(user_id)
+    # Public profiles can also be viewed by non-friends. Only send the
+    # changed user's ID; the open profile page fetches the latest data.
+    connection_manager.notify_all({"type": "public_profile_changed", "user_id": user_id})
+    notify_lobby_member_updated(db, user_id)
+
+
 @router.get("/me", response_model=UserResponse)
 def get_me(current_user: CurrentUser):
     return current_user
@@ -39,8 +50,7 @@ def update_me(user_update: UserUpdate, current_user: CurrentUser, db: DbSession,
     user = update_user_profile(db, current_user, user_update)
 
     if (user.username, user.display_name) != previous_profile:
-        notify_friend_profile_changed(user.id)
-        notify_lobby_member_updated(db, user.id)
+        notify_profile_changed(db, user.id)
 
     return user
 
@@ -91,6 +101,5 @@ def update_avatar(request: Request, self_user: SelfUser, db: DbSession, avatar: 
     avatar_url = str(request.url_for("avatars", path=filename,))
 
     user = update_user_avatar(db, self_user, avatar_url,)
-    notify_friend_profile_changed(user.id)
-    notify_lobby_member_updated(db, user.id)
+    notify_profile_changed(db, user.id)
     return user
