@@ -7,6 +7,7 @@ from app.api.dependencies import CompletedUser, CurrentUser, DbSession, SelfUser
 from app.core.exceptions import bad_request, not_found
 from app.schemas.user import PublicUserResponse, UserResponse, UserUpdate
 from app.services.avatar_service import AVATAR_DIR, delete_local_avatar
+from app.services.friend_notification_service import notify_friend_profile_changed
 from app.services.lobby_notification_service import notify_lobby_member_updated
 from app.services.user_service import (
     ErrorCode,
@@ -34,7 +35,14 @@ def get_me(current_user: CurrentUser):
 
 @router.patch("/me", response_model=UserResponse)
 def update_me(user_update: UserUpdate, current_user: CurrentUser, db: DbSession,):
-    return update_user_profile(db, current_user, user_update)
+    previous_profile = (current_user.username, current_user.display_name)
+    user = update_user_profile(db, current_user, user_update)
+
+    if (user.username, user.display_name) != previous_profile:
+        notify_friend_profile_changed(user.id)
+        notify_lobby_member_updated(db, user.id)
+
+    return user
 
 
 @router.get("/{user_id}", response_model=PublicUserResponse)
@@ -83,5 +91,6 @@ def update_avatar(request: Request, self_user: SelfUser, db: DbSession, avatar: 
     avatar_url = str(request.url_for("avatars", path=filename,))
 
     user = update_user_avatar(db, self_user, avatar_url,)
+    notify_friend_profile_changed(user.id)
     notify_lobby_member_updated(db, user.id)
     return user

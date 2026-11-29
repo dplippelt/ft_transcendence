@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState, useCallback, useRef } from "react";
 import type { ReactNode } from "react";
-import guestAvatar from "../assets/guest_avatar_test.jpg";
+import noAvatar from "../assets/no_avatar.png";
 import { useAuth } from "./AuthContext";
 import { useChatHistory } from "./ChatHistoryContext";
 import { useWebSocket } from "./WebSocketContext";
@@ -40,7 +40,7 @@ function toFriendData( user: PublicUser, isOnline = false ): IFriendData
 {
 	return {
 		username: getDisplayName(user),
-		avatar: user.avatar_url ?? guestAvatar,
+		avatar: user.avatar_url ?? noAvatar,
 		isOnline,
 	};
 }
@@ -51,7 +51,7 @@ function toFriendRequestData( requestId: number, user: PublicUser ): IFriendRequ
 		requestId,
 		userID: String(user.id),
 		username: getDisplayName(user),
-		avatar: user.avatar_url ?? guestAvatar,
+		avatar: user.avatar_url ?? noAvatar,
 	};
 }
 
@@ -275,6 +275,7 @@ export default function FriendsProvider( { children } : {children: ReactNode} )
 		};
 
 		const unsubscribePresence = subscribe("friend_presence_changed", listHandler.refresh);
+		const unsubscribeProfile = subscribe("friend_profile_changed", listHandler.refresh);
 		const unsubscribeRequest = subscribe("friend_requests_changed", requestsHandler.refresh);
 		const unsubscribeFriendship = subscribe("friendship_changed", refreshAll);
 		const unsubscribeOpen = subscribeOpen(refreshAll);
@@ -289,6 +290,7 @@ export default function FriendsProvider( { children } : {children: ReactNode} )
 			listHandler.clearRetry();
 			requestsHandler.clearRetry();
 			unsubscribePresence();
+			unsubscribeProfile();
 			unsubscribeRequest();
 			unsubscribeFriendship();
 			unsubscribeOpen();

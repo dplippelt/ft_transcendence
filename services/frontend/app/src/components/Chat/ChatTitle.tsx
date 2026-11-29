@@ -1,10 +1,8 @@
 
-import React from "react";
 import { Link } from "react-router-dom";
-import useIsMobile from "../../hooks/useIsMobile";
 import Avatar from "../Avatar";
-import { PopupType, AvatarSize, RoutePath } from "../../utils/utils";
-import { InviteToPlayButton, SideBarBackButton } from "../Buttons";
+import { AvatarSize, RoutePath } from "../../utils/utils";
+import { SideBarBackButton } from "../Buttons";
 import styles from "./ChatTitle.module.scss";
 import { useFriends, type IFriendData } from "../../contexts/FriendsContext";
 
@@ -18,7 +16,6 @@ interface IChatTitle
 {
 	activeFriendID: string | undefined;
 	activeFriend: IFriendData | undefined;
-	setPopupType: React.Dispatch<React.SetStateAction<PopupType>>;
 }
 
 function FriendProfileLink( { activeFriendID, activeFriend } : IFriendProfileLink )
@@ -43,23 +40,13 @@ export function ChatTitleSideBar( { activeFriendID, activeFriend } : IFriendProf
 	);
 }
 
-export function ChatTitle( { activeFriendID, activeFriend, setPopupType } : IChatTitle )
+export function ChatTitle( { activeFriendID, activeFriend } : IChatTitle )
 {
-	const { setSelectedFriendID } = useFriends();
-	const isMobile = useIsMobile(720);
-
-	function handleInviteToPlay()
-	{
-		setPopupType(PopupType.inviteFriend);
-		setSelectedFriendID(activeFriendID);
-	}
-
 	return(
 		<div className={styles.chatTitle}>
 			{ activeFriend && activeFriendID
 				? <FriendProfileLink activeFriendID={activeFriendID} activeFriend={activeFriend} />
 				: <div className={`${styles.chatTitleText} ${styles.noChatSelected}`}>No chat selected</div> }
-			{ isMobile && activeFriend && <InviteToPlayButton onClick={ () => handleInviteToPlay() } />}
 		</div>
 	);
 }

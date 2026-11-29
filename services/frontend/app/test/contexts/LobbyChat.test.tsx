@@ -201,7 +201,7 @@ describe("Lobby chat integration", () =>
         expect(context.getChatHistory("7")?.map(item => item.id)).toEqual([1, 2]);
     });
 
-    it("updates a lobby member's avatar without losing existing chat history", async () =>
+    it("updates a lobby member's profile without losing existing chat history", async () =>
     {
         await render();
         await act(async () => { await context.sendLobbyChatMessage("7", "message 1"); });
@@ -210,7 +210,7 @@ describe("Lobby chat integration", () =>
             ...lobby,
             members: lobby.members.map(member =>
                 member.role === "guest"
-                    ? { ...member, user: { ...member.user, avatar_url: "/uploads/avatars/new.png" } }
+                    ? { ...member, user: { ...member.user, username: "new_bob", avatar_url: "/uploads/avatars/new.png" } }
                     : member
             ),
         };
@@ -222,6 +222,7 @@ describe("Lobby chat integration", () =>
             );
         });
 
+        expect(context.lobbies["7"].members.find(member => member.role === "guest")?.user.username).toBe("new_bob");
         expect(context.lobbies["7"].members.find(member => member.role === "guest")?.user.avatar_url)
             .toBe("/uploads/avatars/new.png");
         expect(context.getChatHistory("7")?.map(item => item.id)).toEqual([1]);

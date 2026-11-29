@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import Friends from "../../src/pages/Friends/Friends";
+import noAvatar from "../../src/assets/no_avatar.png";
 import SideBar from "../../src/components/SideBar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -286,6 +287,29 @@ describe("Friends presence", () =>
 
         await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
         expect(apiMock.getFriends).toHaveBeenCalledTimes(3);
+        expect(apiMock.getIncomingFriendRequests).toHaveBeenCalledTimes(1);
+        expect(apiMock.getOutgoingFriendRequests).toHaveBeenCalledTimes(1);
+    });
+
+    it("refreshes a friend's avatar and username on profile changes without refreshing requests", async () =>
+    {
+        await render("friends");
+        const avatar = container.querySelector<HTMLImageElement>('img[alt="bob\'s avatar"]');
+        expect(avatar?.getAttribute("src")).toBe(noAvatar);
+        expect(container.querySelector('button[aria-label="Invite user to co-op game"]')).toBeNull();
+
+        const updated = friendList(true);
+        updated.friends[0].friend.username = "new_bob";
+        updated.friends[0].friend.avatar_url = "/uploads/avatars/new.png";
+        apiMock.getFriends.mockResolvedValue(updated);
+
+        await act(async () => { MockWebSocket.instances[0].receive("friend_profile_changed"); });
+
+        expect(context.friends["2"].username).toBe("new_bob");
+        expect(context.friends["2"].avatar).toBe("/uploads/avatars/new.png");
+        expect(container.querySelector<HTMLImageElement>('img[alt="new_bob\'s avatar"]')?.getAttribute("src"))
+            .toBe("/uploads/avatars/new.png");
+        expect(apiMock.getFriends).toHaveBeenCalledTimes(2);
         expect(apiMock.getIncomingFriendRequests).toHaveBeenCalledTimes(1);
         expect(apiMock.getOutgoingFriendRequests).toHaveBeenCalledTimes(1);
     });

@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import type React from "react";
 import styles from "./Buttons.module.scss";
 import { PopupType, AvatarSize, MobilePosition, RoutePath, SortBy } from "../utils/utils";
-import { ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ChevronLeft, Dot, Menu, MessageCircle, MessageCircleWarning, RefreshCcw, SendHorizontal, Swords, UserMinus } from "lucide-react";
+import { ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ChevronLeft, Dot, Menu, MessageCircle, MessageCircleWarning, RefreshCcw, SendHorizontal, UserMinus } from "lucide-react";
 import Avatar from "./Avatar";
 import { useChatHistory } from "../contexts/ChatHistoryContext";
 import { useLobbies } from "../contexts/LobbiesContext";
@@ -197,15 +197,6 @@ export function ChatButton( { onClick } : IActionButton )
 	return (
 		<button className={styles.actionButton} type="button" aria-label="Open chat" title="Open chat" onClick={onClick}>
 			<MessageCircle size={20} />
-		</button>
-	);
-}
-
-export function InviteToPlayButton( { onClick } : IActionButton )
-{
-	return (
-		<button className={styles.actionButton} type="button" aria-label="Invite user to co-op game" title="Invite to co-op" onClick={onClick}>
-			<Swords size={20} />
 		</button>
 	);
 }
