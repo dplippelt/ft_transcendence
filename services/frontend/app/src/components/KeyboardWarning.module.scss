@@ -7,3 +7,8 @@
 	font-size: 0.8rem;
 	font-weight: 800;
 }
+
+.backdrop
+{
+	z-index: 1001; // above LobbyInviteNotifications (1000)
+}

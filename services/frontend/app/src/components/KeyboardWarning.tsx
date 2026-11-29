@@ -9,7 +9,12 @@ const WARNING_DISMISSED_KEY = "keyboardWarningDismissed";
 
 function isKeyboardWarningDismissed() : boolean
 {
-	return sessionStorage.getItem(WARNING_DISMISSED_KEY) === "true";
+	try {
+		return sessionStorage.getItem(WARNING_DISMISSED_KEY) === "true";
+	}
+	catch {
+		return false;
+	}
 }
 
 export default function KeyboardWarning()
@@ -20,14 +25,19 @@ export default function KeyboardWarning()
 	function handleDismiss()
 	{
 		setDismissed(true);
-		sessionStorage.setItem(WARNING_DISMISSED_KEY, "true");
+		try {
+			sessionStorage.setItem(WARNING_DISMISSED_KEY, "true");
+		}
+		catch {
+			/* storage unavailable; dismissal lasts only until reload */
+		}
 	}
 
 	if ( hasKeyboard || dismissed )
 		return null;
 
 	return (
-		<Popup>
+		<Popup backdropStyling={styles.backdrop}>
 			<div className={styles.keyboardWarning}>
 				This game requires a keyboard and may not be supported on this device.
 			</div>
