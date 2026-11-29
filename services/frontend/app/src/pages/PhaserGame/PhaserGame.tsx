@@ -139,7 +139,11 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
       return false;
     if ( gameURLParams === null )
       return false;
+    if ( auth.status === "loading" )
+      return false;
     if ( requiresLogin && !loggedIn )
+      return false;
+    if ( !loggedIn && gameURLParams.opsMask !== DEFAULT_OPS_MASK )
       return false;
     return true;
   }
@@ -205,14 +209,19 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
       return;
     }
 
-    if ( requiresLogin && auth.status === "loading" )
+    if ( auth.status === "loading" )
       return;
 
-    if ( requiresLogin && isLoggingOutRef.current )
+    if ( isLoggingOutRef.current )
       return;
 
     if ( requiresLogin && !loggedIn ) {
-      redirectToGameUrl(gameURLParams.opsMask, GameType.SinglePlayer);
+      redirectToGameUrl(DEFAULT_OPS_MASK, GameType.SinglePlayer);
+      return;
+    }
+
+    if ( !loggedIn && gameURLParams.opsMask !== DEFAULT_OPS_MASK ) {
+      redirectToGameUrl(DEFAULT_OPS_MASK, GameType.SinglePlayer);
       return;
     }
 
@@ -249,7 +258,7 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
     <>
       <div className={`${styles.gameWrapper} ${ isGameURL ? "" : styles.hidden }`}>
         <GameBackground inCombat={inCombat} />
-        <Game 
+        <Game
           currentActiveScene={currentActiveScene}
           gameRef={gameRef}
           canStartGame={canStartGame}
