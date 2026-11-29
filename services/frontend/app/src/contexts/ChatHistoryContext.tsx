@@ -1,11 +1,10 @@
-import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 import { useAuth } from "./AuthContext";
 import { getConversation, markConversationAsRead, sendChatMessage } from "../api/chatApi";
 import type { ChatMessageResponse } from "../api/chatApi";
 import { useWebSocket } from "./WebSocketContext";
-import useLatestRef from "../hooks/useLatestRef";
 
 export interface IChatMsg
 {
@@ -107,16 +106,39 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 	// won't move read back to false.
 	const rereadFriendsRef = useRef<Map<string, Set<number>>>(new Map());
 
-	// Mirrors auth.accessToken so an in-flight request's .then() can tell
-	// whether the session that issued it is still the current one -- see
-	// addChatHistoryEntry below.
-	const accessTokenRef = useLatestRef(auth.accessToken);
+	// Each conversation gets its own identity. Removing it or resetting the
+	// session invalidates every request that captured its previous identity.
+	const conversationRevisionRef = useRef<Map<string, symbol>>(new Map());
+	const accessTokenRef = useRef<string | null>(null);
+
+	const clearChatTracking = useCallback(() =>
+	{
+		conversationRevisionRef.current.clear();
+		fetchedFriendIDsRef.current.clear();
+		pendingReadMarksRef.current.clear();
+		rereadFriendsRef.current.clear();
+	}, []);
 
 	const resetChatHistory = useCallback(() =>
 	{
-		fetchedFriendIDsRef.current.clear();
+		clearChatTracking();
 		setChatHistory({});
-	}, []);
+	}, [clearChatTracking]);
+
+	// Also reset when AuthContext changes session without explicit logout
+	// cleanup (e.g. an expired token). Invalidate outstanding requests
+	// before the new session's effects start loading conversations.
+	useLayoutEffect(() =>
+	{
+		resetChatHistory();
+		accessTokenRef.current = auth.status === "authenticated" ? auth.accessToken : null;
+
+		return () =>
+		{
+			accessTokenRef.current = null;
+			clearChatTracking();
+		};
+	}, [auth.status, auth.accessToken, auth.user?.id, resetChatHistory, clearChatTracking]);
 
 	// Reserves the entry immediately (so the UI has something to render
 	// right away) then backfills it from the real conversation history, so
@@ -127,8 +149,11 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 		const accessToken = auth.accessToken;
 		const currentUserId = auth.user?.id;
 
-		if ( !accessToken || currentUserId === undefined )
+		if ( !accessToken || accessTokenRef.current !== accessToken || currentUserId === undefined )
 			return;
+
+		const revision = conversationRevisionRef.current.get(friendID) ?? Symbol();
+		conversationRevisionRef.current.set(friendID, revision);
 
 		setChatHistory(prev =>
 		{
@@ -146,13 +171,7 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 		getConversation(Number(friendID), accessToken)
 			.then(messages =>
 			{
-				// The session may have changed (logout, then a different
-				// user logging in on the same tab) while this request was
-				// in flight -- applying it now would leak the previous
-				// user's messages into the new session's state, so discard
-				// it if the token that issued this request is no longer
-				// the current one.
-				if ( accessTokenRef.current !== accessToken )
+				if ( conversationRevisionRef.current.get(friendID) !== revision )
 					return;
 
 				setChatHistory(prev =>
@@ -176,13 +195,17 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 			{
 				// Let a later call retry instead of leaving this friend's
 				// history permanently stuck empty because of one failure.
-				fetchedFriendIDsRef.current.delete(friendID);
+				if ( conversationRevisionRef.current.get(friendID) === revision )
+					fetchedFriendIDsRef.current.delete(friendID);
 			});
-	}, [auth.accessToken, auth.user?.id, accessTokenRef]);
+	}, [auth.accessToken, auth.user?.id]);
 
 	const removeChatHistoryEntry = useCallback(( friendID: string ) =>
 	{
+		conversationRevisionRef.current.delete(friendID);
 		fetchedFriendIDsRef.current.delete(friendID);
+		pendingReadMarksRef.current.delete(friendID);
+		rereadFriendsRef.current.delete(friendID);
 
 		setChatHistory(prev =>
 		{
@@ -197,11 +220,18 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 
 	const addChatHistory = useCallback(async ( friendID: string, content: string ) =>
 	{
-		if ( !auth.accessToken || auth.user === null )
+		if ( !auth.accessToken || accessTokenRef.current !== auth.accessToken || auth.user === null )
 			throw new Error("No authenticated session");
 
-		const message = await sendChatMessage(Number(friendID), content, auth.accessToken);
+		const revision = conversationRevisionRef.current.get(friendID);
+		if ( revision === undefined )
+			throw new Error("No tracked conversation");
+
 		const currentUserId = auth.user.id;
+		const message = await sendChatMessage(Number(friendID), content, auth.accessToken);
+
+		if ( conversationRevisionRef.current.get(friendID) !== revision )
+			return;
 
 		setChatHistory(prev =>
 		{
@@ -224,33 +254,23 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 		});
 	}, [auth.accessToken, auth.user]);
 
-	// Points at the latest fireReadRequest so its own settle handler below
-	// can call it recursively without self-referencing the const it's
-	// assigned to (which the linter rightly flags -- that value isn't
-	// bound yet at the point this closure is created, only by the time it
-	// actually runs).
-	const fireReadRequestRef = useRef<( friendID: string, rollbackIds: Set<number> | null ) => void>(() => {});
-
-	// Fires the actual /read call for a friend and handles it settling.
-	// Deliberately independent of local read state (unlike setChatToRead
-	// below): by the time this is invoked, the relevant messages may
-	// already have been optimistically marked read locally, so re-deriving
-	// "what's unread" here would see nothing and silently skip the backend
-	// call. rollbackIds is the specific set to revert on failure, or null
-	// for the requeued follow-up pass below, which has no single set of
-	// ids tied to it (best-effort, matching other secondary-sync paths in
-	// this file such as refetchConversation).
-	const fireReadRequest = useCallback(( friendID: string, rollbackIds: Set<number> | null ) =>
+	// Fire the actual /read call independently of local read state: the
+	// messages have already been optimistically marked read. Revert only
+	// the ids belonging to this call if it fails.
+	const fireReadRequest = useCallback(function fireReadRequest( friendID: string, rollbackIds: Set<number> )
 	{
-		if ( !auth.accessToken )
+		const accessToken = auth.accessToken;
+		const revision = conversationRevisionRef.current.get(friendID);
+
+		if ( !accessToken || accessTokenRef.current !== accessToken || revision === undefined )
 			return;
 
 		pendingReadMarksRef.current.add(friendID);
 
-		markConversationAsRead(Number(friendID), auth.accessToken)
+		markConversationAsRead(Number(friendID), accessToken)
 			.catch(() =>
 			{
-				if ( !rollbackIds )
+				if ( conversationRevisionRef.current.get(friendID) !== revision )
 					return;
 
 				// Roll back just the messages this call marked read (not
@@ -278,6 +298,10 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 			})
 			.finally(() =>
 			{
+				// An old request must not clear or replay a new conversation's queue.
+				if ( conversationRevisionRef.current.get(friendID) !== revision )
+					return;
+
 				pendingReadMarksRef.current.delete(friendID);
 
 				// Something asked to mark this friend read again while
@@ -290,15 +314,16 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 				if ( requeuedIds )
 				{
 					rereadFriendsRef.current.delete(friendID);
-					fireReadRequestRef.current(friendID, requeuedIds);
+					fireReadRequest(friendID, requeuedIds);
 				}
 			});
 	}, [auth.accessToken]);
 
-	useEffect(() => { fireReadRequestRef.current = fireReadRequest; }, [fireReadRequest]);
-
 	const setChatToRead = useCallback(( friendID: string ) =>
 	{
+		if ( !auth.accessToken || accessTokenRef.current !== auth.accessToken || !conversationRevisionRef.current.has(friendID) )
+			return;
+
 		const unreadIds = new Set(
 			(chatHistory[friendID] ?? []).filter(msg => !msg.read).map(msg => msg.id)
 		);
@@ -328,9 +353,6 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 				)
 			}
 		});
-
-		if ( !auth.accessToken )
-			return;
 
 		// A request is already in flight for this friend: the messages
 		// this call just marked read locally weren't covered by it (it
@@ -392,10 +414,14 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 		// non-nullable types here without needing a non-null assertion.
 		function refetchConversation( friendID: string, accessToken: string, currentUserId: number )
 		{
+			const revision = conversationRevisionRef.current.get(friendID);
+			if ( revision === undefined )
+				return;
+
 			getConversation(Number(friendID), accessToken)
 				.then(messages =>
 				{
-					if ( accessTokenRef.current !== accessToken )
+					if ( conversationRevisionRef.current.get(friendID) !== revision )
 						return;
 
 					setChatHistory(prev =>
@@ -420,6 +446,9 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 
 		const unsubscribeOpen = subscribeOpen(() =>
 		{
+			if ( accessTokenRef.current !== accessToken )
+				return;
+
 			// Every successful connect, first one included: between the
 			// initial REST history resolving and this handshake
 			// completing there's a window where a freshly-persisted
@@ -439,6 +468,9 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 		// never touched by it, so it must stay unread here too.
 		const unsubscribeConversationRead = subscribe("conversation_read", payload =>
 		{
+			if ( accessTokenRef.current !== accessToken )
+				return;
+
 			if ( typeof payload.friend_id !== "number" || typeof payload.up_to_message_id !== "number" )
 				return;
 
@@ -462,6 +494,9 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 
 		const unsubscribeChatMessage = subscribe("chat_message", payload =>
 		{
+			if ( accessTokenRef.current !== accessToken )
+				return;
+
 			if (
 				typeof payload.id !== "number" ||
 				typeof payload.sender_id !== "number" ||
@@ -476,6 +511,9 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 			// this push can be our own echo. The conversation it
 			// belongs to is keyed by whichever side isn't us.
 			const isOwnMessage = payload.sender_id === currentUserId;
+			if ( !isOwnMessage && payload.receiver_id !== currentUserId )
+				return;
+
 			const friendID = String(isOwnMessage ? payload.receiver_id : payload.sender_id);
 
 			// Route through the same mapping toChatMsg uses for
@@ -511,7 +549,7 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 			unsubscribeConversationRead();
 			unsubscribeChatMessage();
 		};
-	}, [auth.status, auth.accessToken, auth.user?.id, accessTokenRef, subscribe, subscribeOpen]);
+	}, [auth.status, auth.accessToken, auth.user?.id, subscribe, subscribeOpen]);
 
 	const value = useMemo(() => (
 	{

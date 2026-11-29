@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { SendButton } from "../Buttons";
@@ -9,7 +9,7 @@ import styles from "./ChatBox.module.scss";
 import { useChatHistory } from "../../contexts/ChatHistoryContext";
 import { useFriends } from "../../contexts/FriendsContext";
 import { useLobbies } from "../../contexts/LobbiesContext";
-import { useCurrentUser } from "../../contexts/AuthContext";
+import { useAuth, useCurrentUser } from "../../contexts/AuthContext";
 
 import { getFriendDraftKey, getLobbyDraftKey, } from "../../utils/utils";
 import { ErrorType, mapChatApiError, mapLobbyApiError } from "../../utils/errors";
@@ -18,11 +18,32 @@ import { LOBBY_MESSAGE_MAX_LENGTH } from "../../api/lobbyApi";
 import useLatestRef from "../../hooks/useLatestRef";
 
 
+// A failed send may restore a draft only in the session that sent it.
+// Clearing the identity on unmount also prevents writes after logout.
+function useChatSessionRevision()
+{
+	const { auth } = useAuth();
+	const sessionRevisionRef = useRef<symbol | null>(null);
+
+	useLayoutEffect(() =>
+	{
+		sessionRevisionRef.current = auth.status === "authenticated" && auth.accessToken ? Symbol() : null;
+
+		return () =>
+		{
+			sessionRevisionRef.current = null;
+		};
+	}, [auth.status, auth.accessToken, auth.user?.id]);
+
+	return sessionRevisionRef;
+}
+
 export default function ChatBox()
 {
 	const { addChatHistory } = useChatHistory();
 	const { activeFriendID } = useFriends();
 	const user = useCurrentUser();
+	const sessionRevisionRef = useChatSessionRevision();
 
 	const [msg, setMsg] = useState<string>("");
 	const [error, setError] = useState<ErrorType>(ErrorType.none);
@@ -56,9 +77,13 @@ export default function ChatBox()
 			return;
 
 		const friendID = activeFriendID;
+		const sessionRevision = sessionRevisionRef.current;
 
 		function persistDraft()
 		{
+			if ( !sessionRevision || sessionRevisionRef.current !== sessionRevision )
+				return;
+
 			if (msg.trim().length === 0)
 			{
 				localStorage.removeItem(
@@ -80,14 +105,15 @@ export default function ChatBox()
 		{
 			clearTimeout(timeoutIDRef.current);
 		};
-	}, [msg, userID, activeFriendID]);
+	}, [msg, userID, activeFriendID, sessionRevisionRef]);
 
 	if (!activeFriendID)
 		return null;
 
 	function handleSend()
 	{
-		if (msg.trim().length === 0)
+		const sessionRevision = sessionRevisionRef.current;
+		if ( !sessionRevision || msg.trim().length === 0 )
 			return;
 
 		const content = msg;
@@ -108,6 +134,9 @@ export default function ChatBox()
 		addChatHistory(activeFriendID!, content)
 			.catch((err) =>
 			{
+				if ( sessionRevisionRef.current !== sessionRevision )
+					return;
+
 				// Only surface an error for this send if the user is still
 				// looking at the chat it failed on -- otherwise it'd show
 				// up attached to whatever friend they've since switched to.
@@ -154,12 +183,12 @@ export default function ChatBox()
 	);
 }
 
-
 export function LobbyChatBox()
 {
 	const { lobbyID } = useParams();
 	const { sendLobbyChatMessage } = useLobbies();
 	const user = useCurrentUser();
+	const sessionRevisionRef = useChatSessionRevision();
 
 	const [msg, setMsg] = useState<string>("");
 	const [error, setError] = useState<ErrorType>(ErrorType.none);
@@ -188,9 +217,13 @@ export function LobbyChatBox()
 			return;
 
 		const currentLobbyID = lobbyID;
+		const sessionRevision = sessionRevisionRef.current;
 
 		function persistDraft()
 		{
+			if ( !sessionRevision || sessionRevisionRef.current !== sessionRevision )
+				return;
+
 			if (msg.trim().length === 0)
 			{
 				localStorage.removeItem(
@@ -218,14 +251,15 @@ export function LobbyChatBox()
 		{
 			clearTimeout(timeoutIDRef.current);
 		};
-	}, [msg, userID, lobbyID]);
+	}, [msg, userID, lobbyID, sessionRevisionRef]);
 
 	if (!lobbyID)
 		return null;
 
 	function handleSend()
 	{
-		if (msg.trim().length === 0)
+		const sessionRevision = sessionRevisionRef.current;
+		if ( !sessionRevision || msg.trim().length === 0 )
 			return;
 
 		const content = msg;
@@ -238,6 +272,9 @@ export function LobbyChatBox()
 
 		sendLobbyChatMessage(sentLobbyID, content).catch(err =>
 		{
+			if ( sessionRevisionRef.current !== sessionRevision )
+				return;
+
 			if (currentLobbyIDRef.current === sentLobbyID)
 			{
 				const chatError = mapChatApiError(err);
