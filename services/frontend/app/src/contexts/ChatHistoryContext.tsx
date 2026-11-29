@@ -108,9 +108,11 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 
 	// Each conversation gets its own identity. Removing it or resetting the
 	// session invalidates every request that captured its previous identity.
+	// Symbol is used for identifying a lifetime of a conversation,
 	const conversationRevisionRef = useRef<Map<string, symbol>>(new Map());
 	const accessTokenRef = useRef<string | null>(null);
 
+	// This clears all conversation-related tracking information
 	const clearChatTracking = useCallback(() =>
 	{
 		conversationRevisionRef.current.clear();
