@@ -20,6 +20,7 @@ from app.schemas.lobby import (
     LobbySwitchRequest,
 )
 from app.schemas.user import PublicUserResponse
+from app.services.lobby_notification_service import notify_lobby_updated
 from app.services.lobby_service import (
     close_lobby,
     create_lobby,
@@ -105,20 +106,6 @@ async def notify_game_start(user_ids: list[int], lobby_id: int, game_session: Ga
 
     for id in user_ids:
         await connection_manager.send_to_user(id, payload)
-
-
-def notify_lobby_updated(lobby: Lobby) -> None:
-    # Lobbies are public to authenticated users. Browsers that aren't members
-    # must also hear about creations, joins, and leaves.
-    payload = connection_manager.build_payload_safely(
-        "lobby_updated",
-        lambda: {
-            "lobby": LobbyResponse.model_validate(lobby).model_dump(mode="json"),
-        },
-    )
-
-    if payload is not None:
-        connection_manager.notify_all(payload)
 
 
 def notify_lobby_closed(lobby_id: int) -> None:

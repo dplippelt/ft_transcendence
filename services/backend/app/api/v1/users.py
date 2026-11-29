@@ -7,6 +7,7 @@ from app.api.dependencies import CompletedUser, CurrentUser, DbSession, SelfUser
 from app.core.exceptions import bad_request, not_found
 from app.schemas.user import PublicUserResponse, UserResponse, UserUpdate
 from app.services.avatar_service import AVATAR_DIR, delete_local_avatar
+from app.services.lobby_notification_service import notify_lobby_member_updated
 from app.services.user_service import (
     ErrorCode,
     deactivate_user,
@@ -57,7 +58,7 @@ def delete_user(self_user: SelfUser, db: DbSession):
 
 
 @router.put("/{user_id}/avatar", response_model=UserResponse)
-async def update_avatar(request: Request, self_user: SelfUser, db: DbSession, avatar: Annotated[UploadFile, File()],):
+def update_avatar(request: Request, self_user: SelfUser, db: DbSession, avatar: Annotated[UploadFile, File()],):
     extension = ALLOWED_AVATAR_TYPES.get(avatar.content_type)
 
     if extension is None:
@@ -66,7 +67,7 @@ async def update_avatar(request: Request, self_user: SelfUser, db: DbSession, av
             code=ErrorCode.AVATAR_BAD_FILE_TYPE,
         )
 
-    contents = await avatar.read(MAX_AVATAR_SIZE + 1)
+    contents = avatar.file.read(MAX_AVATAR_SIZE + 1)
 
     if len(contents) > MAX_AVATAR_SIZE:
         raise bad_request(
@@ -81,4 +82,6 @@ async def update_avatar(request: Request, self_user: SelfUser, db: DbSession, av
     avatar_path.write_bytes(contents)
     avatar_url = str(request.url_for("avatars", path=filename,))
 
-    return update_user_avatar(db, self_user, avatar_url,)
+    user = update_user_avatar(db, self_user, avatar_url,)
+    notify_lobby_member_updated(db, user.id)
+    return user
