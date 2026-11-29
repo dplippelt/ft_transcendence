@@ -1,0 +1,18 @@
+services:
+  backend:
+    ports: !reset []
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "pytest"]
+
+  db:
+    ports: !reset []
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
