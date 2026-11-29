@@ -9,12 +9,9 @@ import app.models
 from app.api.v1 import (
     auth,
     chat,
-    dungeons,
     friends,
     game,
-    leaderboard,
     lobbies,
-    scores,
     users,
 )
 from app.core.access_logging import install_access_log_redaction
@@ -53,9 +50,6 @@ app.add_middleware(
 
 app.include_router(auth.router,        prefix="/auth",         tags=["auth"])
 app.include_router(users.router,       prefix="/users",        tags=["users"])
-app.include_router(dungeons.router,    prefix="/dungeons",     tags=["dungeons"])
-app.include_router(scores.router,      prefix="/scores",       tags=["scores"])
-app.include_router(leaderboard.router, prefix="/leaderboard",  tags=["leaderboard"])
 app.include_router(friends.router,     prefix="/friends",      tags=["friends"])
 app.include_router(chat.router,        prefix="/chat",         tags=["chat"])
 app.include_router(lobbies.router,     prefix="/lobbies",      tags=["lobbies"])
