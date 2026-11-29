@@ -4,10 +4,15 @@ import pytest
 from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 
-from app.api.v1 import users
+from app.api.v1 import friends, users
 from app.core.websocket_manager import connection_manager
 from app.models.friendship import Friendship
-from app.services import avatar_service, lobby_notification_service, lobby_service
+from app.services import (
+    avatar_service,
+    friend_notification_service,
+    lobby_notification_service,
+    lobby_service,
+)
 
 PNG = b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XG0sAAAAASUVORK5CYII="
@@ -19,6 +24,7 @@ def avatar_client(app, monkeypatch, tmp_path):
     monkeypatch.setattr(users, "AVATAR_DIR", tmp_path)
     monkeypatch.setattr(avatar_service, "AVATAR_DIR", tmp_path)
     app.include_router(users.router, prefix="/users")
+    app.include_router(friends.router, prefix="/friends")
     app.mount("/uploads/avatars", StaticFiles(directory=tmp_path), name="avatars")
 
     with TestClient(app) as client:
@@ -131,3 +137,124 @@ def test_avatar_upload_succeeds_if_lobby_notification_lookup_fails(
     refreshed = avatar_client.get(f"/lobbies/{lobby_id}", headers=auth_headers)
     assert refreshed.status_code == 200
     assert refreshed.json()["members"][0]["user"]["avatar_url"] == upload.json()["avatar_url"]
+
+
+def test_avatar_update_notifies_only_confirmed_friends(
+    avatar_client, db, user, auth_headers, make_user, make_auth_headers, monkeypatch,
+):
+    first_friend = make_user()
+    second_friend = make_user()
+    unrelated_user = make_user()
+    db.add_all([
+        Friendship(user_a_id=min(user.id, friend.id), user_b_id=max(user.id, friend.id))
+        for friend in (first_friend, second_friend)
+    ])
+    db.commit()
+
+    notifications = []
+    broadcasts = []
+
+    def capture_notification(user_id, message_type, build_fields):
+        notifications.append((user_id, message_type, build_fields()))
+        return True
+
+    monkeypatch.setattr(connection_manager, "notify_safely", capture_notification)
+    monkeypatch.setattr(connection_manager, "notify_all", broadcasts.append)
+
+    upload = upload_avatar(avatar_client, user.id, auth_headers)
+
+    assert upload.status_code == 200
+    assert len(notifications) == 2
+    assert {recipient for recipient, _, _ in notifications} == {first_friend.id, second_friend.id}
+    assert all(event == "friend_profile_changed" and payload == {} for _, event, payload in notifications)
+    assert all(recipient != unrelated_user.id for recipient, _, _ in notifications)
+    assert broadcasts == []  # No lobby membership.
+
+    friend_list = avatar_client.get("/friends", headers=make_auth_headers(first_friend))
+    assert friend_list.status_code == 200
+    assert friend_list.json()["friends"][0]["friend"]["avatar_url"] == upload.json()["avatar_url"]
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("username", "updated_username"),
+    ("display_name", "Updated Name"),
+])
+def test_profile_update_notifies_friends_and_lobby(
+    avatar_client, db, user, auth_headers, make_user, make_auth_headers, monkeypatch, field, value,
+):
+    friend = make_user()
+    db.add(Friendship(user_a_id=min(user.id, friend.id), user_b_id=max(user.id, friend.id)))
+    db.commit()
+    create = avatar_client.post("/lobbies", json={"name": "Profile lobby"}, headers=auth_headers)
+    assert create.status_code == 201
+    lobby_id = create.json()["id"]
+
+    notifications = []
+    broadcasts = []
+
+    def capture_notification(user_id, message_type, build_fields):
+        notifications.append((user_id, message_type, build_fields()))
+        return True
+
+    monkeypatch.setattr(connection_manager, "notify_safely", capture_notification)
+    monkeypatch.setattr(connection_manager, "notify_all", broadcasts.append)
+
+    response = avatar_client.patch("/users/me", json={field: value}, headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.json()[field] == value
+    assert notifications == [(friend.id, "friend_profile_changed", {})]
+    assert len(broadcasts) == 1
+    assert broadcasts[0]["type"] == "lobby_updated"
+    assert broadcasts[0]["lobby"]["id"] == lobby_id
+    assert broadcasts[0]["lobby"]["members"][0]["user"][field] == value
+
+    friend_list = avatar_client.get("/friends", headers=make_auth_headers(friend))
+    assert friend_list.status_code == 200
+    assert friend_list.json()["friends"][0]["friend"][field] == value
+
+    # Sending the same profile values again does not invalidate caches.
+    unchanged = avatar_client.patch("/users/me", json={field: value}, headers=auth_headers)
+    assert unchanged.status_code == 200
+    assert len(notifications) == 1
+    assert len(broadcasts) == 1
+
+
+def test_rejected_username_update_does_not_send_notifications(
+    avatar_client, db, user, auth_headers, make_user, monkeypatch,
+):
+    friend = make_user()
+    db.add(Friendship(user_a_id=min(user.id, friend.id), user_b_id=max(user.id, friend.id)))
+    db.commit()
+    create = avatar_client.post("/lobbies", json={"name": "Profile lobby"}, headers=auth_headers)
+    assert create.status_code == 201
+
+    notifications = []
+    broadcasts = []
+    monkeypatch.setattr(connection_manager, "notify_safely", lambda *args: notifications.append(args))
+    monkeypatch.setattr(connection_manager, "notify_all", broadcasts.append)
+
+    response = avatar_client.patch("/users/me", json={"username": friend.username}, headers=auth_headers)
+
+    assert response.status_code == 400
+    assert notifications == []
+    assert broadcasts == []
+
+
+def test_failed_friend_profile_lookup_does_not_prevent_lobby_update(
+    avatar_client, user, auth_headers, monkeypatch,
+):
+    create = avatar_client.post("/lobbies", json={"name": "Profile lobby"}, headers=auth_headers)
+    assert create.status_code == 201
+    broadcasts = []
+    monkeypatch.setattr(connection_manager, "notify_all", broadcasts.append)
+
+    def fail_lookup(*args):
+        raise RuntimeError("Test notification failure")
+
+    monkeypatch.setattr(friend_notification_service, "get_friend_ids", fail_lookup)
+
+    response = avatar_client.patch("/users/me", json={"username": "updated_username"}, headers=auth_headers)
+
+    assert response.status_code == 200
+    assert broadcasts[0]["lobby"]["members"][0]["user"]["username"] == "updated_username"
