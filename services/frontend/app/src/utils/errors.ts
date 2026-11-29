@@ -16,7 +16,6 @@ export enum ErrorType
     usernameCannotBeEmpty,
     badUsernameLength,
     usernameContainsInvalChars,
-    usernameCannotBeTheSame,
     usernameRequired,
     displayNameCannotBeEmpty,
     displayNameTooLong,
@@ -131,11 +130,6 @@ export function errorMsg(error: ErrorType): string
             return (
                 "Username may only contain letters, numbers " +
                 "and the symbols _ . -"
-            );
-        case ErrorType.usernameCannotBeTheSame:
-            return (
-                "Username must be different from " +
-                "Player 1's username"
             );
         case ErrorType.displayNameCannotBeEmpty:
             return "Display name cannot be empty.";
