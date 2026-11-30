@@ -31,6 +31,7 @@ export enum PopupType
     twoFactor,
     createLobby,
     operatorSelection,
+    friendRequests,
 }
 
 export enum SortBy

@@ -98,6 +98,12 @@ test-frontend: ensure-env
 test-frontend-contexts: ensure-env
 	$(COMPOSE) run --rm frontend npm test -- test/contexts
 
+test-frontend-components: ensure-env
+	$(COMPOSE) run --rm frontend npm test -- test/components
+
+test-frontend-pages: ensure-env
+	$(COMPOSE) run --rm frontend npm test -- test/pages
+
 reset-db: ensure-env
 	$(MAKE) down || true
 	docker volume rm $(POSTGRES_VOLUME) 2>/dev/null || true
@@ -126,7 +132,7 @@ fre: fclean setup check up
 	setup build check check-frontend check-backend \
 	lint-backend lint-backend-fix dead-code \
 	test test-auth test-security test-2fa test-lobby \
-	test-friends test-websocket \
+	test-friends test-websocket test-frontend-components test-frontend-pages\
 	test-frontend test-frontend-contexts test-all \
 	migrate-db check-users-table check-2fa-migration \
 	up down start stop restart reset-db re clean fclean fre

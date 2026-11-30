@@ -125,7 +125,7 @@ class ConnectionManager:
         # Shared "tag a payload with a type, guard building it" step, split
         # out from notify_safely so a caller that fans one payload out to
         # multiple recipients can build it once instead of once per
-        # recipient (see notify_other_members in lobbies.py).
+        # recipient (see notify_other_members in lobby_notification_service.py).
         try:
             return {"type": message_type, **build_fields()}
         except Exception:

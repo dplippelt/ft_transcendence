@@ -5,6 +5,7 @@ import type { PublicUser } from "../../api/friendsApi";
 import { ApiError } from "../../api/http";
 import { useAuth, useCurrentUser } from "../../contexts/AuthContext";
 import { useFriends } from "../../contexts/FriendsContext";
+import { useWebSocket } from "../../contexts/WebSocketContext";
 import { AvatarSize, RoutePath } from "../../utils/utils";
 import Avatar from "../../components/Avatar";
 import Background from "../../components/Background";
@@ -31,6 +32,7 @@ export default function PublicProfile()
     const { auth } = useAuth();
     const currentUser = useCurrentUser();
     const { friends, incomingRequests, outgoingRequests } = useFriends();
+    const { subscribe, subscribeOpen } = useWebSocket();
     const [result, setResult] = useState<IProfileResult | null>(null);
 
     const parsedID = Number(userID);
@@ -41,29 +43,48 @@ export default function PublicProfile()
         if ( !validID || parsedID === currentUser.id || !auth.accessToken )
             return;
 
-        let cancelled = false;
         const accessToken = auth.accessToken;
+        let revision = 0;
 
-        getUserProfile(parsedID, accessToken)
-            .then(user =>
-            {
-                if ( cancelled )
-                    return;
-                setResult({ userID: parsedID, viewerID: currentUser.id, user });
-            })
-            .catch(err =>
-            {
-                if ( cancelled )
-                    return;
-                setResult({
-                    userID: parsedID,
-                    viewerID: currentUser.id,
-                    error: err instanceof ApiError && err.status === 404 ? "Player not found" : "Unable to load player profile",
+        function refreshProfile()
+        {
+            const requestRevision = ++revision;
+
+            getUserProfile(parsedID, accessToken)
+                .then(user =>
+                {
+                    if ( requestRevision !== revision )
+                        return;
+                    setResult({ userID: parsedID, viewerID: currentUser.id, user });
+                })
+                .catch(err =>
+                {
+                    if ( requestRevision !== revision )
+                        return;
+                    setResult({
+                        userID: parsedID,
+                        viewerID: currentUser.id,
+                        error: err instanceof ApiError && err.status === 404 ? "Player not found" : "Unable to load player profile",
+                    });
                 });
-            });
+        }
 
-        return () => { cancelled = true; };
-    }, [validID, parsedID, currentUser.id, auth.accessToken]);
+        const unsubscribeProfile = subscribe("public_profile_changed", message =>
+        {
+            if ( message.user_id === parsedID )
+                refreshProfile();
+        });
+        const unsubscribeOpen = subscribeOpen(refreshProfile);
+        refreshProfile();
+
+        return () =>
+        {
+            // Invalidate pending responses on navigation or session changes.
+            revision++;
+            unsubscribeProfile();
+            unsubscribeOpen();
+        };
+    }, [validID, parsedID, currentUser.id, auth.accessToken, subscribe, subscribeOpen]);
 
     if ( validID && parsedID === currentUser.id )
         return <Navigate to={RoutePath.profile} replace />;

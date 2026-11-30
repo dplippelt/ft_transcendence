@@ -10,9 +10,14 @@ import { ApiError } from "../../src/api/http";
 import type { PublicUser } from "../../src/api/friendsApi";
 import type { IFriendData, IFriendRequestData } from "../../src/contexts/FriendsContext";
 import { RoutePath } from "../../src/utils/utils";
+import type { WebSocketMessage } from "../../src/contexts/WebSocketContext";
 
 const mocks = vi.hoisted(() => ({
     getUserProfile: vi.fn(),
+    subscribe: vi.fn(),
+    subscribeOpen: vi.fn(),
+    accessToken: "token",
+    viewerID: 1,
     friends: {} as Record<string, IFriendData>,
     incomingRequests: [] as IFriendRequestData[],
     outgoingRequests: [] as IFriendRequestData[],
@@ -23,8 +28,8 @@ vi.mock("../../src/api/usersApi", () => ({
 }));
 
 vi.mock("../../src/contexts/AuthContext", () => ({
-    useAuth: () => ({ auth: { accessToken: "token" } }),
-    useCurrentUser: () => ({ id: 1, username: "alice" }),
+    useAuth: () => ({ auth: { accessToken: mocks.accessToken } }),
+    useCurrentUser: () => ({ id: mocks.viewerID, username: "alice" }),
 }));
 
 vi.mock("../../src/contexts/FriendsContext", () => ({
@@ -32,6 +37,13 @@ vi.mock("../../src/contexts/FriendsContext", () => ({
         friends: mocks.friends,
         incomingRequests: mocks.incomingRequests,
         outgoingRequests: mocks.outgoingRequests,
+    }),
+}));
+
+vi.mock("../../src/contexts/WebSocketContext", () => ({
+    useWebSocket: () => ({
+        subscribe: mocks.subscribe,
+        subscribeOpen: mocks.subscribeOpen,
     }),
 }));
 
@@ -56,6 +68,16 @@ describe("PublicProfile", () =>
     let container: HTMLDivElement;
     let root: Root;
     let navigate: NavigateFunction;
+    const messageHandlers = new Map<string, (message: WebSocketMessage) => void>();
+    const openHandlers = new Set<() => void>();
+
+    async function receiveProfileChange(userID: number)
+    {
+        await act(async () =>
+        {
+            messageHandlers.get("public_profile_changed")?.({ type: "public_profile_changed", user_id: userID });
+        });
+    }
 
     function TestRoutes()
     {
@@ -83,6 +105,20 @@ describe("PublicProfile", () =>
     beforeEach(() =>
     {
         mocks.getUserProfile.mockReset().mockResolvedValue(player);
+        mocks.accessToken = "token";
+        mocks.viewerID = 1;
+        messageHandlers.clear();
+        openHandlers.clear();
+        mocks.subscribe.mockReset().mockImplementation((type, handler) =>
+        {
+            messageHandlers.set(type, handler);
+            return () => { messageHandlers.delete(type); };
+        });
+        mocks.subscribeOpen.mockReset().mockImplementation(handler =>
+        {
+            openHandlers.add(handler);
+            return () => { openHandlers.delete(handler); };
+        });
         mocks.friends = {};
         mocks.incomingRequests = [];
         mocks.outgoingRequests = [];
@@ -95,6 +131,8 @@ describe("PublicProfile", () =>
     afterEach(async () =>
     {
         await act(async () => { root.unmount(); });
+        expect(messageHandlers.size).toBe(0);
+        expect(openHandlers.size).toBe(0);
         container.remove();
         vi.unstubAllGlobals();
     });
@@ -132,12 +170,92 @@ describe("PublicProfile", () =>
         expect(container.textContent).not.toContain("Status:");
     });
 
+    it("updates a non-friend's profile only when that user's data changes", async () =>
+    {
+        await render("/profile/2");
+        const updated = { ...player, avatar_url: "/uploads/avatars/new.png" };
+        mocks.getUserProfile.mockResolvedValue(updated);
+
+        await receiveProfileChange(3);
+        expect(mocks.getUserProfile).toHaveBeenCalledTimes(1);
+
+        await receiveProfileChange(2);
+        expect(mocks.getUserProfile).toHaveBeenCalledTimes(2);
+        expect(container.querySelector('img[alt="bob\'s avatar"]')?.getAttribute("src")).toBe(updated.avatar_url);
+
+        mocks.getUserProfile.mockResolvedValue({ ...updated, username: "new_bob", display_name: "New Bob" });
+        await receiveProfileChange(2);
+        expect(mocks.getUserProfile).toHaveBeenCalledTimes(3);
+        expect(container.textContent).toContain("new_bob");
+        expect(container.textContent).toContain("New Bob");
+        expect(container.querySelector('img[alt="new_bob\'s avatar"]')?.getAttribute("src")).toBe(updated.avatar_url);
+        expect(container.textContent).not.toContain("Status:");
+    });
+
+    it("refreshes a profile after WebSocket reconnection", async () =>
+    {
+        await render("/profile/2");
+        mocks.getUserProfile.mockResolvedValue({ ...player, username: "renamed_bob" });
+
+        await act(async () => { openHandlers.forEach(handler => handler()); });
+
+        expect(container.textContent).toContain("renamed_bob");
+        expect(mocks.getUserProfile).toHaveBeenCalledTimes(2);
+    });
+
+    it("ignores an older response after a newer profile refresh", async () =>
+    {
+        let resolve!: (value: PublicUser) => void;
+        mocks.getUserProfile.mockReturnValueOnce(new Promise<PublicUser>(callback => { resolve = callback; }));
+        await render("/profile/2");
+
+        mocks.getUserProfile.mockResolvedValue({ ...player, username: "new_bob", avatar_url: "new.png" });
+        await receiveProfileChange(2);
+        await act(async () => { resolve(player); });
+
+        expect(container.querySelector('img[alt="new_bob\'s avatar"]')?.getAttribute("src")).toBe("new.png");
+        expect(container.textContent).toContain("new_bob");
+    });
+
+    it("ignores an older failure after a newer profile refresh succeeds", async () =>
+    {
+        let reject!: (reason: unknown) => void;
+        mocks.getUserProfile.mockReturnValueOnce(new Promise<PublicUser>((_, callback) => { reject = callback; }));
+        await render("/profile/2");
+
+        mocks.getUserProfile.mockResolvedValue({ ...player, username: "new_bob" });
+        await receiveProfileChange(2);
+        await act(async () => { reject(new Error("Network unavailable")); });
+
+        expect(container.textContent).toContain("new_bob");
+        expect(container.querySelector('[role="alert"]')).toBeNull();
+    });
+
+    it("ignores a previous session's pending refresh", async () =>
+    {
+        await render("/profile/2");
+        let resolve!: (value: PublicUser) => void;
+        mocks.getUserProfile.mockReturnValueOnce(new Promise<PublicUser>(callback => { resolve = callback; }));
+        await receiveProfileChange(2);
+
+        mocks.accessToken = "new-token";
+        mocks.viewerID = 3;
+        mocks.getUserProfile.mockResolvedValue({ ...player, username: "new_bob" });
+        await render("/profile/2");
+        await act(async () => { resolve(player); });
+
+        expect(mocks.getUserProfile).toHaveBeenLastCalledWith(2, "new-token");
+        expect(container.textContent).toContain("new_bob");
+    });
+
     it("redirects to the account page for the current user's own ID", async () =>
     {
         await render("/profile/1");
 
         expect(container.textContent).toContain("My account");
         expect(mocks.getUserProfile).not.toHaveBeenCalled();
+        expect(messageHandlers.size).toBe(0);
+        expect(openHandlers.size).toBe(0);
     });
 
     it.each(["0", "-2", "abc", "9007199254740992"])("rejects an invalid player ID (%s) without requesting the API", async (id) =>
@@ -177,6 +295,8 @@ describe("PublicProfile", () =>
 
         await act(async () => { navigate("/profile/3"); });
         expect(container.textContent).toContain("Carol");
+        await receiveProfileChange(2);
+        expect(mocks.getUserProfile).toHaveBeenCalledTimes(2);
 
         await act(async () => { resolve(player); });
         expect(container.textContent).toContain("Carol");

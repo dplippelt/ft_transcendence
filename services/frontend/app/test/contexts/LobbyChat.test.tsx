@@ -201,6 +201,33 @@ describe("Lobby chat integration", () =>
         expect(context.getChatHistory("7")?.map(item => item.id)).toEqual([1, 2]);
     });
 
+    it("updates a lobby member's profile without losing existing chat history", async () =>
+    {
+        await render();
+        await act(async () => { await context.sendLobbyChatMessage("7", "message 1"); });
+
+        const updatedLobby: ILobbyResponse = {
+            ...lobby,
+            members: lobby.members.map(member =>
+                member.role === "guest"
+                    ? { ...member, user: { ...member.user, username: "new_bob", avatar_url: "/uploads/avatars/new.png" } }
+                    : member
+            ),
+        };
+
+        await act(async () =>
+        {
+            websocketMock.messages.get("lobby_updated")?.forEach(handler =>
+                handler({ type: "lobby_updated", lobby: updatedLobby })
+            );
+        });
+
+        expect(context.lobbies["7"].members.find(member => member.role === "guest")?.user.username).toBe("new_bob");
+        expect(context.lobbies["7"].members.find(member => member.role === "guest")?.user.avatar_url)
+            .toBe("/uploads/avatars/new.png");
+        expect(context.getChatHistory("7")?.map(item => item.id)).toEqual([1]);
+    });
+
     it("merges a delayed history response with messages received while loading", async () =>
     {
         const pending = deferred<ILobbyMessageResponse[]>();

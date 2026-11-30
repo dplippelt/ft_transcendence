@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import type React from "react";
 import styles from "./Buttons.module.scss";
 import { PopupType, AvatarSize, MobilePosition, RoutePath, SortBy } from "../utils/utils";
-import { ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ChevronLeft, Dot, Menu, MessageCircle, MessageCircleWarning, RefreshCcw, SendHorizontal, Swords, UserMinus } from "lucide-react";
+import { ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ChevronLeft, Dot, Menu, MessageCircle, MessageCircleWarning, RefreshCcw, SendHorizontal, UserMinus } from "lucide-react";
 import Avatar from "./Avatar";
 import { useChatHistory } from "../contexts/ChatHistoryContext";
 import { useLobbies } from "../contexts/LobbiesContext";
@@ -73,6 +73,7 @@ interface IActionButton
 interface IOpenSideBarButton
 {
 	hasNewMsg: boolean;
+	requestCount: number;
 	onClick: () => void;
 }
 
@@ -200,15 +201,6 @@ export function ChatButton( { onClick } : IActionButton )
 	);
 }
 
-export function InviteToPlayButton( { onClick } : IActionButton )
-{
-	return (
-		<button className={styles.actionButton} type="button" aria-label="Invite user to co-op game" title="Invite to co-op" onClick={onClick}>
-			<Swords size={20} />
-		</button>
-	);
-}
-
 export function RemoveFriendButton( { onClick } : IActionButton )
 {
 	return (
@@ -218,18 +210,17 @@ export function RemoveFriendButton( { onClick } : IActionButton )
 	);
 }
 
-export function OpenSideBarButton( { hasNewMsg, onClick } : IOpenSideBarButton )
+export function OpenSideBarButton( { hasNewMsg, requestCount, onClick } : IOpenSideBarButton )
 {
-	if ( hasNewMsg )
-		return (
-			<button className={styles.sideBarButton} type="button" aria-label="Toggle chat side bar" title="Toggle chat" onClick={onClick}>
-				<MessageCircleWarning size={30} className={styles.newMsgGlow} />
-			</button>
-		);
+	const label = "Toggle chat side bar" + (hasNewMsg ? ", unread chat messages" : "") +
+		(requestCount > 0 ? `, ${requestCount} pending friend requests` : "");
 
 	return (
-		<button className={styles.sideBarButton} type="button" aria-label="Toggle chat side bar" title="Toggle chat" onClick={onClick}>
-			<MessageCircle size={30} />
+		<button className={styles.sideBarButton} type="button" aria-label={label} title={label} onClick={onClick}>
+			{ hasNewMsg
+				? <MessageCircleWarning size={30} className={styles.newMsgGlow} />
+				: <MessageCircle size={30} /> }
+			{ requestCount > 0 && <span className={styles.sideBarRequestCount}>{requestCount > 99 ? "99+" : requestCount}</span> }
 		</button>
 	);
 }
