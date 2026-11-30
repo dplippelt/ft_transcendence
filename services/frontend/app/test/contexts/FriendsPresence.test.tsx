@@ -708,6 +708,50 @@ describe("Friends presence", () =>
         expect(apiMock.getOutgoingFriendRequests).toHaveBeenCalledTimes(3);
     });
 
+    it("updates usernames and avatars in the open request lists without fetching friends", async () =>
+    {
+        const incoming = pendingRequest(7, 3);
+        const target = pendingRequest(8, 4);
+        const outgoing = { ...target, requester: target.recipient, recipient: target.requester };
+        apiMock.getIncomingFriendRequests.mockResolvedValue([incoming]);
+        apiMock.getOutgoingFriendRequests.mockResolvedValue([outgoing]);
+
+        await render("friends");
+        const socket = MockWebSocket.instances[0];
+        await act(async () => { requestsButton().click(); });
+        await act(async () => { button("Sent requests (1)").click(); });
+
+        expect(button("Accept request from user3")).not.toBeNull();
+        expect(button("Cancel request to user4")).not.toBeNull();
+
+        apiMock.getIncomingFriendRequests.mockResolvedValue([{
+            ...incoming,
+            requester: { ...incoming.requester, username: "renamed_sender", avatar_url: "/uploads/avatars/sender.png" },
+        }]);
+        await act(async () => { socket.receive("friend_requests_changed"); });
+
+        expect(button("Accept request from renamed_sender")).not.toBeNull();
+        expect(requestsDialog()?.querySelector('img[alt="renamed_sender\'s avatar"]')?.getAttribute("src"))
+            .toBe("/uploads/avatars/sender.png");
+
+        apiMock.getOutgoingFriendRequests.mockResolvedValue([{
+            ...outgoing,
+            recipient: { ...outgoing.recipient, username: "renamed_recipient", avatar_url: "/uploads/avatars/recipient.png" },
+        }]);
+        await act(async () => { socket.receive("friend_requests_changed"); });
+
+        expect(button("Cancel request to renamed_recipient")).not.toBeNull();
+        expect(requestsDialog()?.querySelector('img[alt="renamed_recipient\'s avatar"]')?.getAttribute("src"))
+            .toBe("/uploads/avatars/recipient.png");
+        expect(requestsDialog()?.querySelector('img[alt="user3\'s avatar"]')).toBeNull();
+        expect(requestsDialog()?.querySelector('img[alt="user4\'s avatar"]')).toBeNull();
+        expect(context.incomingRequests.map(request => request.requestId)).toEqual([7]);
+        expect(context.outgoingRequests.map(request => request.requestId)).toEqual([8]);
+        expect(apiMock.getFriends).toHaveBeenCalledTimes(1);
+        expect(apiMock.getIncomingFriendRequests).toHaveBeenCalledTimes(3);
+        expect(apiMock.getOutgoingFriendRequests).toHaveBeenCalledTimes(3);
+    });
+
     it("shows incoming request counts in the chat sidebar without opening a popup", async () =>
     {
         chatMock.hasNewMsg.mockReturnValue(true);

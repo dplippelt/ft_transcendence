@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.api.v1 import friends, users
 from app.core.websocket_manager import connection_manager
+from app.models.friend_request import FriendRequest
 from app.models.friendship import Friendship
 from app.services import (
     avatar_service,
@@ -230,6 +231,89 @@ def test_profile_update_notifies_friends_lobby_and_public_viewers(
     assert len(broadcasts) == 2
 
 
+@pytest.mark.parametrize(("field", "value"), [
+    ("username", "updated_username"),
+    ("display_name", "Updated Name"),
+    ("avatar_url", None),
+])
+def test_profile_change_refreshes_pending_friend_requests(
+    avatar_client, db, user, auth_headers, make_user, make_auth_headers, monkeypatch, field, value,
+):
+    recipient = make_user()
+    requester = make_user()
+    rejected_user = make_user()
+    confirmed_friend = make_user()
+    unrelated_user = make_user()
+
+    def make_request(sender, receiver, status):
+        return FriendRequest(
+            requester_id=sender.id,
+            recipient_id=receiver.id,
+            pair_user_a_id=min(sender.id, receiver.id),
+            pair_user_b_id=max(sender.id, receiver.id),
+            status=status,
+        )
+
+    outgoing = make_request(user, recipient, "pending")
+    incoming = make_request(requester, user, "pending")
+    db.add_all([
+        outgoing,
+        incoming,
+        make_request(user, rejected_user, "rejected"),
+        make_request(user, confirmed_friend, "accepted"),
+        Friendship(user_a_id=min(user.id, confirmed_friend.id), user_b_id=max(user.id, confirmed_friend.id)),
+    ])
+    db.commit()
+    outgoing_id, incoming_id = outgoing.id, incoming.id
+
+    recipient_tab = AsyncMock()
+    other_recipient_tab = AsyncMock()
+    requester_tab = AsyncMock()
+    rejected_tab = AsyncMock()
+    friend_tab = AsyncMock()
+    unrelated_tab = AsyncMock()
+    monkeypatch.setattr(connection_manager, "active_connections", {
+        recipient.id: [recipient_tab, other_recipient_tab],
+        requester.id: [requester_tab],
+        rejected_user.id: [rejected_tab],
+        confirmed_friend.id: [friend_tab],
+        unrelated_user.id: [unrelated_tab],
+    })
+
+    if field == "avatar_url":
+        response = upload_avatar(avatar_client, user.id, auth_headers)
+    else:
+        response = avatar_client.patch("/users/me", json={field: value}, headers=auth_headers)
+
+    assert response.status_code == 200
+    public_event = {"type": "public_profile_changed", "user_id": user.id}
+    for socket in (recipient_tab, other_recipient_tab, requester_tab):
+        assert socket.send_json.await_args_list == [
+            call({"type": "friend_requests_changed"}),
+            call(public_event),
+        ]
+    for socket in (rejected_tab, unrelated_tab):
+        socket.send_json.assert_awaited_once_with(public_event)
+    assert friend_tab.send_json.await_args_list == [
+        call({"type": "friend_profile_changed"}),
+        call(public_event),
+    ]
+
+    # Both request lists return the current profile, without changing request state.
+    incoming_list = avatar_client.get("/friends/requests/incoming", headers=make_auth_headers(recipient))
+    outgoing_list = avatar_client.get("/friends/requests/outgoing", headers=make_auth_headers(requester))
+    for result, request_id, profile_key in (
+        (incoming_list, outgoing_id, "requester"),
+        (outgoing_list, incoming_id, "recipient"),
+    ):
+        assert result.status_code == 200
+        requests = result.json()
+        assert len(requests) == 1
+        assert requests[0]["id"] == request_id
+        assert requests[0]["status"] == "pending"
+        assert requests[0][profile_key][field] == response.json()[field]
+
+
 def test_rejected_username_update_does_not_send_notifications(
     avatar_client, db, user, auth_headers, make_user, monkeypatch,
 ):
@@ -251,8 +335,9 @@ def test_rejected_username_update_does_not_send_notifications(
     assert broadcasts == []
 
 
-def test_failed_friend_profile_lookup_does_not_prevent_lobby_update(
-    avatar_client, user, auth_headers, monkeypatch,
+@pytest.mark.parametrize("lookup", ["get_friend_ids", "get_pending_request_user_ids"])
+def test_failed_profile_notification_lookup_does_not_prevent_lobby_update(
+    avatar_client, user, auth_headers, monkeypatch, lookup,
 ):
     create = avatar_client.post("/lobbies", json={"name": "Profile lobby"}, headers=auth_headers)
     assert create.status_code == 201
@@ -262,7 +347,7 @@ def test_failed_friend_profile_lookup_does_not_prevent_lobby_update(
     def fail_lookup(*args):
         raise RuntimeError("Test notification failure")
 
-    monkeypatch.setattr(friend_notification_service, "get_friend_ids", fail_lookup)
+    monkeypatch.setattr(friend_notification_service, lookup, fail_lookup)
 
     response = avatar_client.patch("/users/me", json={"username": "updated_username"}, headers=auth_headers)
 

@@ -1,10 +1,11 @@
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import pytest
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import ErrorCode
+from app.db.database import SessionLocal
 from app.models.friend_request import FriendRequest
 from app.models.friendship import Friendship
 from app.services import friend_service
@@ -13,7 +14,8 @@ from app.services import friend_service
 @pytest.fixture
 def mock_notify(monkeypatch):
     notification = Mock()
-    monkeypatch.setattr(friend_service, "notify_friend_change", notification)
+    monkeypatch.setattr(friend_service, "notify_friend_requests_changed", notification.requests_changed)
+    monkeypatch.setattr(friend_service, "notify_friendship_changed", notification.friendship_changed)
     return notification
 
 
@@ -30,7 +32,7 @@ def test_send_friend_request_notifies_both_users(db, make_user, mock_notify):
     assert request.requester.id == alice.id
     assert request.recipient.id == bob.id
     assert request.responded_at is None
-    mock_notify.assert_called_once_with({alice.id, bob.id}, "friend_requests_changed")
+    assert mock_notify.mock_calls == [call.requests_changed({alice.id, bob.id})]
 
 
 def test_send_friend_request_to_selfs_does_not_notify(db, make_user, mock_notify):
@@ -45,7 +47,7 @@ def test_send_friend_request_to_selfs_does_not_notify(db, make_user, mock_notify
     assert exc_info.value.status_code == 400
     assert exc_info.value.detail["code"] == ErrorCode.CANNOT_ADD_SELF.value
     assert db.query(FriendRequest).count() == 0
-    mock_notify.assert_not_called()
+    assert mock_notify.mock_calls == []
 
 
 def test_duplicate_friend_request_does_not_notify(db, make_user, mock_notify):
@@ -64,7 +66,7 @@ def test_duplicate_friend_request_does_not_notify(db, make_user, mock_notify):
     assert exc_info.value.detail["code"] == ErrorCode.FRIEND_REQUEST_ALREADY_SENT.value
     assert request.status == friend_service.PENDING
     assert db.query(FriendRequest).count() == 1
-    mock_notify.assert_not_called()
+    assert mock_notify.mock_calls == []
 
 
 def test_reverse_friend_request_auto_accepts_and_notifies(db, make_user, mock_notify):
@@ -84,7 +86,48 @@ def test_reverse_friend_request_auto_accepts_and_notifies(db, make_user, mock_no
     assert friend_service.get_friendship(db, alice.id, bob.id) is not None
     assert db.query(FriendRequest).count() == 1
     assert db.query(Friendship).count() == 1
-    mock_notify.assert_called_once_with({alice.id, bob.id}, "friendship_changed")
+    assert mock_notify.mock_calls == [call.friendship_changed({alice.id, bob.id})]
+
+
+def test_concurrent_reverse_request_is_recovered_after_integrity_error(db, make_user, mock_notify, monkeypatch):
+    alice = make_user()
+    bob = make_user()
+    alice_id, bob_id = alice.id, bob.id
+    get_existing = friend_service.get_existing_friend_request
+    inserted = False
+
+    def lookup_with_concurrent_insert(session, user_a_id, user_b_id):
+        nonlocal inserted
+        result = get_existing(session, user_a_id, user_b_id)
+
+        if not inserted:
+            assert result is None
+            inserted = True
+            # Simulate Bob committing a reverse request after Alice's lookup
+            # but before Alice inserts. PostgreSQL enforces the unique pair.
+            with SessionLocal() as other_session:
+                other_session.add(FriendRequest(
+                    requester_id=bob_id,
+                    recipient_id=alice_id,
+                    pair_user_a_id=min(alice_id, bob_id),
+                    pair_user_b_id=max(alice_id, bob_id),
+                    status=friend_service.PENDING,
+                ))
+                other_session.commit()
+
+        return result
+
+    monkeypatch.setattr(friend_service, "get_existing_friend_request", lookup_with_concurrent_insert)
+
+    response = friend_service.send_friend_request(db, alice, bob)
+
+    assert inserted
+    assert response.status == friend_service.ACCEPTED
+    assert response.requester.id == bob_id
+    assert response.recipient.id == alice_id
+    assert db.query(FriendRequest).count() == 1
+    assert friend_service.get_friendship(db, alice_id, bob_id) is not None
+    assert mock_notify.mock_calls == [call.friendship_changed({alice_id, bob_id})]
 
 
 def test_accept_friend_request_notifies_both_users(db, make_user, mock_notify):
@@ -102,7 +145,7 @@ def test_accept_friend_request_notifies_both_users(db, make_user, mock_notify):
     assert accepted.status == friend_service.ACCEPTED
     assert accepted.responded_at is not None
     assert friend_service.get_friendship(db, alice.id, bob.id) is not None
-    mock_notify.assert_called_once_with({alice.id, bob.id}, "friendship_changed")
+    assert mock_notify.mock_calls == [call.friendship_changed({alice.id, bob.id})]
 
 
 def test_reject_friend_request_notifies_both_users(db, make_user, mock_notify):
@@ -122,7 +165,7 @@ def test_reject_friend_request_notifies_both_users(db, make_user, mock_notify):
     assert rejected.recipient.id == bob.id
     assert rejected.responded_at is not None
     assert friend_service.get_friendship(db, alice.id, bob.id) is None
-    mock_notify.assert_called_once_with({alice.id, bob.id}, "friend_requests_changed")
+    assert mock_notify.mock_calls == [call.requests_changed({alice.id, bob.id})]
 
 
 @pytest.mark.parametrize("reverse", [False, True], ids=["same-direction", "reverse-direction"])
@@ -146,7 +189,7 @@ def test_reopen_rejected_friend_request_notifies_both_users(db, make_user, mock_
     assert reopened.responded_at is None
     assert friend_service.get_friendship(db, alice.id, bob.id) is None
     assert db.query(FriendRequest).count() == 1
-    mock_notify.assert_called_once_with({alice.id, bob.id}, "friend_requests_changed")
+    assert mock_notify.mock_calls == [call.requests_changed({alice.id, bob.id})]
 
 
 def test_cancel_friend_request_notifies_both_users(db, make_user, mock_notify):
@@ -162,7 +205,7 @@ def test_cancel_friend_request_notifies_both_users(db, make_user, mock_notify):
     # Assert
     assert db.get(FriendRequest, request_id) is None
     assert friend_service.get_friendship(db, alice.id, bob.id) is None
-    mock_notify.assert_called_once_with({alice.id, bob.id}, "friend_requests_changed")
+    assert mock_notify.mock_calls == [call.requests_changed({alice.id, bob.id})]
 
 
 def test_remove_friend_notifies_both_users_once(db, make_user, mock_notify):
@@ -179,7 +222,7 @@ def test_remove_friend_notifies_both_users_once(db, make_user, mock_notify):
     # Assert
     assert friend_service.get_friendship(db, alice.id, bob.id) is None
     assert db.get(FriendRequest, request_id) is None
-    mock_notify.assert_called_once_with({alice.id, bob.id}, "friendship_changed")
+    assert mock_notify.mock_calls == [call.friendship_changed({alice.id, bob.id})]
 
 
 def test_remove_friend_without_request_notifies_both_users(db, make_user, mock_notify):
@@ -195,7 +238,7 @@ def test_remove_friend_without_request_notifies_both_users(db, make_user, mock_n
 
     # Assert
     assert friend_service.get_friendship(db, alice.id, bob.id) is None
-    mock_notify.assert_called_once_with({alice.id, bob.id}, "friendship_changed")
+    assert mock_notify.mock_calls == [call.friendship_changed({alice.id, bob.id})]
 
 
 @pytest.mark.parametrize(
@@ -229,7 +272,7 @@ def test_unauthorized_friend_request_action_does_not_notify(db, make_user, mock_
     assert stored_request.status == friend_service.PENDING
     assert stored_request.responded_at is None
     assert friend_service.get_friendship(db, alice.id, bob.id) is None
-    mock_notify.assert_not_called()
+    assert mock_notify.mock_calls == []
 
 
 @pytest.mark.parametrize("action", ["accept_friend_request", "reject_friend_request", "cancel_friend_request"])
@@ -244,7 +287,7 @@ def test_missing_friend_request_does_not_notify(db, make_user, mock_notify, acti
     # Assert
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail["code"] == ErrorCode.FRIEND_REQUEST_NOT_FOUND.value
-    mock_notify.assert_not_called()
+    assert mock_notify.mock_calls == []
 
 
 @pytest.mark.parametrize("action", ["accept_friend_request", "reject_friend_request", "cancel_friend_request"])
@@ -266,7 +309,7 @@ def test_non_pending_request_does_not_notify(db, make_user, mock_notify, action)
     assert exc_info.value.detail["code"] == ErrorCode.FRIEND_REQUEST_NOT_PENDING.value
     stored_request = db.get(FriendRequest, request.id)
     assert stored_request.status == friend_service.REJECTED
-    mock_notify.assert_not_called()
+    assert mock_notify.mock_calls == []
 
 
 def test_send_request_to_existing_friend_does_not_notify(db, make_user, mock_notify):
@@ -284,7 +327,7 @@ def test_send_request_to_existing_friend_does_not_notify(db, make_user, mock_not
     # Assert
     assert exc_info.value.status_code == 400
     assert exc_info.value.detail["code"] == ErrorCode.ALREADY_FRIENDS.value
-    mock_notify.assert_not_called()
+    assert mock_notify.mock_calls == []
 
 
 def test_remove_nonexistent_friendship_does_not_notify(db, make_user, mock_notify):
@@ -299,7 +342,7 @@ def test_remove_nonexistent_friendship_does_not_notify(db, make_user, mock_notif
     # Assert
     assert exc_info.value.status_code == 404
     assert exc_info.value.detail["code"] == ErrorCode.FRIENDSHIP_NOT_FOUND.value
-    mock_notify.assert_not_called()
+    assert mock_notify.mock_calls == []
 
 
 def test_remove_self_does_not_notify(db, make_user, mock_notify):
@@ -313,7 +356,7 @@ def test_remove_self_does_not_notify(db, make_user, mock_notify):
     # Assert
     assert exc_info.value.status_code == 400
     assert exc_info.value.detail["code"] == ErrorCode.CANNOT_REMOVE_SELF.value
-    mock_notify.assert_not_called()
+    assert mock_notify.mock_calls == []
 
 
 @pytest.mark.parametrize(
@@ -323,7 +366,7 @@ def test_remove_self_does_not_notify(db, make_user, mock_notify):
         ("accept", HTTPException),
         ("auto_accept", HTTPException),
         ("reopen", HTTPException),
-        ("reject", IntegrityError),
+        ("reject", HTTPException),
         ("cancel", IntegrityError),
         ("remove", IntegrityError),
     ],
@@ -365,11 +408,11 @@ def test_failed_commit_does_not_notify(db, make_user, mock_notify, monkeypatch, 
             friend_service.remove_friend(db, alice, bob_id)
 
     # Assert
-    # Some existing service paths let IntegrityError propagate. Roll back
-    # explicitly before querying the stored state in those cases.
-    db.rollback()
+    # Cancel and remove still let IntegrityError propagate.
+    if expected_exception is IntegrityError:
+        db.rollback()
     failed_commit.assert_called_once()
-    mock_notify.assert_not_called()
+    assert mock_notify.mock_calls == []
     if expected_exception is HTTPException:
         assert exc_info.value.status_code == 400
 
@@ -388,15 +431,14 @@ def test_response_survives_cancellation_during_notification(db, make_user, mock_
     alice = make_user()
     bob = make_user()
 
-    def cancel_after_commit(user_ids, message_type):
+    def cancel_after_commit(user_ids):
         assert not db.in_transaction()
         assert user_ids == {alice.id, bob.id}
-        assert message_type == "friend_requests_changed"
         request = db.query(FriendRequest).one()
         db.delete(request)
         db.commit()
 
-    mock_notify.side_effect = cancel_after_commit
+    mock_notify.requests_changed.side_effect = cancel_after_commit
 
     # Act
     response = friend_service.send_friend_request(db, alice, bob)

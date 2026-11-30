@@ -18,10 +18,13 @@ def mock_notify_safely(monkeypatch):
     return notification
 
 
-@pytest.mark.parametrize("message_type", ["friend_requests_changed", "friendship_changed"])
-def test_notify_friend_change_notifies_both_users(mock_notify_safely, message_type):
+@pytest.mark.parametrize(("notify", "message_type"), [
+    (friend_notification_service.notify_friend_requests_changed, "friend_requests_changed"),
+    (friend_notification_service.notify_friendship_changed, "friendship_changed"),
+])
+def test_friend_notifications_notify_both_users(mock_notify_safely, notify, message_type):
     # Act
-    friend_notification_service.notify_friend_change({1, 2}, message_type)
+    notify({1, 2})
 
     # Assert
     assert mock_notify_safely.call_count == 2
@@ -34,24 +37,24 @@ def test_notify_friend_change_notifies_both_users(mock_notify_safely, message_ty
     )
 
 
-def test_notify_friend_change_with_empty_set_does_nothing(
+def test_friend_notification_with_empty_set_does_nothing(
     mock_notify_safely,
 ):
     # Act
-    friend_notification_service.notify_friend_change(set(), "friend_requests_changed")
+    friend_notification_service.notify_friend_requests_changed(set())
 
     # Assert
     mock_notify_safely.assert_not_called()
 
 
-def test_notify_friend_change_continues_after_failed_delivery(
+def test_friend_notification_continues_after_failed_delivery(
     mock_notify_safely,
 ):
     # Arrange
     mock_notify_safely.side_effect = [False, True]
 
     # Act
-    friend_notification_service.notify_friend_change({1, 2}, "friendship_changed")
+    friend_notification_service.notify_friendship_changed({1, 2})
 
     # Assert
     assert mock_notify_safely.call_count == 2

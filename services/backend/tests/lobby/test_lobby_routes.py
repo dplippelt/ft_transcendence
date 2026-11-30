@@ -3,6 +3,7 @@ from datetime import timedelta
 
 import app.api.v1.lobbies as lobbies_module
 from app.core.exceptions import ErrorCode
+from app.core.websocket_manager import connection_manager
 from app.models.lobby_invitation import LobbyInvitation
 from app.services.friend_service import utc_now
 
@@ -409,7 +410,7 @@ def test_failed_join_does_not_notify_members(client, auth_headers, make_user, ma
 def test_public_lobby_updates_are_broadcast(client, auth_headers, make_user, make_auth_headers, monkeypatch):
     # A non-member browsing public lobbies must see changes too.
     messages = []
-    monkeypatch.setattr(lobbies_module.connection_manager, "notify_all", messages.append)
+    monkeypatch.setattr(connection_manager, "notify_all", messages.append)
 
     create = client.post("/lobbies", json={"name": "Public lobby"}, headers=auth_headers)
     assert create.status_code == 201
@@ -452,7 +453,7 @@ def test_invite_online_friend_delivers_payload_and_rejects_repeat(
         payloads.append((user_id, message_type, build_fields()))
         return True
 
-    monkeypatch.setattr(lobbies_module.connection_manager, "notify_safely", fake_notify)
+    monkeypatch.setattr(connection_manager, "notify_safely", fake_notify)
 
     response = client.post(f"/lobbies/{lobby_id}/invite", json={"friend_id": friend.id}, headers=auth_headers)
     assert response.status_code == 200
@@ -484,7 +485,7 @@ def test_invite_offline_friend_returns_not_delivered(
 
     create = client.post("/lobbies", json={"name": "Offline invite"}, headers=auth_headers)
     lobby_id = create.json()["id"]
-    monkeypatch.setattr(lobbies_module.connection_manager, "notify_safely", lambda *_args: False)
+    monkeypatch.setattr(connection_manager, "notify_safely", lambda *_args: False)
 
     response = client.post(f"/lobbies/{lobby_id}/invite", json={"friend_id": friend.id}, headers=auth_headers)
     assert response.status_code == 200
@@ -502,7 +503,7 @@ def test_invite_rejects_non_friend_and_self_without_notification(
     lobby_id = create.json()["id"]
 
     sent = []
-    monkeypatch.setattr(lobbies_module.connection_manager, "notify_safely", lambda *args: sent.append(args))
+    monkeypatch.setattr(connection_manager, "notify_safely", lambda *args: sent.append(args))
 
     stranger = make_user()
     no_friendship = client.post(
@@ -606,7 +607,7 @@ def test_switch_route_guest_notifies_old_and_new_lobbies(client, db, auth_header
     ).json()
     token = _invitation_for(db, target["id"], target_host.id, guest.id)
     updates = []
-    monkeypatch.setattr(lobbies_module.connection_manager, "notify_all", updates.append)
+    monkeypatch.setattr(connection_manager, "notify_all", updates.append)
 
     response = client.post(f"/lobbies/{target['id']}/switch", json={"confirmed": True, "invitation_id": token}, headers=guest_headers)
 
@@ -627,7 +628,7 @@ def test_switch_route_host_notifies_closed_and_target(
     ).json()
     token = _invitation_for(db, target["id"], target_host.id, user.id)
     updates = []
-    monkeypatch.setattr(lobbies_module.connection_manager, "notify_all", updates.append)
+    monkeypatch.setattr(connection_manager, "notify_all", updates.append)
 
     response = client.post(f"/lobbies/{target['id']}/switch", json={"confirmed": True, "invitation_id": token}, headers=auth_headers)
 
@@ -649,7 +650,7 @@ def test_switch_route_failed_switch_does_not_broadcast(
     token = _invitation_for(db, target["id"], host.id, user.id)
     client.post(f"/lobbies/{target['id']}/join", headers=make_auth_headers(make_user()))
     updates = []
-    monkeypatch.setattr(lobbies_module.connection_manager, "notify_all", updates.append)
+    monkeypatch.setattr(connection_manager, "notify_all", updates.append)
 
     response = client.post(f"/lobbies/{target['id']}/switch", json={"confirmed": True, "invitation_id": token}, headers=auth_headers)
 
@@ -664,7 +665,7 @@ def test_switch_route_idempotent_does_not_broadcast(client, db, user, auth_heade
     token = _invitation_for(db, lobby["id"], inviter.id, user.id)
     client.post(f"/lobbies/{lobby['id']}/join", headers=auth_headers)
     updates = []
-    monkeypatch.setattr(lobbies_module.connection_manager, "notify_all", updates.append)
+    monkeypatch.setattr(connection_manager, "notify_all", updates.append)
 
     response = client.post(f"/lobbies/{lobby['id']}/switch", json={"invitation_id": token}, headers=auth_headers)
 
@@ -688,7 +689,7 @@ def test_switch_route_asks_for_confirmation_when_membership_is_not_known_to_clie
     ).json()
     token = _invitation_for(db, target["id"], target_host.id, user.id)
     updates = []
-    monkeypatch.setattr(lobbies_module.connection_manager, "notify_all", updates.append)
+    monkeypatch.setattr(connection_manager, "notify_all", updates.append)
 
     response = client.post(f"/lobbies/{target['id']}/switch", json={"invitation_id": token}, headers=auth_headers)
 
@@ -727,7 +728,7 @@ def test_actual_sent_invitation_allows_switch(client, db, auth_headers, user, ma
     def capture(user_id, event, fields):
         payloads.append((user_id, event, fields()))
         return True
-    monkeypatch.setattr(lobbies_module.connection_manager, "notify_safely", capture)
+    monkeypatch.setattr(connection_manager, "notify_safely", capture)
     sent = client.post(f"/lobbies/{lobby['id']}/invite", json={"friend_id": guest.id}, headers=auth_headers)
     assert sent.status_code == 200
     invite_token = payloads[0][2]["invitation_id"]
