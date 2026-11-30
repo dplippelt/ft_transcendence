@@ -3,9 +3,16 @@ import logging
 from sqlalchemy.orm import Session
 
 from app.core.websocket_manager import connection_manager
+from app.game.game_session import GameSession
 from app.models.lobby import Lobby
-from app.schemas.lobby import LobbyResponse
-from app.services.lobby_service import get_lobby_by_id, get_user_lobby_membership
+from app.models.user import User
+from app.schemas.lobby import LobbyGameResponse, LobbyMessageResponse, LobbyResponse
+from app.schemas.user import PublicUserResponse
+from app.services.lobby_service import (
+    get_lobby_by_id,
+    get_other_member_ids,
+    get_user_lobby_membership,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -36,3 +43,82 @@ def notify_lobby_member_updated(db: Session, user_id: int) -> None:
             notify_lobby_updated(lobby)
     except Exception:
         logger.warning("Failed to notify lobby of member update for user %s", user_id, exc_info=True)
+
+
+def notify_other_members(db: Session, lobby_id: int, sender_id: int, message: object) -> None:
+    # Best-effort: the message is already persisted, so a delivery failure
+    # here must not turn a successful send into a 500 -- covers building the
+    # payload and looking up recipients too, not just the socket send.
+    # Reuses the same per-user connection registry chat.py's websocket
+    # populates -- lobby members don't need a second websocket connection.
+    # Builds the payload once via the shared helper (same guard notify_safely
+    # uses) since this fans out to N recipients -- notify_safely itself is
+    # 1:1 and would rebuild/re-log per recipient instead of once.
+    payload = connection_manager.build_payload_safely(
+        "lobby_message",
+        lambda: LobbyMessageResponse.model_validate(message).model_dump(mode="json"),
+    )
+
+    if payload is None:
+        return
+
+    try:
+        member_ids = get_other_member_ids(db, lobby_id, sender_id)
+    except Exception:
+        logger.warning(
+            "Failed to look up lobby members to notify for lobby %s",
+            lobby_id,
+            exc_info=True,
+        )
+        return
+
+    for member_id in member_ids:
+        connection_manager.notify(member_id, payload)
+
+
+def notify_invite(friend_id: int, lobby: Lobby, inviter: User, invitation_id: str) -> bool:
+    # The invitation ID is an unpredictable, recipient-bound authorization
+    # reference. Only send it to the invited user's authenticated socket.
+    # Ordinary joins remain public; only the switch endpoint requires it.
+    return connection_manager.notify_safely(
+        friend_id,
+        "lobby_invite",
+        lambda: {
+            "lobby_id": lobby.id,
+            "invitation_id": invitation_id,
+            "lobby_name": lobby.name,
+            "inviter": PublicUserResponse.model_validate(inviter).model_dump(
+                mode="json"
+            ),
+        },
+    )
+
+
+async def notify_game_start(user_ids: list[int], lobby_id: int, game_session: GameSession) -> None:
+    payload = connection_manager.build_payload_safely(
+        "lobby_start",
+        lambda: {
+            "lobby_id": lobby_id,
+            "game": LobbyGameResponse(game_session_id=game_session.id).model_dump(
+                mode="json"
+            ),
+        },
+    )
+
+    if payload is None:
+        return
+
+    for id in user_ids:
+        await connection_manager.send_to_user(id, payload)
+
+
+def notify_lobby_closed(lobby_id: int) -> None:
+    # Also reach people browsing the public lobby list and invited friends
+    # who are not members yet, so the listing/invitation disappears.
+    payload = connection_manager.build_payload_safely(
+        "lobby_closed",
+        lambda: {"lobby_id": lobby_id},
+    )
+
+    if payload is not None:
+        connection_manager.notify_all(payload)
