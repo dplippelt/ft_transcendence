@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 import app.models
-from app.api.v1 import auth, lobbies, scores
+from app.api.v1 import auth, lobbies
 from app.core.rate_limit import FixedWindowLimiter
 from app.core.security import create_access_token, get_password_hash
 from app.db.database import Base, SessionLocal, engine, get_db
@@ -94,15 +94,6 @@ def app(db, monkeypatch):
         FixedWindowLimiter(
             auth.TWO_FACTOR_RATE_LIMIT_WINDOW,
             auth.TWO_FACTOR_RATE_LIMIT_MAX,
-        ),
-    )
-
-    monkeypatch.setattr(
-        scores,
-        "_score_rate_limiter",
-        FixedWindowLimiter(
-            scores.SCORE_RATE_LIMIT_WINDOW,
-            scores.SCORE_RATE_LIMIT_MAX,
         ),
     )
 
