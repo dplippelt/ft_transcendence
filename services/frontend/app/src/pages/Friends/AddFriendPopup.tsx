@@ -57,9 +57,9 @@ export default function AddFriendPopup( { setPopupType } : IAddFriendPopup )
 	return (
 		<>
 			{ error !== ErrorType.none && <ErrorText error={error}/> }
-			<TextInput label="Add new friend:" placeholder="Friend's username" setter={setUsername} id="newUsername" />
+			<TextInput label="Add new friend:" placeholder="Friend's username" setter={setUsername} id="newUsername" autoComplete="off" />
 			<PopupButtons>
-				<MossButton label={isSubmitting ? "Adding..." : "Add"} onClick={ usernameCheck } />
+				<MossButton label={isSubmitting ? "Adding..." : "Add"} onClick={ usernameCheck } disabled={isSubmitting} />
 				<MossButton label="Cancel" onClick={ () => setPopupType(PopupType.none) } />
 			</PopupButtons>
 		</>

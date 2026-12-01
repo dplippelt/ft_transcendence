@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { twoFactorCodeError } from "../../utils/inputValidation";
 import QRCode from "react-qr-code";
 import type React from "react";
 import styles from "./TwoFactorPopup.module.scss";
@@ -134,9 +135,10 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
 
         setError(ErrorType.none);
 
-        if (!code)
+        const validation = twoFactorCodeError(code);
+        if (validation !== ErrorType.none)
         {
-            setError(ErrorType.twoFactorCodeRequired);
+            setError(validation);
             return;
         }
 
@@ -170,9 +172,10 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
 
         setError(ErrorType.none);
         
-        if (!code)
+        const validation = twoFactorCodeError(code);
+        if (validation !== ErrorType.none)
         {
-            setError(ErrorType.twoFactorCodeRequired);
+            setError(validation);
             return;
         }
 
@@ -202,9 +205,10 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
 
         setError(ErrorType.none);
 
-        if (!code)
+        const validation = twoFactorCodeError(code);
+        if (validation !== ErrorType.none)
         {
-            setError(ErrorType.twoFactorCodeRequired);
+            setError(validation);
             return;
         }
         
@@ -339,6 +343,7 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
                         placeholder="Enter authentication code"
                         setter={setVerificationCode}
                         id="twoFactorManageCode"
+                        autoComplete="one-time-code"
                     />
     
                     <PopupButtons>
@@ -378,7 +383,25 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
     if (step === "reauthenticate")
     {
         return (
-            <>
+            <form
+                noValidate
+                onSubmit={event =>
+                {
+                    event.preventDefault();
+                    if (hasPassword)
+                        void handlePasswordSetup();
+                }}
+            >
+                {hasPassword &&
+                    <input
+                        type="text"
+                        name="username"
+                        autoComplete="username"
+                        value={user.username ?? ""}
+                        readOnly
+                        hidden
+                    />
+                }
                 {error !== ErrorType.none && <ErrorText error={error}/>}
     
                 <p>
@@ -417,7 +440,7 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
                                     ? "Checking..."
                                     : "Continue"
                             }
-                            onClick={() => void handlePasswordSetup()}
+                            type="submit"
                             disabled={isSubmitting}
                         />
                     }
@@ -428,7 +451,7 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
                         disabled={isSubmitting}
                     />
                 </PopupButtons>
-            </>
+            </form>
         );
     }
 
@@ -498,6 +521,7 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
                     placeholder="Enter 6-digit code"
                     setter={setVerificationCode}
                     id="twoFactorSetupCode"
+                    autoComplete="one-time-code"
                 />
             </div>
 
