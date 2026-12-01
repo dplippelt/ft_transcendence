@@ -96,7 +96,7 @@ case "$group" in
         test_path="tests"
         ;;
 
-    auth|security|lobby|friends|websocket|presence|validation)
+    auth|security|lobby|friends|websocket|presence)
         test_path="tests/$group"
         ;;
 
@@ -110,7 +110,7 @@ case "$group" in
 
     *)
         echo "Unknown test group: $group" >&2
-        echo "Usage: $0 {all|auth|security|two-factor|lobby|friends|websocket|presence|validation|combat}" >&2
+        echo "Usage: $0 {all|auth|security|two-factor|lobby|friends|websocket|presence|combat}" >&2
         exit 1
         ;;
 esac
