@@ -12,51 +12,11 @@ import { MossButton, TextButton } from "../../components/Buttons";
 import { PasswordInput, TextInput } from "../../components/TextInput";
 import { getValidUsername } from "../../utils/usernameCheck";
 import { getValidEmail } from "../../utils/emailCheck";
-import GoogleCredentialButton from "../../components/GoogleCredentialButton";
+import GoogleRedirectButton from "../../components/GoogleRedirectButton";
 
 interface TwoFactorRequiredProps
 {
     onTwoFactorRequired: (challengeToken: string) => void;
-}
-
-interface GoogleAuthButtonProps extends TwoFactorRequiredProps
-{
-    setError: (error: ErrorType) => void;
-}
-
-function GoogleAuthButton({ setError, onTwoFactorRequired }: GoogleAuthButtonProps)
-{
-    const navigate = useNavigate();
-    const { loginWithGoogle } = useAuth();
-
-    async function handleCredential(credential: string)
-    {
-        try
-        {
-            setError(ErrorType.none);
-
-            const result = await loginWithGoogle(credential);
-
-            if (result.requiresTwoFactor)
-            {
-                onTwoFactorRequired(result.challengeToken);
-                return;
-            }
-
-            navigate(RoutePath.mainMenu);
-        }
-        catch (error)
-        {
-            setError(mapAuthApiError(error));
-        }
-    }
-
-    return (
-        <GoogleCredentialButton
-            onCredential={credential => void handleCredential(credential)}
-            onError={() => setError(ErrorType.googleLoginFailed)}
-        />
-    );
 }
 
 function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
@@ -147,7 +107,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
                 type="submit"
                 disabled={isSubmitting}
             />
-            <GoogleAuthButton setError={setError} onTwoFactorRequired={onTwoFactorRequired}/>
+            <GoogleRedirectButton purpose="login" onError={setError} disabled={isSubmitting}/>
 
             <TextButton
                 label="Don't have an account? Sign-up"
@@ -165,7 +125,7 @@ interface TwoFactorFormProps
     onBack: () => void;
 }
 
-function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
+export function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
 {
     const [verificationCode, setVerificationCode] = useState<string>("");
     const [useRecoveryCode, setUseRecoveryCode] = useState<boolean>(false);
@@ -389,7 +349,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
                 disabled={isSubmitting}
 			/>
 
-			<GoogleAuthButton setError={setError} onTwoFactorRequired={onTwoFactorRequired}/>
+			<GoogleRedirectButton purpose="login" onError={setError} disabled={isSubmitting}/>
 
 			<TextButton
 				label="Already have an account? Login"

@@ -5,8 +5,8 @@ import {
     loginUser,
     registerUser,
     getCurrentUser,
-    loginWithGoogleCredentials,
-    linkGoogleAccount,
+    startGoogleRedirect as startGoogleRedirectRequest,
+    finishGoogleRedirect as finishGoogleRedirectRequest,
     unlinkGoogleAccount,
     updateUser,
     updatePassword as updatePasswordRequest,
@@ -23,6 +23,7 @@ import type {
     AuthUser,
     LoginRequest,
     LoginResponse,
+    GoogleRedirectPurpose,
     RegisterRequest,
     UpdateUserRequest,
     PasswordUpdateRequest,
@@ -51,12 +52,18 @@ export interface IAuth
     status: AuthStatus;
 }
 
+export type GoogleRedirectResult =
+    | { purpose: "login"; result: LoginResult }
+    | { purpose: "link" }
+    | { purpose: "setup"; provisioningUri: string };
+
 interface IAuthContext
 {
 	auth: IAuth;
     login: (credentials: LoginRequest) => Promise<LoginResult>;
 	register: (userData: RegisterRequest) => Promise<LoginResult>;
-    loginWithGoogle: (credential: string) => Promise<LoginResult>;
+    startGoogleRedirect: (purpose: GoogleRedirectPurpose) => Promise<void>;
+    finishGoogleRedirect: () => Promise<GoogleRedirectResult>;
     loginWithTwoFactor: (challengeToken: string, code: string,) => Promise<void>;
     loginWithRecoveryCode: (challengeToken: string, recoveryCode: string,) => Promise<void>;
     setupTwoFactor: (data: TwoFactorSetupRequest) => Promise<TwoFactorSetupResponse>;
@@ -66,7 +73,6 @@ interface IAuthContext
     updateProfile: (data: UpdateUserRequest) => Promise<void>;
     updatePassword: (data: PasswordUpdateRequest) => Promise<void>;
     updateAvatar: (avatar: File) => Promise<void>;
-    linkGoogle: (credential: string) => Promise<void>;
     unlinkGoogle: () => Promise<void>;
     logout: () => void;
 }
@@ -173,11 +179,33 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         return response.recovery_codes;
     }, [accessToken]);
 
-    const loginWithGoogle = useCallback(async (credential: string): Promise<LoginResult> =>
+    const startGoogleRedirect = useCallback(async (purpose: GoogleRedirectPurpose) =>
     {
-        const response = await loginWithGoogleCredentials(credential);
-        return handleLoginResponse(response);
-    }, [handleLoginResponse]);
+        if (purpose !== "login" && (!accessToken || status !== "authenticated"))
+            throw new Error("No authenticated session");
+
+        const response = await startGoogleRedirectRequest(
+            purpose, purpose === "login" ? undefined : accessToken ?? undefined,
+        );
+        window.location.assign(response.authorization_url);
+    }, [accessToken, status]);
+
+    const finishGoogleRedirect = useCallback(async (): Promise<GoogleRedirectResult> =>
+    {
+        const response = await finishGoogleRedirectRequest(accessToken ?? undefined);
+        if (response.purpose === "login")
+        {
+            if ("requires_two_factor" in response.login)
+                logout();
+            return { purpose: "login", result: await handleLoginResponse(response.login) };
+        }
+        if (response.purpose === "link")
+        {
+            setUser(response.user);
+            return { purpose: "link" };
+        }
+        return { purpose: "setup", provisioningUri: response.setup.provisioning_uri };
+    }, [accessToken, handleLoginResponse, logout]);
 
     useEffect(() =>
     {
@@ -255,17 +283,6 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         setUser(updateUser);
     }, [accessToken, user]);
     
-    const linkGoogle = useCallback(async (credential: string) =>
-    {
-        if (!accessToken)
-            throw new Error("No authenticated session");
-        const updatedUser = await linkGoogleAccount(
-            credential,
-            accessToken,
-        );
-        setUser(updatedUser);
-    }, [accessToken]);
-
     const unlinkGoogle = useCallback(async () =>
     {
         if (!accessToken)
@@ -315,14 +332,14 @@ export default function AuthProvider( { children } : {children: ReactNode} )
                 auth,
                 login,
                 register,
-                loginWithGoogle,
+                startGoogleRedirect,
+                finishGoogleRedirect,
                 loginWithTwoFactor,
                 loginWithRecoveryCode,
                 setupTwoFactor,
                 confirmTwoFactor,
                 disableTwoFactor,
                 regenerateTwoFactorRecoveryCodes,
-                linkGoogle,
                 unlinkGoogle,
                 logout,
                 updateProfile,
