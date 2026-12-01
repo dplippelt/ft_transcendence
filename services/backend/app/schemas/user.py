@@ -63,6 +63,8 @@ class UserUpdate(BaseModel):
     @classmethod
     def strip_display_name(cls, value: Any) -> Any:
         if isinstance(value, str):
+            if "\x00" in value:
+                raise ValueError("Display name must not contain NUL characters")
             return value.strip()
 
         return value
@@ -111,7 +113,7 @@ class TwoFactorCode(BaseModel):
     code: str = Field(
         min_length=6,
         max_length=6,
-        pattern=r"^\d{6}$",
+        pattern=r"^[0-9]{6}$",
     )
 
 
@@ -120,7 +122,7 @@ class TwoFactorLogin(BaseModel):
     code: str = Field(
         min_length=6,
         max_length=6,
-        pattern=r"^\d{6}$",
+        pattern=r"^[0-9]{6}$",
     )
 
 

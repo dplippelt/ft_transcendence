@@ -2,6 +2,7 @@ from fastapi import APIRouter, status
 
 from app.api.dependencies import CompletedUser, DbSession
 from app.core.exceptions import ErrorCode, not_found
+from app.schemas.identifiers import ResourceId
 from app.schemas.lobby import (
     LobbyCreate,
     LobbyGameResponse,
@@ -49,7 +50,7 @@ def post_lobby(lobby_data: LobbyCreate, current_user: CompletedUser, db: DbSessi
 
 
 @router.get("/{lobby_id}", response_model=LobbyResponse)
-def get_lobby(lobby_id: int, current_user: CompletedUser, db: DbSession):
+def get_lobby(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     lobby = get_lobby_by_id(db, lobby_id)
 
     if lobby is None:
@@ -60,7 +61,7 @@ def get_lobby(lobby_id: int, current_user: CompletedUser, db: DbSession):
 
 # All authenticated viewers (including people browsing) get the updated listing.
 @router.post("/{lobby_id}/join", response_model=LobbyResponse)
-def join(lobby_id: int, current_user: CompletedUser, db: DbSession):
+def join(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     lobby = join_lobby(db, current_user, lobby_id)
     notify_lobby_updated(lobby)
     return lobby
@@ -69,7 +70,7 @@ def join(lobby_id: int, current_user: CompletedUser, db: DbSession):
 # Only invitation acceptance uses switching. Ordinary joins still enforce
 # one-lobby-per-player; this endpoint transitions memberships atomically.
 @router.post("/{lobby_id}/switch", response_model=LobbyResponse)
-def switch(lobby_id: int, switch_data: LobbySwitchRequest, current_user: CompletedUser, db: DbSession):
+def switch(lobby_id: ResourceId, switch_data: LobbySwitchRequest, current_user: CompletedUser, db: DbSession):
     result = switch_lobby(
         db, current_user, lobby_id,
         invitation_id=switch_data.invitation_id,
@@ -88,7 +89,7 @@ def switch(lobby_id: int, switch_data: LobbySwitchRequest, current_user: Complet
 
 # The public broadcast includes the departing user's other tabs too.
 @router.post("/{lobby_id}/leave", status_code=status.HTTP_204_NO_CONTENT)
-def leave(lobby_id: int, current_user: CompletedUser, db: DbSession):
+def leave(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     leave_lobby(db, current_user, lobby_id,)
     lobby = get_lobby_by_id(db, lobby_id,)
     if lobby is None:
@@ -99,20 +100,20 @@ def leave(lobby_id: int, current_user: CompletedUser, db: DbSession):
 
 
 @router.delete("/{lobby_id}", status_code=status.HTTP_204_NO_CONTENT)
-def close(lobby_id: int, current_user: CompletedUser, db: DbSession):
+def close(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     close_lobby(db, current_user, lobby_id)
     notify_lobby_closed(lobby_id)
 
 
 
 @router.get("/{lobby_id}/messages", response_model=list[LobbyMessageResponse])
-def get_messages(lobby_id: int, current_user: CompletedUser, db: DbSession):
+def get_messages(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     return get_lobby_messages(db, current_user, lobby_id)
 
 
 @router.post("/{lobby_id}/messages", response_model=LobbyMessageResponse, status_code=status.HTTP_201_CREATED)
 def post_message(
-    lobby_id: int,
+    lobby_id: ResourceId,
     message_data: LobbyMessageCreate,
     current_user: CompletedUser,
     db: DbSession,
@@ -126,7 +127,7 @@ def post_message(
 
 @router.post("/{lobby_id}/invite", response_model=LobbyInviteResponse)
 def invite(
-    lobby_id: int,
+    lobby_id: ResourceId,
     invite_data: LobbyInviteCreate,
     current_user: CompletedUser,
     db: DbSession,
@@ -143,7 +144,7 @@ def invite(
 
 
 @router.post("/{lobby_id}/start", response_model=LobbyGameResponse, status_code=status.HTTP_201_CREATED)
-async def start_game(lobby_id: int, current_user: CompletedUser):
+async def start_game(lobby_id: ResourceId, current_user: CompletedUser):
     user_ids, game_session = await start_game_session(current_user, lobby_id)
 
     await notify_game_start(user_ids, lobby_id, game_session)

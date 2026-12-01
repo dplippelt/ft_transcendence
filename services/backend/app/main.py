@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
@@ -16,6 +17,7 @@ from app.api.v1 import (
 )
 from app.core.access_logging import install_access_log_redaction
 from app.core.settings import get_settings
+from app.core.validation import validation_error_handler
 from app.db.database import Base, engine
 from app.game.game_session_manager import game_session_manager
 from app.services.avatar_service import AVATAR_DIR
@@ -39,6 +41,9 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+app.add_exception_handler(RequestValidationError, validation_error_handler)
+
 
 app.add_middleware(
     CORSMiddleware,
