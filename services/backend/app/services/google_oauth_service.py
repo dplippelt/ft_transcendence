@@ -35,6 +35,7 @@ def require_google_configuration():
 # state: Connects Google's authorization response to the original authorization request and helps prevent login CSRF
 # nonce: Connects the returned Google ID token to this specific authentication transaction
 # verifier: A secret used by PKCE to protect the authorization code exchange
+# https://www.rfc-editor.org/rfc/rfc7636.html
 def start_flow(db: Session, purpose: str, user_id: int | None):
     settings = require_google_configuration()
     browser = secrets.token_urlsafe(32)
@@ -56,6 +57,9 @@ def start_flow(db: Session, purpose: str, user_id: int | None):
         expires_at=now + timedelta(seconds=FLOW_TTL_SECONDS),
     ))
     db.commit()
+
+    # https://developers.google.com/identity/openid-connect/reference
+
     params = {
         "client_id": settings.google_client_id,
         "redirect_uri": settings.google_redirect_uri,

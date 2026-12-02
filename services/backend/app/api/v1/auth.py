@@ -47,7 +47,6 @@ from app.models.two_factor_recovery_code import (
 )
 from app.models.user import User
 from app.schemas.user import (
-    GoogleLogin,
     PasswordUpdate,
     Token,
     TwoFactorChallenge,
@@ -232,7 +231,7 @@ def find_existing_google_link(db: Session, google_sub: str, current_user: User,)
     return None
 
 
-def verify_google_credential(credential: str, expected_nonce: str | None = None) -> GoogleIdentity:
+def verify_google_credential(credential: str, expected_nonce: str) -> GoogleIdentity:
     if not settings.google_client_id:
         raise service_unavailable(
             "Google login is not configured",
@@ -253,8 +252,9 @@ def verify_google_credential(credential: str, expected_nonce: str | None = None)
         )
 
     nonce = google_user.get("nonce")
-    if expected_nonce is not None and (
-        not isinstance(nonce, str) or not secrets.compare_digest(nonce.encode(), expected_nonce.encode())
+    if (
+        not isinstance(nonce, str)
+        or not secrets.compare_digest(nonce.encode(), expected_nonce.encode())
     ):
         raise unauthorized("Invalid Google nonce", code=ErrorCode.INVALID_GOOGLE_CREDENTIALS)
 
@@ -319,28 +319,21 @@ def get_user_for_two_factor_update(db: Session, user_id: int,) -> User:
     )
 
 
-def reauthenticate_user(db: Session, user: User, current_password: str | None, google_credential: str | None) -> None:
-    if current_password is not None:
-        password_account = get_password_account_for_user(db, user.id,)
-        
-        if (
-            password_account is None
-            or password_account.password_hash is None
-            or not verify_password(
-                current_password,
-                password_account.password_hash,
-            )
-        ):
-            raise unauthorized(
-                "Current password is incorrect",
-                code=ErrorCode.INVALID_CURRENT_PASSWORD,
-            )
-        return
+def reauthenticate_user_with_password(db: Session, user: User, current_password: str) -> None:
+    password_account = get_password_account_for_user(db, user.id,)
 
-    assert google_credential is not None
-    identity = verify_google_credential(google_credential,)
-
-    require_matching_google_account(db, user, identity)
+    if (
+        password_account is None
+        or password_account.password_hash is None
+        or not verify_password(
+            current_password,
+            password_account.password_hash,
+        )
+    ):
+        raise unauthorized(
+            "Current password is incorrect",
+            code=ErrorCode.INVALID_CURRENT_PASSWORD,
+        )
 
 
 def require_matching_google_account(db: Session, user: User, identity: GoogleIdentity) -> None:
@@ -658,11 +651,6 @@ def login_for_access_token(form_data: OAuth2Form, db: DbSession, request: Reques
     return complete_login_for_user(user)
 
 
-@router.post("/google", response_model=Token | TwoFactorChallenge,)
-def google_login(user_data: GoogleLogin, db: DbSession):
-    return login_google_identity(db, verify_google_credential(user_data.credential))
-
-
 def login_google_identity(db: Session, identity: GoogleIdentity) -> Token | TwoFactorChallenge:
     google_auth_account = get_google_account_by_sub(db, identity.sub)
 
@@ -710,10 +698,6 @@ def login_google_identity(db: Session, identity: GoogleIdentity) -> Token | TwoF
     db.refresh(user)
 
     return complete_login_for_user(user)
-
-@router.post("/google/link", response_model=UserResponse)
-def link_google_account(user_data: GoogleLogin,db: DbSession, current_user: CurrentUser):
-    return link_google_identity(db, current_user, verify_google_credential(user_data.credential))
 
 
 def link_google_identity(db: Session, current_user: User, identity: GoogleIdentity) -> User:
@@ -774,11 +758,10 @@ def update_password(password_data: PasswordUpdate, db: DbSession, current_user: 
 def setup_two_factor(data: TwoFactorSetup, db: DbSession, current_user: CurrentUser, request: Request,):
     _check_login_rate_limit(request)
 
-    reauthenticate_user(
+    reauthenticate_user_with_password(
         db,
         current_user,
         data.current_password,
-        data.google_credential,
     )
 
     return begin_two_factor_setup(db, current_user)
@@ -1102,7 +1085,7 @@ def regenerate_two_factor_recovery_codes(data: TwoFactorCode, db: DbSession, cur
     return TwoFactorRecoveryCodesResponse(recovery_codes=recovery_codes,)
 
 
-# Redirect OAuth is independent of the legacy credential endpoints above.
+# Google authentication uses the redirect OAuth flow.
 # Only these JSON POST endpoints accept the browser's OAuth flow cookie.
 OptionalBearer = Annotated[str | None, Depends(OAuth2PasswordBearer(
     tokenUrl="/auth/token", auto_error=False,

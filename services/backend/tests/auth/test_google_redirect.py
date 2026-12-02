@@ -117,9 +117,13 @@ def test_cancellation_consumes_flow(client, google):
     assert not google[1]
 
 
-def test_bad_nonce_rejected(client, google, db):
+@pytest.mark.parametrize("nonce", ["wrong-nonce", None])
+def test_bad_or_missing_nonce_rejected(client, google, db, nonce):
     params = start(client)
-    google[0]["nonce"] = "wrong-nonce"
+    if nonce is None:
+        google[0].pop("nonce", None)
+    else:
+        google[0]["nonce"] = nonce
     callback(client, params["state"])
     assert finish(client).status_code == 401
     assert db.query(AuthAccount).filter_by(provider="google").count() == 0
@@ -145,6 +149,25 @@ def link_test_account(db, user, credentials):
         email=credentials["email"], email_verified=True, password_hash=None,
     ))
     db.commit()
+
+
+def test_legacy_google_credential_endpoints_removed(client, auth_headers):
+    body = {"credential": "legacy-google-id-token"}
+
+    assert client.post("/auth/google", json=body).status_code == 404
+    assert client.post(
+        "/auth/google/link", json=body, headers=auth_headers,
+    ).status_code == 405
+
+
+def test_google_unlink_still_supported(client, google, db, user, auth_headers):
+    link_test_account(db, user, google[0])
+
+    response = client.delete("/auth/google/link", headers=auth_headers)
+
+    assert response.status_code == 200
+    assert response.json()["linked_providers"] == ["password"]
+    assert db.query(AuthAccount).filter_by(provider="google").count() == 0
 
 
 def test_google_login_keeps_two_factor_challenge(client, google, db, two_factor_enabled_user):

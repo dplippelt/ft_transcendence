@@ -32,7 +32,7 @@ export interface TwoFactorAuthResponse
 
 export interface TwoFactorSetupRequest
 {
-    current_password?: string;
+    current_password: string;
 }
 
 export interface TwoFactorSetupResponse

@@ -1,4 +1,5 @@
 import pyotp
+import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.v1 import auth
@@ -115,22 +116,18 @@ def test_setup_two_factor_when_already_enabled(client, db, user, auth_headers, t
     assert (response.json()["detail"]["code"]  == "TWO_FACTOR_ALREADY_ENABLED")
 
 
-def test_setup_two_factor_requires_one_reauthentication_method(client, auth_headers):
-    # Act
+@pytest.mark.parametrize("body", [{}, {"current_password": None}])
+def test_setup_two_factor_requires_current_password(client, auth_headers, body):
     response = client.post(
         "/auth/2fa/setup",
         headers=auth_headers,
-        json={},
+        json=body,
     )
 
-    # Assert
     assert response.status_code == 422
-    errors = response.json()["detail"]
-
     assert any(
-        "Provide exactly one reauthentication method"
-        in error["msg"]
-        for error in errors
+        error["loc"] == ["body", "current_password"]
+        for error in response.json()["detail"]
     )
 
 
@@ -147,18 +144,28 @@ def test_setup_two_factor_with_wrong_password(client, auth_headers):
     assert response.json()["detail"]["code"] == "INVALID_CURRENT_PASSWORD"
 
 
-def test_setup_two_factor_rejects_multiple_reauthentication_methods(client, auth_headers,):
-    # Act
+@pytest.mark.parametrize("body", [
+    {"google_credential": "fake-google-credential"},
+    {
+        "current_password": "TestPassword123!",
+        "google_credential": "fake-google-credential",
+    },
+])
+def test_setup_two_factor_rejects_legacy_google_credential(client, auth_headers, user, db, body):
     response = client.post(
         "/auth/2fa/setup",
         headers=auth_headers,
-        json={
-            "current_password": "TestPassword123!",
-            "google_credential": "fake-google-credential",
-        },
+        json=body,
     )
 
     assert response.status_code == 422
+    assert any(
+        error["loc"] == ["body", "google_credential"]
+        and error["type"] == "extra_forbidden"
+        for error in response.json()["detail"]
+    )
+    db.refresh(user)
+    assert user.two_factor_secret is None
 
 
 
