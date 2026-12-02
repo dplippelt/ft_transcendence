@@ -6,7 +6,7 @@ from app.game.dungeon.dungeon_models import Direction, Door, DungeonConfig, Room
 from app.game.dungeon.room_graph import RoomGraph
 from app.game.math_utils.bounding_box import Bound2D
 from app.game.math_utils.random_util import randomf, shuffle
-from app.game.math_utils.vector2 import Vector2
+from app.game.math_utils.vector2 import Vector2Int
 
 
 class Map:
@@ -43,7 +43,7 @@ class MapBuilder:
     ) -> bool:
         placed_size = placed.aabb.size
         unplaced_size = unplaced.aabb.size
-        offset = Vector2()
+        offset = Vector2Int()
 
         match direction:
             case Direction.TOP:
@@ -63,7 +63,7 @@ class MapBuilder:
                     f"Invalid direction value {direction} for room placement"
                 )
 
-        _ = unplaced.aabb.place(Vector2.addition(placed.aabb.min, offset))
+        _ = unplaced.aabb.place(Vector2Int.addition(placed.aabb.min, offset))
         assert not unplaced.aabb.is_overlap(placed.aabb), (
             "initial placement is already overlapping"
         )
@@ -80,28 +80,28 @@ class MapBuilder:
         if not room_a.has_open_space() or not room_b.has_open_space():
             return
 
-        top_left: Vector2 = Vector2.max(room_a.aabb.min, room_b.aabb.min)
-        bottom_right: Vector2 = Vector2.min(room_a.aabb.max, room_b.aabb.max)
-        position_a: Vector2
-        position_b: Vector2
+        top_left: Vector2Int = Vector2Int.max(room_a.aabb.min, room_b.aabb.min)
+        bottom_right: Vector2Int = Vector2Int.min(room_a.aabb.max, room_b.aabb.max)
+        position_a: Vector2Int
+        position_b: Vector2Int
 
         match direction:
             case Direction.TOP:
                 x = randomf(top_left.x + 1, bottom_right.x - 1)
-                position_a = Vector2(x, room_a.aabb.min.y)
-                position_b = Vector2(x, room_b.aabb.max.y - 1)
+                position_a = Vector2Int(x, room_a.aabb.min.y)
+                position_b = Vector2Int(x, room_b.aabb.max.y - 1)
             case Direction.RIGHT:
                 y = randomf(top_left.y + 1, bottom_right.y - 1)
-                position_a = Vector2(room_a.aabb.max.x - 1, y)
-                position_b = Vector2(room_b.aabb.min.x, y)
+                position_a = Vector2Int(room_a.aabb.max.x - 1, y)
+                position_b = Vector2Int(room_b.aabb.min.x, y)
             case Direction.DOWN:
                 x = randomf(top_left.x + 1, bottom_right.x - 1)
-                position_a = Vector2(x, room_a.aabb.max.y - 1)
-                position_b = Vector2(x, room_b.aabb.min.y)
+                position_a = Vector2Int(x, room_a.aabb.max.y - 1)
+                position_b = Vector2Int(x, room_b.aabb.min.y)
             case Direction.LEFT:
                 y = randomf(top_left.y + 1, bottom_right.y - 1)
-                position_a = Vector2(room_a.aabb.min.x, y)
-                position_b = Vector2(room_b.aabb.max.x - 1, y)
+                position_a = Vector2Int(room_a.aabb.min.x, y)
+                position_b = Vector2Int(room_b.aabb.max.x - 1, y)
             case _:
                 raise ValueError(
                     f"Invalid direction value {direction} for door placement"
@@ -114,20 +114,20 @@ class MapBuilder:
         doors.append(door_a)
         doors.append(door_b)
 
-    def __calculate_map_bounds(self, rooms: list[Room]) -> tuple[Vector2, Vector2]:
-        min: Vector2 = Vector2(999999, 999999)
-        max: Vector2 = Vector2(-999999, -999999)
+    def __calculate_map_bounds(self, rooms: list[Room]) -> tuple[Vector2Int, Vector2Int]:
+        min: Vector2Int = Vector2Int(999999, 999999)
+        max: Vector2Int = Vector2Int(-999999, -999999)
 
         for room in rooms:
-            min = Vector2.min(room.aabb.min, min)
-            max = Vector2.max(room.aabb.max, max)
+            min = Vector2Int.min(room.aabb.min, min)
+            max = Vector2Int.max(room.aabb.max, max)
 
         return min, max.sub(min)
 
     def __normalize_to_origin(
-        self, map_origin: Vector2, rooms: list[Room], doors: list[Door]
+        self, map_origin: Vector2Int, rooms: list[Room], doors: list[Door]
     ):
-        offset: Vector2 = map_origin.clone().flip()
+        offset: Vector2Int = map_origin.clone().flip()
         for room in rooms:
             _ = room.aabb.move(offset)
 

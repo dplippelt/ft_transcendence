@@ -4,7 +4,7 @@ from collections import deque
 from app.game.dungeon.map_builder import Map
 from app.game.math_utils.bounding_box import BoundingBox
 from app.game.math_utils.random_util import Weight, random_point, weighted_random
-from app.game.math_utils.vector2 import Vector2
+from app.game.math_utils.vector2 import Vector2Int
 
 from .dungeon_models import Room, RoomType, Tile, TileNode, TileNodeType
 from .room_graph import RoomNode
@@ -16,7 +16,7 @@ class RoomSetup:
         _ = self.__pick_exit(entrance, map)
         self.__setup_remaining_rooms(map)
 
-    def __is_in_front_of_door(self, tile: Vector2, room: Room) -> bool:
+    def __is_in_front_of_door(self, tile: Vector2Int, room: Room) -> bool:
         for door in room.doors:
             if (door.position.x == tile.x and abs(tile.y - door.position.y) < 2) or (
                 door.position.y == tile.y and abs(tile.x - door.position.x) < 2
@@ -24,7 +24,7 @@ class RoomSetup:
                 return True
         return False
 
-    def __pick_random_room_tile(self, room: Room) -> Vector2:
+    def __pick_random_room_tile(self, room: Room) -> Vector2Int:
         inner_aabb: BoundingBox = room.aabb.clone().shrink()
         has_free_tile: bool = max(0, inner_aabb.area() - len(room.doors)) > 0
 
