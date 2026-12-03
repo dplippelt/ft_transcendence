@@ -1,4 +1,4 @@
-import {createContext, useContext, useEffect, useCallback, useState,} from "react";
+import {createContext, useContext, useEffect, useCallback, useRef, useState,} from "react";
 import type { ReactNode } from "react";
 
 import {
@@ -98,7 +98,11 @@ export default function AuthProvider( { children } : {children: ReactNode} )
     const [user, setUser] = useState<AuthUser | null>(null);
     const [status, setStatus] = useState<AuthStatus>("loading");
 
+    // Only the most recent session attempt may update authentication state.
+    const sessionGeneration = useRef(0);
+
     const logout = useCallback(() => {
+        sessionGeneration.current++;
         localStorage.removeItem(ACCESS_TOKEN_KEY);
         setAccessToken(null);
         setUser(null);
@@ -106,8 +110,10 @@ export default function AuthProvider( { children } : {children: ReactNode} )
     }, []);
 
     // expired/invalid token/inactive account -> logout, network/backend 500/temporary restart -> preserve token
-    const establishSession = useCallback(async (token: string) => 
+    const establishSession = useCallback(async (token: string, beforeSession?: () => void) =>
     {
+        const generation = ++sessionGeneration.current;
+        beforeSession?.();
         setStatus("loading");
 
         localStorage.setItem(ACCESS_TOKEN_KEY, token);
@@ -116,11 +122,15 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         try
         {
             const currentUser = await getCurrentUser(token);
+            if (generation !== sessionGeneration.current)
+                return;
             setUser(currentUser);
             setStatus("authenticated");
         }
         catch (error)
         {
+            if (generation !== sessionGeneration.current)
+                return;
             if (error instanceof ApiError && (error.status === 401 || error.status === 403))
                 logout();
             else
@@ -139,8 +149,7 @@ export default function AuthProvider( { children } : {children: ReactNode} )
             };
         }
     
-        beforeSession?.();
-        await establishSession(response.access_token);
+        await establishSession(response.access_token, beforeSession);
     
         return {
             requiresTwoFactor: false,
@@ -230,8 +239,7 @@ export default function AuthProvider( { children } : {children: ReactNode} )
             challenge_token: challengeToken,
             code: code,
         });
-        beforeSession?.();
-        await establishSession(response.access_token);
+        await establishSession(response.access_token, beforeSession);
     }, [establishSession]);
 
     const loginWithRecoveryCode = useCallback(async (challengeToken: string, recoveryCode: string, beforeSession?: () => void) =>
@@ -240,8 +248,7 @@ export default function AuthProvider( { children } : {children: ReactNode} )
             challenge_token: challengeToken,
             recovery_code: recoveryCode,
         });
-        beforeSession?.();
-        await establishSession(response.access_token);
+        await establishSession(response.access_token, beforeSession);
     }, [establishSession]);
 
     const disableTwoFactor = useCallback(async (code: string,): Promise<void> => {
