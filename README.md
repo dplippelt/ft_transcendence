@@ -257,14 +257,14 @@ You do not need to create `.env.secrets` by hand: on the first `make` command, `
 | # | Category | Type | Module | Points | Member(s) | Details |
 |---|---|---|---|---|---|---|
 | 1 | Web | Minor | Use a frontend framework (React) | 1 | bewong, dlippelt | [link](docs/modules/xxx.md) |
-| 2 | Web | Minor | Use a backend framework (FastAPI) | 1 | bewong, jboon, spyun | [link](docs/modules/xxx.md) |
+| 2 | Web | Minor | Use a backend framework (FastAPI) | 1 | bewong, spyun | [link](docs/modules/xxx.md) |
 | 3 | Web | Major | Real-time features using WebSockets | 2 | bewong, jboon, tmitsuya | [link](docs/modules/xxx.md) |
 | 4 | Web | Major | User interaction (chat, profile, friends) | 2 | bewong, spyun | [link](docs/modules/xxx.md) |
 | 5 | Web | Minor | Use an ORM for the database | 1 | bewong, spyun | [link](docs/modules/xxx.md) |
 | 6 | Web | Minor | Custom design system (10+ reusable components) | 1 | bewong, dlippelt | [link](docs/modules/xxx.md) |
-| 7 | User Management | Major | Standard user management and authentication | 2 | bewong | [link](docs/modules/xxx.md) |
-| 8 | User Management | Minor | Remote authentication with OAuth 2.0 | 1 | bewong | [link](docs/modules/xxx.md) |
-| 9 | User Management | Minor | Two-factor authentication (2FA) | 1 | bewong | [link](docs/modules/xxx.md) |
+| 7 | User Management | Major | Standard user management and authentication | 2 | bewong, spyun | [link](docs/modules/xxx.md) |
+| 8 | User Management | Minor | Remote authentication with OAuth 2.0 | 1 | bewong, spyun | [link](docs/modules/xxx.md) |
+| 9 | User Management | Minor | Two-factor authentication (2FA) | 1 | bewong, spyun | [link](docs/modules/xxx.md) |
 | 10 | Gaming and UX | Major | Complete web-based game | 2 | jboon, tmitsuya | [link](docs/modules/xxx.md) |
 | 11 | Gaming and UX | Major | Remote players | 2 | jboon, tmitsuya | [link](docs/modules/xxx.md) |
 | 12 | Gaming and UX | Minor | Game customization options | 1 | dlippelt, tmitsuya | [link](docs/modules/xxx.md) |
