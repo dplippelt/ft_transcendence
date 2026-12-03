@@ -62,10 +62,10 @@ interface IAuthContext
 	auth: IAuth;
     login: (credentials: LoginRequest) => Promise<LoginResult>;
 	register: (userData: RegisterRequest) => Promise<LoginResult>;
-    startGoogleRedirect: (purpose: GoogleRedirectPurpose) => Promise<void>;
-    finishGoogleRedirect: () => Promise<GoogleRedirectResult>;
-    loginWithTwoFactor: (challengeToken: string, code: string,) => Promise<void>;
-    loginWithRecoveryCode: (challengeToken: string, recoveryCode: string,) => Promise<void>;
+    startGoogleRedirect: (purpose: GoogleRedirectPurpose, signal?: AbortSignal) => Promise<void>;
+    finishGoogleRedirect: (beforeSession?: () => void) => Promise<GoogleRedirectResult>;
+    loginWithTwoFactor: (challengeToken: string, code: string, beforeSession?: () => void) => Promise<void>;
+    loginWithRecoveryCode: (challengeToken: string, recoveryCode: string, beforeSession?: () => void) => Promise<void>;
     setupTwoFactor: (data: TwoFactorSetupRequest) => Promise<TwoFactorSetupResponse>;
     confirmTwoFactor: (code: string,) => Promise<string[]>;
     disableTwoFactor: (code: string,) => Promise<void>;
@@ -129,7 +129,7 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         }
     }, [logout]);
 
-    const handleLoginResponse = useCallback(async (response: LoginResponse): Promise<LoginResult> =>
+    const handleLoginResponse = useCallback(async (response: LoginResponse, beforeSession?: () => void): Promise<LoginResult> =>
     {
         if ("requires_two_factor" in response)
         {
@@ -139,6 +139,7 @@ export default function AuthProvider( { children } : {children: ReactNode} )
             };
         }
     
+        beforeSession?.();
         await establishSession(response.access_token);
     
         return {
@@ -179,25 +180,27 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         return response.recovery_codes;
     }, [accessToken]);
 
-    const startGoogleRedirect = useCallback(async (purpose: GoogleRedirectPurpose) =>
+    const startGoogleRedirect = useCallback(async (purpose: GoogleRedirectPurpose, signal?: AbortSignal) =>
     {
         if (purpose !== "login" && (!accessToken || status !== "authenticated"))
             throw new Error("No authenticated session");
 
         const response = await startGoogleRedirectRequest(
-            purpose, purpose === "login" ? undefined : accessToken ?? undefined,
+            purpose, purpose === "login" ? undefined : accessToken ?? undefined, signal,
         );
-        window.location.assign(response.authorization_url);
+        // Aborting fetch alone cannot prevent a redirect if the response
+        // was already received before the caller unmounted.
+        if (!signal?.aborted)
+            window.location.assign(response.authorization_url);
     }, [accessToken, status]);
 
-    const finishGoogleRedirect = useCallback(async (): Promise<GoogleRedirectResult> =>
+    const finishGoogleRedirect = useCallback(async (beforeSession?: () => void): Promise<GoogleRedirectResult> =>
     {
         const response = await finishGoogleRedirectRequest(accessToken ?? undefined);
         if (response.purpose === "login")
         {
-            if ("requires_two_factor" in response.login)
-                logout();
-            return { purpose: "login", result: await handleLoginResponse(response.login) };
+            // Preserve any existing session until the new login (including 2FA) succeeds.
+            return { purpose: "login", result: await handleLoginResponse(response.login, beforeSession) };
         }
         if (response.purpose === "link")
         {
@@ -205,7 +208,7 @@ export default function AuthProvider( { children } : {children: ReactNode} )
             return { purpose: "link" };
         }
         return { purpose: "setup", provisioningUri: response.setup.provisioning_uri };
-    }, [accessToken, handleLoginResponse, logout]);
+    }, [accessToken, handleLoginResponse]);
 
     useEffect(() =>
     {
@@ -221,21 +224,23 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         });
     }, [establishSession]);
 
-    const loginWithTwoFactor = useCallback(async (challengeToken: string, code: string) =>
+    const loginWithTwoFactor = useCallback(async (challengeToken: string, code: string, beforeSession?: () => void) =>
     {
         const response = await loginWithTwoFactorRequest({
             challenge_token: challengeToken,
             code: code,
         });
+        beforeSession?.();
         await establishSession(response.access_token);
     }, [establishSession]);
 
-    const loginWithRecoveryCode = useCallback(async (challengeToken: string, recoveryCode: string) =>
+    const loginWithRecoveryCode = useCallback(async (challengeToken: string, recoveryCode: string, beforeSession?: () => void) =>
     {
         const response = await loginWithRecoveryCodeRequest({
             challenge_token: challengeToken,
             recovery_code: recoveryCode,
         });
+        beforeSession?.();
         await establishSession(response.access_token);
     }, [establishSession]);
 

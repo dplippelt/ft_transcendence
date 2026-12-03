@@ -145,11 +145,11 @@ export type GoogleRedirectResponse =
     | { purpose: "link"; user: AuthUser }
     | { purpose: "setup"; setup: TwoFactorSetupResponse };
 
-export function startGoogleRedirect(purpose: GoogleRedirectPurpose, accessToken?: string)
+export function startGoogleRedirect(purpose: GoogleRedirectPurpose, accessToken?: string, signal?: AbortSignal)
 {
     return apiRequest<{ authorization_url: string }>(
         "/auth/google/redirect/start",
-        { method: "POST", credentials: "include", body: JSON.stringify({ purpose }) },
+        { method: "POST", credentials: "include", body: JSON.stringify({ purpose }), signal },
         accessToken,
     );
 }

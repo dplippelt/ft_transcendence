@@ -25,6 +25,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 	const [password, setPassword] = useState<string>("");
     const [error, setError] = useState<ErrorType>(ErrorType.none);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+    const [googleBusy, setGoogleBusy] = useState(false);
 
     const navigate = useNavigate();
     const { login } = useAuth();
@@ -33,7 +34,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
     {
         event.preventDefault();
 
-        if (isSubmitting)
+        if (isSubmitting || googleBusy)
             return;
 
         setError(ErrorType.none);
@@ -105,12 +106,13 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
             <MossButton
                 label="Login"
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || googleBusy}
             />
-            <GoogleRedirectButton purpose="login" onError={setError} disabled={isSubmitting}/>
+            <GoogleRedirectButton purpose="login" onError={setError} disabled={isSubmitting} onBusyChange={setGoogleBusy}/>
 
             <TextButton
                 label="Don't have an account? Sign-up"
+                disabled={isSubmitting || googleBusy}
                 onClick={() =>
                     navigate(buildRoute(RoutePath.auth, { [RouteParamKey.mode]: RouteParamValue.signup }))
                 }
@@ -123,9 +125,11 @@ interface TwoFactorFormProps
 {
     challengeToken: string;
     onBack: () => void;
+    replaceOnSuccess?: boolean;
+    beforeSession?: () => void;
 }
 
-export function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
+export function TwoFactorForm({ challengeToken, onBack, replaceOnSuccess = false, beforeSession }: TwoFactorFormProps)
 {
     const [verificationCode, setVerificationCode] = useState<string>("");
     const [useRecoveryCode, setUseRecoveryCode] = useState<boolean>(false);
@@ -160,11 +164,11 @@ export function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
         try
         {
             if (useRecoveryCode)
-                await loginWithRecoveryCode(challengeToken, code);
+                await loginWithRecoveryCode(challengeToken, code, beforeSession);
             else
-                await loginWithTwoFactor(challengeToken, code);
+                await loginWithTwoFactor(challengeToken, code, beforeSession);
 
-            navigate(RoutePath.mainMenu);
+            navigate(RoutePath.mainMenu, { replace: replaceOnSuccess });
         }
         catch (error)
         {
@@ -243,6 +247,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
     const [confirmPassword, setConfirmPassword] = useState<string>("");
     const [error, setError] = useState<ErrorType>(ErrorType.none);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+    const [googleBusy, setGoogleBusy] = useState(false);
 
     const navigate = useNavigate();
     const { register } = useAuth();
@@ -250,7 +255,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
     async function signupCheck(event: React.FormEvent<HTMLFormElement>)
     {
         event.preventDefault();
-        if (isSubmitting)
+        if (isSubmitting || googleBusy)
             return;
         setError(ErrorType.none);
 
@@ -346,13 +351,14 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 			<MossButton
 				label="Sign-up"
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || googleBusy}
 			/>
 
-			<GoogleRedirectButton purpose="login" onError={setError} disabled={isSubmitting}/>
+			<GoogleRedirectButton purpose="login" onError={setError} disabled={isSubmitting} onBusyChange={setGoogleBusy}/>
 
 			<TextButton
 				label="Already have an account? Login"
+                disabled={isSubmitting || googleBusy}
 				onClick={() =>
 					navigate(buildRoute(RoutePath.auth, { [RouteParamKey.mode]: RouteParamValue.login }))
 				}

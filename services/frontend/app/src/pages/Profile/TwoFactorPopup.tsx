@@ -52,6 +52,7 @@ export default function TwoFactorPopup({ setPopupType, initialProvisioningUri = 
     const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
     const [error, setError] = useState<ErrorType>(ErrorType.none);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+    const [googleBusy, setGoogleBusy] = useState(false);
     const [showManualKey, setShowManualKey] = useState<boolean>(false);
     const [secretCopied, setSecretCopied] = useState<boolean>(false);
     const [recoveryCodesRegenerated, setRecoveryCodesRegenerated] = useState<boolean>(false);
@@ -91,7 +92,7 @@ export default function TwoFactorPopup({ setPopupType, initialProvisioningUri = 
 
     async function beginSetup(data: TwoFactorSetupRequest,)
     {
-        if (isSubmitting)
+        if (isSubmitting || googleBusy)
             return;
 
         setError(ErrorType.none);
@@ -406,6 +407,7 @@ export default function TwoFactorPopup({ setPopupType, initialProvisioningUri = 
                         purpose="setup"
                         onError={setError}
                         disabled={isSubmitting}
+                        onBusyChange={setGoogleBusy}
                     />
                 }
     
@@ -418,14 +420,14 @@ export default function TwoFactorPopup({ setPopupType, initialProvisioningUri = 
                                     : "Continue"
                             }
                             onClick={() => void handlePasswordSetup()}
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || googleBusy}
                         />
                     }
     
                     <MossButton
                         label="Back"
                         onClick={() => setPopupType(PopupType.none)}
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || googleBusy}
                     />
                 </PopupButtons>
             </>
