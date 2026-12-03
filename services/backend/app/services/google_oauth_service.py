@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
@@ -16,6 +17,11 @@ GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 FLOW_COOKIE = "google_oauth_flow"
 FLOW_TTL_SECONDS = 600
+
+logger = logging.getLogger(__name__)
+# Log only fixed, recognized error codes, never an arbitrary provider response.
+_CONFIG_ERRORS = {"invalid_client", "redirect_uri_mismatch", "unauthorized_client", "invalid_request"}
+_LOGGABLE_ERRORS = _CONFIG_ERRORS | {"invalid_grant", "temporarily_unavailable", "server_error"}
 
 
 def _hash(value: str) -> str:
@@ -127,8 +133,14 @@ def consume_flow(db: Session, browser: str | None, user_id: int | None):
     return result
 
 
-# After validating and consuming the temporary transaction, FastAPI communicates directly with Google
-# Google then returns a response with access_token, expires_in, token_type and id_token
+def _exchange_unavailable():
+    return service_unavailable(
+        "Google authentication is temporarily unavailable", code=ErrorCode.GOOGLE_AUTH_UNAVAILABLE,
+    )
+
+
+# After validating and consuming the temporary transaction, FastAPI communicates directly with Google.
+# Google then returns a response with access_token, expires_in, token_type and id_token.
 def exchange_code(code: str, verifier: str) -> str:
     settings = require_google_configuration()
     try:
@@ -145,13 +157,36 @@ def exchange_code(code: str, verifier: str) -> str:
             timeout=10,
             allow_redirects=False,
         )
-        response.raise_for_status()
+    except requests.RequestException as exc:
+        # Exception messages can contain request data; log only the exception type.
+        logger.warning("Google OAuth token exchange connection failed: %s", type(exc).__name__)
+        raise _exchange_unavailable() from None
+
+    try:
         payload = response.json()
-        credential = payload.get("id_token") if isinstance(payload, dict) else None
-        if not isinstance(credential, str) or not credential:
-            raise ValueError("Missing ID token")
-        return credential
-    except (requests.RequestException, ValueError):
-        raise unauthorized(
-            "Google authentication failed", code=ErrorCode.INVALID_GOOGLE_CREDENTIALS,
-        ) from None
+    except ValueError:
+        payload = None
+
+    error = payload.get("error") if isinstance(payload, dict) else None
+    safe_error = error if isinstance(error, str) and error in _LOGGABLE_ERRORS else "unknown"
+
+    if response.status_code != 200:
+        logger.warning(
+            "Google OAuth token exchange failed: status=%s error=%s",
+            response.status_code, safe_error,
+        )
+        if 400 <= response.status_code < 500 and safe_error == "invalid_grant":
+            raise unauthorized(
+                "Google authentication failed", code=ErrorCode.INVALID_GOOGLE_CREDENTIALS,
+            )
+        if 400 <= response.status_code < 500 and safe_error in _CONFIG_ERRORS:
+            raise service_unavailable(
+                "Google login is not configured correctly", code=ErrorCode.GOOGLE_NOT_CONFIGURED,
+            )
+        raise _exchange_unavailable()
+
+    credential = payload.get("id_token") if isinstance(payload, dict) else None
+    if not isinstance(credential, str) or not credential:
+        logger.warning("Google OAuth token exchange returned no valid ID token: status=200")
+        raise _exchange_unavailable()
+    return credential

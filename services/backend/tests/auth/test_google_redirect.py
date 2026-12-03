@@ -2,6 +2,8 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+import requests
+from fastapi import HTTPException
 
 from app.api.v1 import auth
 from app.core.security import decode_token
@@ -231,8 +233,7 @@ def test_token_exchange_keeps_secret_and_verifier_server_side(monkeypatch):
     captured = {}
 
     class Response:
-        def raise_for_status(self):
-            pass
+        status_code = 200
 
         def json(self):
             return {"id_token": "id-token", "access_token": "not-used"}
@@ -249,6 +250,85 @@ def test_token_exchange_keeps_secret_and_verifier_server_side(monkeypatch):
     assert captured["data"]["grant_type"] == "authorization_code"
     assert captured["allow_redirects"] is False
     assert captured["timeout"] == 10
+
+
+@pytest.mark.parametrize("google_first", [False, True])
+def test_google_and_password_rate_limits_are_independent(client, google, monkeypatch, google_first):
+    monkeypatch.setattr(
+        auth, "_login_rate_limiter", auth.FixedWindowLimiter(auth.LOGIN_RATE_LIMIT_WINDOW, 1),
+    )
+    monkeypatch.setattr(
+        auth, "_google_auth_rate_limiter", auth.FixedWindowLimiter(auth.GOOGLE_AUTH_RATE_LIMIT_WINDOW, 1),
+    )
+
+    def password_login():
+        return client.post("/auth/login", json={"email": "wrong@example.com", "password": "invalid"})
+
+    def google_start():
+        return client.post(PREFIX + "/start", headers={"Origin": ORIGIN}, json={"purpose": "login"})
+
+    if google_first:
+        assert google_start().status_code == 200
+        limited = google_start()
+        assert limited.status_code == 429
+        assert limited.json()["detail"]["code"] == "GOOGLE_AUTH_RATE_LIMIT_EXCEEDED"
+        assert password_login().status_code == 401
+    else:
+        assert password_login().status_code == 401
+        assert password_login().status_code == 429
+        assert google_start().status_code == 200
+
+
+@pytest.mark.parametrize(("status_code", "provider_error", "expected_status", "expected_code"), [
+    (400, "invalid_grant", 401, "INVALID_GOOGLE_CREDENTIALS"),
+    (401, "invalid_client", 503, "GOOGLE_NOT_CONFIGURED"),
+    (400, "redirect_uri_mismatch", 503, "GOOGLE_NOT_CONFIGURED"),
+    (429, "temporarily_unavailable", 503, "GOOGLE_AUTH_UNAVAILABLE"),
+    (500, "server_error", 503, "GOOGLE_AUTH_UNAVAILABLE"),
+    (400, "secret-that-must-not-be-logged", 503, "GOOGLE_AUTH_UNAVAILABLE"),
+])
+def test_token_exchange_classifies_and_sanitizes_errors(
+    monkeypatch, caplog, status_code, provider_error, expected_status, expected_code,
+):
+    from app.services import google_oauth_service
+
+    monkeypatch.setattr(auth.settings, "google_client_id", "client-id")
+    monkeypatch.setattr(auth.settings, "google_client_secret", "sensitive-client-secret")
+
+    class Response:
+        def __init__(self):
+            self.status_code = status_code
+
+        def json(self):
+            return {"error": provider_error, "error_description": "sensitive-description"}
+
+    monkeypatch.setattr(google_oauth_service.requests, "post", lambda *a, **kw: Response())
+    with pytest.raises(HTTPException) as exc:
+        google_oauth_service.exchange_code("sensitive-code", "sensitive-verifier")
+    assert exc.value.status_code == expected_status
+    assert exc.value.detail["code"] == expected_code
+    assert f"status={status_code}" in caplog.text
+    for secret in ("sensitive-client-secret", "sensitive-code", "sensitive-verifier",
+                   "sensitive-description", "secret-that-must-not-be-logged"):
+        assert secret not in caplog.text
+
+
+def test_token_exchange_timeout_is_service_unavailable(monkeypatch, caplog):
+    from app.services import google_oauth_service
+
+    monkeypatch.setattr(auth.settings, "google_client_id", "client-id")
+    monkeypatch.setattr(auth.settings, "google_client_secret", "sensitive-client-secret")
+
+    def post(*args, **kwargs):
+        raise requests.Timeout("sensitive-exception-detail")
+
+    monkeypatch.setattr(google_oauth_service.requests, "post", post)
+    with pytest.raises(HTTPException) as exc:
+        google_oauth_service.exchange_code("code", "verifier")
+    assert exc.value.status_code == 503
+    assert exc.value.detail["code"] == "GOOGLE_AUTH_UNAVAILABLE"
+    assert "Timeout" in caplog.text
+    assert "sensitive-exception-detail" not in caplog.text
 
 
 def test_https_cookie_path(client, google, monkeypatch):
