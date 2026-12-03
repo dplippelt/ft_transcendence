@@ -1,7 +1,7 @@
 import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import GoogleRedirectCallback from "../../src/pages/Auth/GoogleRedirectCallback";
 import GoogleRedirectButton from "../../src/components/GoogleRedirectButton";
@@ -63,15 +63,21 @@ describe("Google redirect", () => {
         vi.unstubAllGlobals();
     });
 
+    function LocationProbe() {
+        return <output data-query={useLocation().search} />;
+    }
+
     async function renderCallback(query = "") {
         await act(async () => {
             root.render(
                 <StrictMode>
                     <MemoryRouter initialEntries={["/auth/google/callback" + query]}>
+                        <LocationProbe />
                         <Routes>
                             <Route path="/auth/google/callback" element={<GoogleRedirectCallback />} />
                             <Route path="/main-menu" element={<div>Main menu</div>} />
                             <Route path="/profile" element={<div>Profile</div>} />
+                            <Route path="/auth" element={<div>Sign in</div>} />
                         </Routes>
                     </MemoryRouter>
                 </StrictMode>
@@ -92,6 +98,7 @@ describe("Google redirect", () => {
         });
         await renderCallback();
         expect(container.textContent).toContain("test-challenge");
+        expect(container.querySelector("output")?.getAttribute("data-query")).toBe("?completed=login-2fa");
         expect(container.querySelector("[data-replace]")?.getAttribute("data-replace")).toBe("true");
         expect(mocks.finish).toHaveBeenCalledTimes(1);
     });
@@ -108,6 +115,7 @@ describe("Google redirect", () => {
         mocks.finish.mockResolvedValue({ purpose: "setup", provisioningUri: "otpauth://test" });
         await renderCallback();
         expect(container.textContent).toContain("otpauth://test");
+        expect(container.querySelector("output")?.getAttribute("data-query")).toBe("?completed=setup");
     });
 
     it("does not redeem a cancelled Google flow", async () => {
@@ -155,6 +163,19 @@ describe("Google redirect", () => {
         await renderCallback("?completed=setup");
         expect(container.textContent).toContain("Two-factor setup was interrupted");
         expect(mocks.finish).not.toHaveBeenCalled();
+    });
+
+    it.each(["authenticated", "unauthenticated"])("does not redeem login again on refresh of the 2FA form (%s)", async status => {
+        mocks.status = status;
+        await renderCallback("?completed=login-2fa");
+        expect(container.textContent).toContain("Authentication was interrupted");
+        expect(container.textContent).toContain("sign in with Google again");
+        expect(mocks.finish).not.toHaveBeenCalled();
+        await act(async () => container.querySelector("button")!.click());
+        expect(container.querySelector("output")?.getAttribute("data-query")).toBe(
+            status === "authenticated" ? "" : "?mode=login",
+        );
+        expect(container.textContent).toContain(status === "authenticated" ? "Profile" : "Sign in");
     });
 
     it("warns before a running game is unloaded and respects cancellation", async () => {

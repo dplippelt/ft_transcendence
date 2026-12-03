@@ -58,6 +58,17 @@ describe("Google redirect form coordination", () => {
         await act(async () => root.render(
             <MemoryRouter initialEntries={["/auth?mode=" + mode]}><Auth /></MemoryRouter>,
         ));
+        await act(async () => {
+            const values = mode === "login"
+                ? { email: "tester@example.com", password: "Password123!" }
+                : { newEmail: "tester@example.com", newUsername: "tester",
+                    newPassword: "Password123!", confirmPassword: "Password123!" };
+            for (const [id, value] of Object.entries(values)) {
+                const input = container.querySelector<HTMLInputElement>("#" + id)!;
+                input.value = value;
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+        });
         await act(async () => button("Continue with Google").click());
         expect(button(mode === "login" ? "Login" : "Sign-up").disabled).toBe(true);
         expect(container.querySelector<HTMLButtonElement>("button[type=submit]")?.disabled).toBe(true);
