@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import CompletedUser, CurrentUser, DbSession, SelfUser
 from app.core.exceptions import bad_request, not_found
 from app.core.websocket_manager import connection_manager
+from app.schemas.identifiers import ResourceId
 from app.schemas.user import PublicUserResponse, UserResponse, UserUpdate
-from app.services.avatar_service import AVATAR_DIR, delete_local_avatar
+from app.services.avatar_service import AVATAR_DIR, delete_local_avatar, is_valid_avatar
 from app.services.friend_notification_service import notify_friend_profile_changed
 from app.services.lobby_notification_service import notify_lobby_member_updated
 from app.services.user_service import (
@@ -56,7 +57,7 @@ def update_me(user_update: UserUpdate, current_user: CurrentUser, db: DbSession,
 
 
 @router.get("/{user_id}", response_model=PublicUserResponse)
-def get_user(user_id: int, _current_user: CompletedUser, db: DbSession):
+def get_user(user_id: ResourceId, _current_user: CompletedUser, db: DbSession):
     user = get_active_user_by_id(db, user_id)
 
     if user is None:
@@ -89,8 +90,15 @@ def update_avatar(request: Request, self_user: SelfUser, db: DbSession, avatar: 
 
     if len(contents) > MAX_AVATAR_SIZE:
         raise bad_request(
-            "Avatar must be less than 2MB in size", 
+            "Avatar must be at most 2 MB in size",
             code=ErrorCode.AVATAR_TOO_LARGE
+        )
+
+    # This route is synchronous; FastAPI already executes it in a worker thread.
+    if not is_valid_avatar(contents, avatar.content_type):
+        raise bad_request(
+            "Avatar must be a valid JPEG, PNG, or WebP image up to 4096 px per side",
+            code=ErrorCode.AVATAR_BAD_FILE_TYPE,
         )
 
     AVATAR_DIR.mkdir(parents=True, exist_ok=True)

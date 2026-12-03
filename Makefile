@@ -92,6 +92,15 @@ test-friends:
 test-websocket:
 	./scripts/test.sh websocket
 
+test-validation:
+	./scripts/test.sh validation
+
+test-presence:
+	./scripts/test.sh presence
+
+test-combat:
+	./scripts/test.sh combat
+
 test-frontend: ensure-env
 	$(COMPOSE) run --rm frontend npm test
 
@@ -132,6 +141,7 @@ fre: fclean setup check up
 	setup build check check-frontend check-backend \
 	lint-backend lint-backend-fix dead-code \
 	test test-auth test-security test-2fa test-lobby \
+	test-validation test-presence test-combat \
 	test-friends test-websocket test-frontend-components test-frontend-pages\
 	test-frontend test-frontend-contexts test-all \
 	migrate-db check-users-table check-2fa-migration \

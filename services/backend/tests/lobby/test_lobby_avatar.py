@@ -17,7 +17,7 @@ from app.services import (
 )
 
 PNG = b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XG0sAAAAASUVORK5CYII="
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC"
 )
 
 
@@ -105,8 +105,12 @@ def test_lobby_broadcasts_updated_member_avatar(
     assert refreshed_member["user"]["avatar_url"] == new_url
 
 
+@pytest.mark.parametrize("filename, contents, content_type", [
+    ("avatar.txt", b"not an image", "text/plain"),
+    ("avatar.png", b"not an image", "image/png"),
+])
 def test_rejected_avatar_upload_does_not_notify_lobby(
-    avatar_client, user, auth_headers, monkeypatch,
+    avatar_client, user, auth_headers, monkeypatch, filename, contents, content_type,
 ):
     create = avatar_client.post("/lobbies", json={"name": "Avatar lobby"}, headers=auth_headers)
     assert create.status_code == 201
@@ -115,7 +119,7 @@ def test_rejected_avatar_upload_does_not_notify_lobby(
 
     upload = avatar_client.put(
         f"/users/{user.id}/avatar",
-        files={"avatar": ("avatar.txt", b"not an image", "text/plain")},
+        files={"avatar": (filename, contents, content_type)},
         headers=auth_headers,
     )
 

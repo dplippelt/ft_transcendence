@@ -3,7 +3,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field
 
-from app.schemas.user import PublicUserResponse
+from app.schemas.user import USERNAME_PATTERN, PublicUserResponse
 
 
 class FriendRequestStatus(str, Enum):
@@ -19,7 +19,7 @@ FriendUserResponse = PublicUserResponse
 
 # schemas for sending a friend request
 class FriendRequestCreate(BaseModel):
-    username: str = Field(min_length=3, max_length=50)
+    username: str = Field(min_length=3, max_length=50, pattern=USERNAME_PATTERN)
 
 
 # schemas represents a pending or handled friend request

@@ -358,6 +358,10 @@ def create_google_auth_account(user: User, identity: GoogleIdentity,) -> AuthAcc
 
 def authenticate_password_user(db: Session, email: str, password: str) -> User:
     email = normalize_email(email)
+    # The OAuth2 form endpoint does not validate its username as EmailStr.
+    # PostgreSQL text values cannot contain NUL characters.
+    if "\x00" in email:
+        raise unauthorized("Invalid email or password", code=ErrorCode.INVALID_CREDENTIALS)
     auth_account = get_password_account_by_email(db, email,)
     password_hash = (
         auth_account.password_hash
