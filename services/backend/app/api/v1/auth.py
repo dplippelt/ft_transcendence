@@ -1088,7 +1088,7 @@ def regenerate_two_factor_recovery_codes(data: TwoFactorCode, db: DbSession, cur
 # Google authentication uses the redirect OAuth flow.
 # Only these JSON POST endpoints accept the browser's OAuth flow cookie.
 OptionalBearer = Annotated[str | None, Depends(OAuth2PasswordBearer(
-    tokenUrl="/auth/token", auto_error=False,
+    tokenUrl="auth/token", auto_error=False,
 ))]
 
 
