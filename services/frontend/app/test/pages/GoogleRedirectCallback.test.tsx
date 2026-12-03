@@ -5,11 +5,13 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import GoogleRedirectCallback from "../../src/pages/Auth/GoogleRedirectCallback";
 import GoogleRedirectButton from "../../src/components/GoogleRedirectButton";
+import { ActiveGameContext } from "../../src/contexts/ActiveGameContext";
 import { ErrorType } from "../../src/utils/errors";
 
 const mocks = vi.hoisted(() => ({
     finish: vi.fn(),
     start: vi.fn(),
+    cleanup: vi.fn(),
     status: "unauthenticated",
 }));
 
@@ -20,6 +22,7 @@ vi.mock("../../src/contexts/AuthContext", () => ({
         startGoogleRedirect: mocks.start,
     }),
 }));
+vi.mock("../../src/hooks/useSessionCleanup", () => ({ default: () => mocks.cleanup }));
 vi.mock("../../src/components/Background", () => ({ default: () => null }));
 vi.mock("../../src/components/Page", () => ({
     default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -33,7 +36,8 @@ vi.mock("../../src/components/Buttons", () => ({
     }) => <button type={type ?? "button"} onClick={onClick} disabled={disabled}>{label}</button>,
 }));
 vi.mock("../../src/pages/Auth/Auth", () => ({
-    TwoFactorForm: ({ challengeToken }: { challengeToken: string }) => <div>{challengeToken}</div>,
+    TwoFactorForm: ({ challengeToken, replaceOnSuccess }: { challengeToken: string; replaceOnSuccess?: boolean }) =>
+        <div data-replace={replaceOnSuccess}>{challengeToken}</div>,
 }));
 vi.mock("../../src/pages/Profile/TwoFactorPopup", () => ({
     default: ({ initialProvisioningUri }: { initialProvisioningUri: string }) => <div>{initialProvisioningUri}</div>,
@@ -55,6 +59,8 @@ describe("Google redirect", () => {
     afterEach(async () => {
         await act(async () => root.unmount());
         container.remove();
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 
     async function renderCallback(query = "") {
@@ -86,6 +92,7 @@ describe("Google redirect", () => {
         });
         await renderCallback();
         expect(container.textContent).toContain("test-challenge");
+        expect(container.querySelector("[data-replace]")?.getAttribute("data-replace")).toBe("true");
         expect(mocks.finish).toHaveBeenCalledTimes(1);
     });
 
@@ -125,8 +132,83 @@ describe("Google redirect", () => {
         await act(async () => { button.click(); button.click(); });
         expect(submit).not.toHaveBeenCalled();
         expect(mocks.start).toHaveBeenCalledTimes(1);
-        expect(mocks.start).toHaveBeenCalledWith("login");
+        expect(mocks.start).toHaveBeenCalledWith("login", expect.anything());
         expect(onError).toHaveBeenCalledWith(ErrorType.none);
         expect(button.disabled).toBe(true);
     });
+
+    it("does not consume the flow when restoring the session temporarily fails", async () => {
+        mocks.status = "error";
+        await renderCallback();
+        expect(container.textContent).toContain("Connection error");
+        expect(container.textContent).toContain("refresh");
+        expect(mocks.finish).not.toHaveBeenCalled();
+        mocks.status = "authenticated";
+        mocks.finish.mockResolvedValue({ purpose: "link" });
+        await renderCallback();
+        expect(mocks.finish).toHaveBeenCalledTimes(1);
+        expect(container.textContent).toContain("Profile");
+    });
+
+    it("does not redeem setup again on a refresh of the completed callback", async () => {
+        mocks.status = "authenticated";
+        await renderCallback("?completed=setup");
+        expect(container.textContent).toContain("Two-factor setup was interrupted");
+        expect(mocks.finish).not.toHaveBeenCalled();
+    });
+
+    it("warns before a running game is unloaded and respects cancellation", async () => {
+        const confirm = vi.fn().mockReturnValue(false);
+        vi.stubGlobal("confirm", confirm);
+        mocks.start.mockResolvedValue(undefined);
+        await act(async () => {
+            root.render(
+                <ActiveGameContext.Provider value={() => true}>
+                    <GoogleRedirectButton purpose="link" onError={vi.fn()} />
+                </ActiveGameContext.Provider>,
+            );
+        });
+        const button = container.querySelector("button")!;
+        await act(async () => button.click());
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(mocks.start).not.toHaveBeenCalled();
+        expect(button.disabled).toBe(false);
+        confirm.mockReturnValue(true);
+        await act(async () => button.click());
+        expect(mocks.start).toHaveBeenCalledWith("link", expect.anything());
+    });
+
+    it("resets the busy state after a bfcache restoration", async () => {
+        const onBusyChange = vi.fn();
+        mocks.start.mockResolvedValue(undefined);
+        await act(async () => root.render(
+            <GoogleRedirectButton purpose="login" onError={vi.fn()} onBusyChange={onBusyChange} />,
+        ));
+        const button = container.querySelector("button")!;
+        await act(async () => button.click());
+        expect(button.disabled).toBe(true);
+        const event = new Event("pageshow");
+        Object.defineProperty(event, "persisted", { value: true });
+        await act(async () => { window.dispatchEvent(event); });
+        expect(button.disabled).toBe(false);
+        expect(button.textContent).toBe("Continue with Google");
+        expect(onBusyChange).toHaveBeenLastCalledWith(false);
+        await act(async () => button.click());
+        expect(mocks.start).toHaveBeenCalledTimes(2);
+    });
+
+    it("aborts an in-flight start when the button is unmounted", async () => {
+        const onBusyChange = vi.fn();
+        mocks.start.mockReturnValue(new Promise(() => {}));
+        await act(async () => root.render(
+            <GoogleRedirectButton purpose="setup" onError={vi.fn()} onBusyChange={onBusyChange} />,
+        ));
+        await act(async () => container.querySelector("button")!.click());
+        const signal = mocks.start.mock.calls[0][1] as AbortSignal;
+        expect(signal.aborted).toBe(false);
+        await act(async () => root.render(null));
+        expect(signal.aborted).toBe(true);
+        expect(onBusyChange).toHaveBeenLastCalledWith(false);
+    });
+
 });
