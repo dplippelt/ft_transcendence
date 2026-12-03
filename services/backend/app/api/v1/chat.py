@@ -4,6 +4,7 @@ from app.api.dependencies import CompletedUser, CurrentUserIdWS, DbSession
 from app.core.exceptions import ErrorCode, not_found
 from app.core.websocket_manager import connection_manager
 from app.schemas.chat import ChatMessageCreate, ChatMessageResponse
+from app.schemas.identifiers import ResourceId
 from app.services.chat_service import (
     get_conversation,
     mark_conversation_as_read,
@@ -41,7 +42,7 @@ def notify_conversation(sender_id: int, receiver_id: int, message: object) -> No
 
 
 @router.get("/{friend_id}/messages", response_model=list[ChatMessageResponse])
-def get_messages(friend_id: int, current_user: CompletedUser, db: DbSession):
+def get_messages(friend_id: ResourceId, current_user: CompletedUser, db: DbSession):
     return get_conversation(
         db=db,
         current_user=current_user,
@@ -50,7 +51,7 @@ def get_messages(friend_id: int, current_user: CompletedUser, db: DbSession):
 
 
 @router.post("/{friend_id}/messages", response_model=ChatMessageResponse)
-def create_message(friend_id: int, message_data: ChatMessageCreate, current_user: CompletedUser, db: DbSession):
+def create_message(friend_id: ResourceId, message_data: ChatMessageCreate, current_user: CompletedUser, db: DbSession):
     receiver = get_active_user_by_id(db, friend_id)
 
     if receiver is None:
@@ -69,7 +70,7 @@ def create_message(friend_id: int, message_data: ChatMessageCreate, current_user
 
 
 @router.post("/{friend_id}/read", status_code=status.HTTP_204_NO_CONTENT)
-def mark_as_read(friend_id: int, current_user: CompletedUser, db: DbSession):
+def mark_as_read(friend_id: ResourceId, current_user: CompletedUser, db: DbSession):
     boundary_id = mark_conversation_as_read(
         db=db,
         current_user=current_user,
