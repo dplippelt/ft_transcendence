@@ -3,6 +3,9 @@
 .env.secrets
 !.env.test
 
+# Exported by `make cert`
+caddy-root.crt
+
 # Python generated files
 __pycache__/
 *.pyc

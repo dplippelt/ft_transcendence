@@ -160,7 +160,8 @@ describe("WebSocketContext", () =>
     function expectTicketRequest(index: number, accessToken: string)
     {
         const [input, options] = fetchMock.mock.calls[index];
-        const url = new URL(String(input));
+        // The API URL is same-origin and relative (/api).
+        const url = new URL(String(input), window.location.origin);
         expect(url.pathname).toMatch(/\/auth\/ws-ticket$/);
         expect(url.search).toBe("");
         expect(options?.method).toBe("POST");

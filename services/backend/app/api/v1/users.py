@@ -1,14 +1,18 @@
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Request, UploadFile, status
+from fastapi import APIRouter, File, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import CompletedUser, CurrentUser, DbSession, SelfUser
 from app.core.exceptions import bad_request, not_found
 from app.core.websocket_manager import connection_manager
 from app.schemas.user import PublicUserResponse, UserResponse, UserUpdate
-from app.services.avatar_service import AVATAR_DIR, delete_local_avatar
+from app.services.avatar_service import (
+    AVATAR_DIR,
+    AVATAR_URL_PREFIX,
+    delete_local_avatar,
+)
 from app.services.friend_notification_service import notify_friend_profile_changed
 from app.services.lobby_notification_service import notify_lobby_member_updated
 from app.services.user_service import (
@@ -76,7 +80,7 @@ def delete_user(self_user: SelfUser, db: DbSession):
 
 
 @router.put("/{user_id}/avatar", response_model=UserResponse)
-def update_avatar(request: Request, self_user: SelfUser, db: DbSession, avatar: Annotated[UploadFile, File()],):
+def update_avatar(self_user: SelfUser, db: DbSession, avatar: Annotated[UploadFile, File()],):
     extension = ALLOWED_AVATAR_TYPES.get(avatar.content_type)
 
     if extension is None:
@@ -98,7 +102,8 @@ def update_avatar(request: Request, self_user: SelfUser, db: DbSession, avatar: 
     avatar_path = AVATAR_DIR / filename
 
     avatar_path.write_bytes(contents)
-    avatar_url = str(request.url_for("avatars", path=filename,))
+    # Stored as a path, so it keeps working when the public origin changes.
+    avatar_url = f"{AVATAR_URL_PREFIX}{filename}"
 
     user = update_user_avatar(db, self_user, avatar_url,)
     notify_profile_changed(db, user.id)
