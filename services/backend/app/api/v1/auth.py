@@ -100,6 +100,11 @@ LOGIN_RATE_LIMIT_WINDOW = timedelta(minutes=1)
 LOGIN_RATE_LIMIT_MAX = 10
 _login_rate_limiter = FixedWindowLimiter(LOGIN_RATE_LIMIT_WINDOW, LOGIN_RATE_LIMIT_MAX)
 
+# Google redirects have their own budget so they do not consume password attempts.
+GOOGLE_AUTH_RATE_LIMIT_WINDOW = timedelta(minutes=1)
+GOOGLE_AUTH_RATE_LIMIT_MAX = 10
+_google_auth_rate_limiter = FixedWindowLimiter(GOOGLE_AUTH_RATE_LIMIT_WINDOW, GOOGLE_AUTH_RATE_LIMIT_MAX)
+
 REGISTER_RATE_LIMIT_WINDOW = timedelta(minutes=1)
 REGISTER_RATE_LIMIT_MAX = 5
 _register_rate_limiter = FixedWindowLimiter(REGISTER_RATE_LIMIT_WINDOW, REGISTER_RATE_LIMIT_MAX)
@@ -118,6 +123,14 @@ def _check_login_rate_limit(request: Request) -> None:
         raise too_many_requests(
             "Too many login attempts. Try again shortly.",
             code=ErrorCode.LOGIN_RATE_LIMIT_EXCEEDED,
+        )
+
+
+def _check_google_auth_rate_limit(request: Request) -> None:
+    if not _google_auth_rate_limiter.allow(_client_ip(request)):
+        raise too_many_requests(
+            "Too many Google authentication attempts. Try again shortly.",
+            code=ErrorCode.GOOGLE_AUTH_RATE_LIMIT_EXCEEDED,
         )
 
 
@@ -1126,7 +1139,7 @@ def _google_redirect_response(query: str = "") -> RedirectResponse:
 @router.post("/google/redirect/start")
 def start_google_redirect(data: GoogleRedirectStart, db: DbSession, request: Request,response: Response, token: OptionalBearer,):
     _check_google_origin(request)
-    _check_login_rate_limit(request)
+    _check_google_auth_rate_limit(request)
     user = None
     if data.purpose != "login":
         user = get_user_from_token(token, db)
