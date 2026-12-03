@@ -1,11 +1,14 @@
+// Same origin as the page by default: the reverse proxy forwards /api to the backend.
 const API_BASE_URL =
-	import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+	import.meta.env.VITE_API_URL ?? "/api";
 
 // Same origin as API_BASE_URL, just http(s) -> ws(s), for endpoints that
 // upgrade to a WebSocket instead of a plain request/response.
 export function getWsUrl(path: string): string
 {
-	return `${API_BASE_URL.replace(/^http/, "ws")}${path}`;
+	const url = new URL(`${API_BASE_URL}${path}`, window.location.origin);
+	url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+	return url.toString();
 }
 
 // This represnts one FastAPI validation error, we only care about the message, but there are type and loc.

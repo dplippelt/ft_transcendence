@@ -1,4 +1,22 @@
 services:
+  # The only published service: terminates TLS and routes to frontend/backend.
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTPS_PORT:-8443}:${HTTPS_PORT:-8443}"
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://localhost:8443}
+      FE_PORT: ${FE_PORT}
+    volumes:
+      - ./services/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Holds Caddy's local CA, so it stays trusted across container recreation.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+      - backend
+
   frontend:
     build:
       context: ./services/frontend
@@ -6,8 +24,6 @@ services:
     container_name: ${CONTAINER_FE}
     image: ${CONTAINER_FE}
     restart: unless-stopped
-    ports:
-      - "${FE_PORT}:${FE_PORT}"
     environment:
       - FE_PORT=${FE_PORT}
     volumes:
@@ -16,8 +32,6 @@ services:
 
   backend:
     build: ./services/backend
-    ports:
-      - "8000:8000"
     volumes:
       - ./services/backend/app:/app/app
       - ./services/backend/tests:/app/tests
@@ -29,8 +43,11 @@ services:
       SECRET_KEY: ${SECRET_KEY}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/auth/google/redirect/callback}
-      FRONTEND_ORIGIN: "http://localhost:${FE_PORT}"
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-${PUBLIC_ORIGIN:-https://localhost:8443}/api/auth/google/redirect/callback}
+      FRONTEND_ORIGIN: ${PUBLIC_ORIGIN:-https://localhost:8443}
+      # Trust X-Forwarded-* so rate limits see the real client address. Safe only
+      # while the backend publishes no port and is reached through the proxy.
+      FORWARDED_ALLOW_IPS: "*"
       TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY}
       TWO_FACTOR_RECOVERY_HMAC_KEY: ${TWO_FACTOR_RECOVERY_HMAC_KEY}
 
@@ -40,11 +57,11 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
 volumes:
   postgres_data:
   avatar_data:
+  caddy_data:
+  caddy_config:

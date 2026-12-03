@@ -13,7 +13,7 @@ from app.services.websocket_ticket_service import consume_websocket_ticket
 
 DbSession = Annotated[Session, Depends(get_db)]
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/token")
 BearerToken = Annotated[str, Depends(oauth2_scheme)]
 
 

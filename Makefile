@@ -24,6 +24,11 @@ build: ensure-env
 	@mkdir -p $(VOLUME_DIRS)/frontend_data
 	$(COMPOSE) build
 
+# Copy the proxy's local CA certificate out, to import it into a browser.
+# Needs the proxy to be running.
+cert: ensure-env
+	$(COMPOSE) cp proxy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+
 check-frontend: ensure-env
 	$(COMPOSE) run --rm frontend npm run build
 
@@ -128,7 +133,7 @@ fclean:
 
 fre: fclean setup check up
 
-.PHONY: ensure-env rotate-2fa-key \
+.PHONY: ensure-env rotate-2fa-key cert \
 	setup build check check-frontend check-backend \
 	lint-backend lint-backend-fix dead-code \
 	test test-auth test-security test-2fa test-lobby \
