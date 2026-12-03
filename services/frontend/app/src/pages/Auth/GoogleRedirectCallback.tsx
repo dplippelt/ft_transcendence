@@ -24,8 +24,10 @@ export default function GoogleRedirectCallback()
     const cancelled = params.has("cancelled");
     const invalid = params.has("error");
     // A non-secret history marker, never the TOTP URI or the challenge token.
-    // After a refresh, setup can be restarted from the profile instead of redeeming twice.
-    const setupReturned = params.get("completed") === "setup";
+    // On refresh, restart the interrupted step instead of redeeming twice.
+    const completed = params.get("completed");
+    const setupReturned = completed === "setup";
+    const flowCompleted = setupReturned || completed === "login-2fa";
     const [result, setResult] = useState<GoogleRedirectResult | null>(null);
     const [error, setError] = useState(ErrorType.none);
     const [finishStarted, setFinishStarted] = useState(false);
@@ -35,7 +37,7 @@ export default function GoogleRedirectCallback()
 
     useEffect(() =>
     {
-        if (cancelled || invalid || setupReturned)
+        if (cancelled || invalid || flowCompleted)
             return;
         if (!request.current && (auth.status === "loading" || auth.status === "error"))
             return;
@@ -51,13 +53,19 @@ export default function GoogleRedirectCallback()
             reason => { if (active) setError(mapAuthApiError(reason)); },
         );
         return () => { active = false; };
-    }, [auth.status, cancelled, invalid, setupReturned, finishGoogleRedirect, beforeSession]);
+    }, [auth.status, cancelled, invalid, flowCompleted, finishGoogleRedirect, beforeSession]);
 
     useEffect(() =>
     {
-        if (result?.purpose === "setup" && !setupReturned)
-            setParams({ completed: "setup" }, { replace: true });
-    }, [result, setupReturned, setParams]);
+        let marker: string | undefined;
+        if (result?.purpose === "setup")
+            marker = "setup";
+        else if (result?.purpose === "login" && result.result.requiresTwoFactor)
+            marker = "login-2fa";
+
+        if (marker && marker !== completed)
+            setParams({ completed: marker }, { replace: true });
+    }, [result, completed, setParams]);
 
     const back = auth.status === "authenticated" ? RoutePath.profile : "/auth?mode=login";
     const goBack = () => navigate(back, { replace: true });
@@ -76,8 +84,8 @@ export default function GoogleRedirectCallback()
                 {restoreFailed ?
                     <p>
                         Your session could not be restored. Please check the backend
-                        connection and refresh this page {setupReturned
-                            ? "before returning to your profile."
+                        connection and refresh this page {flowCompleted
+                            ? "before restarting authentication or returning to your profile."
                             : "to continue Google authentication."}
                     </p>
                 : cancelled || invalid || error !== ErrorType.none || auth.status === "error" ?
@@ -87,10 +95,12 @@ export default function GoogleRedirectCallback()
                             : <ErrorText error={invalid || error === ErrorType.none ? ErrorType.googleLoginFailed : error} />}
                         <MossButton label="Back" onClick={goBack} />
                     </>
-                : setupReturned && !result && auth.status !== "loading" ?
+                : flowCompleted && !result && auth.status !== "loading" ?
                     <>
-                        <p>Two-factor setup was interrupted. Return to your profile. If two-factor
-                            authentication is not yet enabled, start setup again.</p>
+                        {setupReturned
+                            ? <p>Two-factor setup was interrupted. Return to your profile. If two-factor
+                                authentication is not yet enabled, start setup again.</p>
+                            : <p>Authentication was interrupted. Please sign in with Google again.</p>}
                         <MossButton label="Back" onClick={goBack} />
                     </>
                 : result?.purpose === "login" && result.result.requiresTwoFactor ?
