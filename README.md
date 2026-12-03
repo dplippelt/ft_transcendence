@@ -60,8 +60,8 @@ The game is fully web-based and playable on the following platform.
 
 | Tool | Version | Notes |
 |---|---|---|
-| Docker Engine | [To team: tested version] | All services run in containers. |
-| Docker Compose | v2 (`docker compose`) | Used by the Makefile. |
+| Docker Engine | [version] | All services run in containers. |
+| Docker Compose | [version] | Used by the Makefile. |
 | GNU Make | any | Entry point for all commands. |
 | Python 3 | any 3.x on the host | Used by `scripts/env.sh` to generate secrets on first setup. |
 | `sudo` | — | Only for `make fclean` (removes the data folder under `$HOME/ft_transcendence`). |
@@ -160,8 +160,9 @@ You do not need to create `.env.secrets` by hand: on the first `make` command, `
 ## Project Management
 >[Subject says: How the team organized the work (task distribution, meetings, etc.). Tools used for project management (GitHub Issues, Trello, etc.). Communication channels used (Discord, Slack, etc.).]
 
-### Work organization
 [To team: please check below]
+
+### Work organization
 
 - **Product requirements first.** Before writing any code, the whole team discussed the project together and wrote a Product Requirements Document (PRD) describing the concept of the game, its features, and the modules we would implement. It served as our shared reference for the rest of the project.
 
@@ -257,10 +258,10 @@ You do not need to create `.env.secrets` by hand: on the first `make` command, `
 |---|---|---|---|---|---|---|
 | 1 | Web | Minor | Use a frontend framework (React) | 1 | bewong, dlippelt | [link](docs/modules/xxx.md) |
 | 2 | Web | Minor | Use a backend framework (FastAPI) | 1 | bewong, jboon, spyun | [link](docs/modules/xxx.md) |
-| 3 | Web | Major | Real-time features using WebSockets | 2 | bewong, jboon, tmitsuya, spyun | [link](docs/modules/xxx.md) |
+| 3 | Web | Major | Real-time features using WebSockets | 2 | bewong, jboon, tmitsuya | [link](docs/modules/xxx.md) |
 | 4 | Web | Major | User interaction (chat, profile, friends) | 2 | bewong, spyun | [link](docs/modules/xxx.md) |
 | 5 | Web | Minor | Use an ORM for the database | 1 | bewong, spyun | [link](docs/modules/xxx.md) |
-| 6 | Web | Minor | Custom design system (10+ reusable components) | 1 | dlippelt | [link](docs/modules/xxx.md) |
+| 6 | Web | Minor | Custom design system (10+ reusable components) | 1 | bewong, dlippelt | [link](docs/modules/xxx.md) |
 | 7 | User Management | Major | Standard user management and authentication | 2 | bewong | [link](docs/modules/xxx.md) |
 | 8 | User Management | Minor | Remote authentication with OAuth 2.0 | 1 | bewong | [link](docs/modules/xxx.md) |
 | 9 | User Management | Minor | Two-factor authentication (2FA) | 1 | bewong | [link](docs/modules/xxx.md) |
