@@ -12,6 +12,7 @@ from app.services.lobby_service import (
     get_lobby_by_id,
     get_other_member_ids,
     get_user_lobby_membership,
+    to_lobby_response,
 )
 
 logger = logging.getLogger(__name__)
@@ -22,7 +23,7 @@ def notify_lobby_updated(lobby: Lobby) -> None:
     payload = connection_manager.build_payload_safely(
         "lobby_updated",
         lambda: {
-            "lobby": LobbyResponse.model_validate(lobby).model_dump(mode="json"),
+            "lobby": to_lobby_response(lobby).model_dump(mode="json"),
         },
     )
 

@@ -19,6 +19,7 @@ from app.models.lobby_member import LobbyMember
 from app.models.lobby_message import LobbyMessage
 from app.models.user import User
 from app.services.friend_service import get_friendship, utc_now
+from app.schemas.lobby import LobbyResponse
 
 HOST = "host"
 GUEST = "guest"
@@ -629,3 +630,13 @@ async def start_game_session(user: User, lobby_id: int) -> tuple[list[int], Game
 
     return (user_ids, game_session)
 
+
+def to_lobby_response(lobby: Lobby) -> LobbyResponse:
+    response = LobbyResponse.model_validate(lobby)
+    response.in_game = lobby.id in _active_lobbies
+    return response
+
+
+def load_lobby(lobby_id: int) -> Lobby | None:
+    with SessionLocal() as db:
+        return get_lobby_by_id(db, lobby_id)
