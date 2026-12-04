@@ -69,16 +69,19 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   }
 
   close() {
-    if (this.closedByClient || !this.websocket) {
+    if (this.closedByClient) {
       return;
     }
     this.closedByClient = true;
+    this.removeAllListeners();
+    if (!this.websocket) {
+      return;
+    }
     this.websocket.removeEventListener(WsEvent.OPEN, this.onOpen);
     this.websocket.removeEventListener(WsEvent.MESSAGE, this.onMessage);
     this.websocket.removeEventListener(WsEvent.CLOSE, this.onClose);
     this.websocket.removeEventListener(WsEvent.ERROR, this.onError);
     this.websocket.close(1000, "client closed");
-    this.removeAllListeners();
   }
 
   private onOpen = () => {
