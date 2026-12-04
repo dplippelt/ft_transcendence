@@ -91,8 +91,3 @@ class GameSnapshot(BaseModel):
     players: list[Player]
     enemies: list[Enemy]
     combat: list[combat.CombatState]
-
-
-class NewGameSession(BaseModel):
-    type: Literal["game.game-session"]
-    game_id: str

@@ -3,10 +3,10 @@ import logging
 from fastapi import APIRouter, WebSocket, status
 from pydantic import ValidationError
 
-# from app.api.dependencies import CurrentUserIdWS
+from app.api.dependencies import CurrentUserIdWS
 from app.game.game_session import JoinStatus
 from app.game.game_session_manager import game_session_manager
-from app.schemas.game import NewGameSession, PlayerAction
+from app.schemas.game import PlayerAction
 
 # TODO: temp setting for debugging
 logging.basicConfig(
@@ -17,33 +17,12 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-
-# TODO: temp route for creating and listing game sessions
-@router.post(
-    "/create", response_model=NewGameSession, status_code=status.HTTP_201_CREATED
-)
-async def create_game_session():
-    game_session = game_session_manager.create(allowed_user_list={0, 1})
-    return NewGameSession(type="game.game-session", game_id=game_session.id)
-
-
-@router.get("/list", response_model=list[NewGameSession])
-async def list_game_sessions():
-    live_game_sessions = [
-        NewGameSession(type="game.game-session", game_id=session.id)
-        for session in game_session_manager.game_sessions.values()
-    ]
-    return live_game_sessions
-
-
-# TODO: re-enable current_user_id: CurrentUserIdWS and remove {user_id}!!!
-@router.websocket("/ws/join/{game_session_id}/{user_id}")
+@router.websocket("/ws/join/{game_session_id}")
 async def game_websocket(
     websocket: WebSocket,
-    game_session_id: str,  # , current_user_id: CurrentUserIdWS
-    user_id: int
+    game_session_id: str,
+    current_user_id: CurrentUserIdWS,
 ):
-    current_user_id = user_id
     joined, game_session = await game_session_manager.join_session(
         game_session_id, current_user_id, websocket
     )
