@@ -144,7 +144,6 @@ export enum GameType {
 
 export enum RegistryKey {
   gameURL = "gameURL",
-  userId = "userId",
   fetchTicket = "fetchTicket",
 }
 
