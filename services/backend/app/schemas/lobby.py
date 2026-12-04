@@ -85,6 +85,7 @@ class LobbyResponse(BaseModel):
     name: str
     created_at: datetime
     members: list[LobbyMemberResponse]
+    in_game: bool = False
 
     model_config = {
         "from_attributes": True
