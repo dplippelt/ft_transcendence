@@ -23,7 +23,9 @@ export default class MultiCombatScene extends Scene implements INetworkScene {
     this.combatManager = new MultiCombatManager(this, data.state, data.tick);
     this.pendingAction = null;
     this.pendingSequence = null;
-    this.lastEventSequence = 0;
+    const events = data.state.events;
+    this.lastEventSequence = events.length > 0 ? events[events.length - 1].seq : 0;
+    this.combatManager.resync(data.state);
     this.applyState(data.state, 0, data.tick);
 
     const listeners = this.activateUIActions();
