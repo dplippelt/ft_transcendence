@@ -13,17 +13,34 @@ import {
 export type SocketListener = [GameWsEvent, (...args: never[]) => void];
 
 export default class GameSocket extends Phaser.Events.EventEmitter implements IGameSocket {
-  private readonly websocket: WebSocket;
   private readonly gameId: string;
+  private websocket: WebSocket | null = null;
   private nextSequence: number = 1;
   private closedByClient: boolean = false;
   lastSentAt: number = 0;
 
-  constructor(userId: number, gameId: string) {
+  constructor(gameId: string) {
     super();
     this.gameId = gameId;
-    // TODO: drop {userId} once the backend uses token auth
-    this.websocket = new WebSocket(getWsUrl(`/game/ws/join/${gameId}/${userId}`));
+  }
+
+  async connect(getWebSocketTicket: () => Promise<string>) {
+    let ticket: string;
+    try {
+      ticket = await getWebSocketTicket();
+    } catch {
+      const info: DisconnectInfo = {
+        code: 1008,
+        reason: "failed to get a ticket",
+      };
+      this.emit(GameWsEvent.DISCONNECTED, info);
+      return;
+    }
+    if (this.closedByClient) {
+      return;
+    }
+    const url = getWsUrl(`/game/ws/join/${this.gameId}?ticket=${encodeURIComponent(ticket)}`);
+    this.websocket = new WebSocket(url);
     this.websocket.addEventListener(WsEvent.OPEN, this.onOpen);
     this.websocket.addEventListener(WsEvent.MESSAGE, this.onMessage);
     this.websocket.addEventListener(WsEvent.CLOSE, this.onClose);
@@ -31,11 +48,11 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   }
 
   get isOpen() {
-    return this.websocket.readyState === WebSocket.OPEN;
+    return this.websocket?.readyState === WebSocket.OPEN;
   }
 
   sendAction(action: Action) {
-    if (!this.isOpen) {
+    if (!this.isOpen || !this.websocket) {
       return null;
     }
     const seq = this.nextSequence++;
@@ -52,7 +69,7 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   }
 
   close() {
-    if (this.closedByClient) {
+    if (this.closedByClient || !this.websocket) {
       return;
     }
     this.closedByClient = true;
