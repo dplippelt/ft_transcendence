@@ -192,6 +192,45 @@ function ResumeButton({ lobbyID }: ILobbyWindow ) {
     return <BottomButton label="Resume game" onClick={onResume} disabled={resumePending}/>
 }
 
+function LeaveButton({ lobbyID, setIsExiting }: IGuestButtons)
+{
+    const navigate = useNavigate();
+	const user = useCurrentUser();
+	const { setError } = useError();
+	const { leaveLobby } = useLobbies();
+
+	async function onLeaveLobby()
+    {
+        setIsExiting(true);
+		try
+		{
+			await leaveLobby(lobbyID);
+
+			localStorage.removeItem(
+				getLobbyDraftKey(
+					String(user.id),
+					lobbyID,
+				),
+			);
+
+			navigate(RoutePath.mpBrowser, { replace: true });
+		}
+		catch (error)
+        {
+            setIsExiting(false);
+			setError(mapLobbyApiError(error),);
+		}
+	}
+
+	return (
+        <BottomButton
+            label="Leave lobby"
+            onClick={onLeaveLobby}
+            mobilePosition={ MobilePosition.bottom }
+        />
+	);
+}
+
 
 function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
 {
@@ -259,6 +298,7 @@ function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
                 // disabled={inGame}
 				mobilePosition={ MobilePosition.bottom }
 			/>
+            <LeaveButton lobbyID={lobbyID} setIsExiting={setIsExiting} />
 			<BottomButton
 				label="Invite friend"
 				onClick={ () => setPopupType(PopupType.inviteFriend,) }
@@ -279,42 +319,12 @@ function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
 
 function GuestButtons({ lobbyID, setIsExiting  }: IGuestButtons,)
 {
-	const navigate = useNavigate();
-	const user = useCurrentUser();
-	const { setError } = useError();
-	const { lobbies, leaveLobby } = useLobbies();
+	const { lobbies } = useLobbies();
     const inGame = lobbies[lobbyID]?.in_game ?? false;
-
-	async function onLeaveLobby()
-    {
-        setIsExiting(true);
-		try
-		{
-			await leaveLobby(lobbyID);
-
-			localStorage.removeItem(
-				getLobbyDraftKey(
-					String(user.id),
-					lobbyID,
-				),
-			);
-
-			navigate(RoutePath.mpBrowser, { replace: true });
-		}
-		catch (error)
-        {
-            setIsExiting(false);
-			setError(mapLobbyApiError(error),);
-		}
-	}
 
 	return (
 		<BottomButtons>
-			<BottomButton
-				label="Leave lobby"
-				onClick={onLeaveLobby}
-				mobilePosition={ MobilePosition.bottom }
-			/>
+			<LeaveButton lobbyID={lobbyID} setIsExiting={setIsExiting} />
             {inGame && <ResumeButton lobbyID={lobbyID} />}
 		</BottomButtons>
 	);
