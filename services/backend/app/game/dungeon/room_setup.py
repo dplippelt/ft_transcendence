@@ -13,8 +13,12 @@ from .room_graph import RoomNode
 class RoomSetup:
     def apply(self, map: Map):
         entrance = self.__pick_entrance(map)
-        _ = self.__pick_exit(entrance, map)
+        exit = self.__pick_exit(entrance, map)
         self.__setup_remaining_rooms(map)
+
+        map.entrance = entrance.room
+        map.exit = exit.room
+
 
     def __is_in_front_of_door(self, tile: Vector2Int, room: Room) -> bool:
         for door in room.doors:

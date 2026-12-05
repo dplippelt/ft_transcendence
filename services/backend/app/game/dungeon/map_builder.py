@@ -17,6 +17,8 @@ class Map:
         self.rooms: list[Room] = rooms
         self.doors: list[Door] = doors
         self.room_graph: RoomGraph = graph
+        self.entrance: Room | None = None
+        self.exit: Room | None = None
 
     def __str__(self):
         return "\n".join(["".join(row) for row in self.map])
