@@ -1,4 +1,5 @@
 import asyncio
+
 from fastapi import APIRouter, status
 
 from app.api.dependencies import CompletedUser, DbSession
@@ -26,16 +27,16 @@ from app.services.lobby_service import (
     create_lobby,
     get_lobby_by_id,
     get_lobby_messages,
+    get_running_game_session_id,
     invite_friend_to_lobby,
     join_lobby,
     leave_lobby,
     list_lobbies,
+    load_lobby,
     send_lobby_message,
     start_game_session,
     switch_lobby,
     to_lobby_response,
-    load_lobby,
-    get_running_game_session_id,
 )
 
 router = APIRouter()

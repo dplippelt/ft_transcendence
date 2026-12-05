@@ -18,8 +18,8 @@ from app.models.lobby_invitation import LobbyInvitation
 from app.models.lobby_member import LobbyMember
 from app.models.lobby_message import LobbyMessage
 from app.models.user import User
-from app.services.friend_service import get_friendship, utc_now
 from app.schemas.lobby import LobbyResponse
+from app.services.friend_service import get_friendship, utc_now
 
 HOST = "host"
 GUEST = "guest"

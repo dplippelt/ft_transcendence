@@ -6,7 +6,7 @@ from app.core.websocket_manager import connection_manager
 from app.game.game_session import GameSession
 from app.models.lobby import Lobby
 from app.models.user import User
-from app.schemas.lobby import LobbyGameResponse, LobbyMessageResponse, LobbyResponse
+from app.schemas.lobby import LobbyGameResponse, LobbyMessageResponse
 from app.schemas.user import PublicUserResponse
 from app.services.lobby_service import (
     get_lobby_by_id,
