@@ -31,6 +31,7 @@ from app.services.lobby_service import (
     invite_friend_to_lobby,
     join_lobby,
     leave_lobby,
+    leave_lobby_game_session,
     list_lobbies,
     load_lobby,
     send_lobby_message,
@@ -84,6 +85,7 @@ def switch(lobby_id: ResourceId, switch_data: LobbySwitchRequest, current_user: 
     )
     if result.changed:
         if result.previous_lobby_id is not None:
+            leave_lobby_game_session(result.previous_lobby_id, current_user.id)
             previous = get_lobby_by_id(db, result.previous_lobby_id)
             if previous is None:
                 notify_lobby_closed(result.previous_lobby_id)
@@ -97,6 +99,7 @@ def switch(lobby_id: ResourceId, switch_data: LobbySwitchRequest, current_user: 
 @router.post("/{lobby_id}/leave", status_code=status.HTTP_204_NO_CONTENT)
 def leave(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     leave_lobby(db, current_user, lobby_id,)
+    leave_lobby_game_session(lobby_id, current_user.id)
     lobby = get_lobby_by_id(db, lobby_id,)
     if lobby is None:
         notify_lobby_closed(lobby_id)

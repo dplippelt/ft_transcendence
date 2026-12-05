@@ -1,10 +1,12 @@
 import asyncio
+import logging
 import secrets
 import threading
 import weakref
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+import anyio.from_thread
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -45,6 +47,7 @@ _invite_send_times: dict[int, list[datetime]] = {}
 _recent_invites_lock = threading.Lock()
 _active_lobbies = weakref.WeakValueDictionary[int, GameSession]()
 
+logger = logging.getLogger(__name__)
 
 def _lobby_query(db: Session):
     return (
@@ -277,9 +280,6 @@ def switch_lobby(db: Session, user: User, lobby_id: int, *, invitation_id: str, 
             return LobbySwitchResult(get_lobby_or_404(db, lobby_id), previous_lobby_id, False)
 
         _reject_if_in_game(lobby_id, "This lobby is in a game.")
-        if previous_lobby_id is not None:
-            #TODO: leave the game session too(with "leave" during a game), then allow it
-            _reject_if_in_game(previous_lobby_id, "You cannot switch lobbies during a game")
 
         member_count = db.query(LobbyMember).filter(LobbyMember.lobby_id == lobby_id).count()
         if member_count >= MAX_MEMBERS:
@@ -674,3 +674,17 @@ def get_running_game_session_id(db: Session, user: User, lobby_id: int) -> str:
 def _reject_if_in_game(lobby_id: int, message: str) -> None:
     if lobby_id in _active_lobbies:
         raise conflict(message, code=ErrorCode.LOBBY_IN_GAME)
+
+async def _leave_lobby_game_session(lobby_id: int, user_id: int) -> None:
+    session = _active_lobbies.get(lobby_id)
+    if session is not None:
+        await session.remove_player(user_id)
+
+def leave_lobby_game_session(lobby_id: int, user_id: int) -> None:
+    # Sync-callable from non-async route handlers, like ConnectionManager.notify().
+    # Best-effort: the lobby change is already committed, so a failure here
+    # must not turn the request into a 500.
+    try:
+        anyio.from_thread.run(_leave_lobby_game_session, lobby_id, user_id)
+    except Exception:
+        logger.warning("Failed to remove user %s from the game of lobby %s", user_id, lobby_id, exc_info=True)
