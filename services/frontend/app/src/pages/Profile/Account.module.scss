@@ -1,5 +1,4 @@
 @use '../../mixins' as *;
-@use '../../variables' as *;
 
 .accountInfo
 {
@@ -10,16 +9,4 @@
 	{
 		grid-template-columns: max-content 10ch 2fr;
 	}
-}
-
-.profileLabel
-{
-	color: $profile-label-color;
-}
-
-.textInfo
-{
-	margin-left: 0.2rem;
-	overflow: hidden;
-	text-overflow: ellipsis;
 }

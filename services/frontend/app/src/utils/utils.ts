@@ -29,6 +29,7 @@ export enum PopupType
     editDisplayName,
     editPassword,
     twoFactor,
+    deleteAccount,
     createLobby,
     operatorSelection,
     friendRequests,

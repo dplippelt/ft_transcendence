@@ -2,21 +2,29 @@ import { useState } from "react";
 import type React from "react";
 
 import styles from "./Account.module.scss";
+import sharedStyles from "./Profile.module.scss";
 
 import Popup from "../../components/Popup";
 import EditPopup from "./EditPopup";
 import GoogleLinkButton from "./GoogleLinkButton";
 
-import { EditButton } from "../../components/Buttons";
+import { EditButton, MossButton } from "../../components/Buttons";
 import { PopupType, AvatarSize, } from "../../utils/utils";
 
 import AvatarImg from "../../components/Avatar";
 import { useCurrentUser } from "../../contexts/AuthContext";
 import noAvatar from "../../assets/no_avatar.png";
 import TwoFactorPopup from "./TwoFactorPopup";
+import DeleteAccountPopup from "./DeleteAccountPopup";
 
 interface IAccountInfo
 {
+    setPopupType: React.Dispatch< React.SetStateAction<PopupType>>;
+}
+
+interface IAccountPopup
+{
+    popupType: PopupType;
     setPopupType: React.Dispatch< React.SetStateAction<PopupType>>;
 }
 
@@ -27,7 +35,7 @@ function Avatar({ setPopupType }: IAccountInfo)
 
     return (
         <>
-            <div className={styles.profileLabel}>
+            <div className={sharedStyles.profileLabel}>
                 Avatar:
             </div>
 
@@ -53,8 +61,8 @@ function Username({ setPopupType }: IAccountInfo)
 
     return (
         <>
-            <div className={styles.profileLabel}> Username:</div>
-            <div className={styles.textInfo}> {user.username ?? "Not set"} </div>
+            <div className={sharedStyles.profileLabel}> Username:</div>
+            <div className={sharedStyles.textInfo}> {user.username ?? "Not set"} </div>
             <EditButton
                 popupType={PopupType.editUsername}
                 setPopupType={setPopupType}
@@ -70,11 +78,11 @@ function DisplayName({ setPopupType }: IAccountInfo)
 
     return (
         <>
-            <div className={styles.profileLabel}>
+            <div className={sharedStyles.profileLabel}>
                 Display name:
             </div>
 
-            <div className={styles.textInfo}>
+            <div className={sharedStyles.textInfo}>
                 {user.display_name ?? "Not set"}
             </div>
 
@@ -94,11 +102,11 @@ function Password({ setPopupType }: IAccountInfo)
 
     return (
         <>
-            <div className={styles.profileLabel}>
+            <div className={sharedStyles.profileLabel}>
                 Password:
             </div>
 
-            <div className={styles.textInfo}>
+            <div className={sharedStyles.textInfo}>
                 {hasPassword ? "••••••••" : "Not set"}
             </div>
 
@@ -118,11 +126,11 @@ function GoogleAccount()
 
     return (
         <>
-            <div className={styles.profileLabel}>
+            <div className={sharedStyles.profileLabel}>
                 Google account:
             </div>
 
-            <div className={styles.textInfo}>
+            <div className={sharedStyles.textInfo}>
                 {isGoogleLinked ? "Linked" : "Not linked"}
             </div>
 
@@ -137,10 +145,10 @@ function TwoFactorAuthentication({ setPopupType }: IAccountInfo)
 
     return (
         <>
-            <div className={styles.profileLabel}>
+            <div className={sharedStyles.profileLabel}>
                 Two-factor authentication:
             </div>
-            <div className={styles.textInfo}>
+            <div className={sharedStyles.textInfo}>
                 {user.two_factor_enabled ? "Enabled" : "Disabled"}
             </div>
             <EditButton
@@ -149,6 +157,39 @@ function TwoFactorAuthentication({ setPopupType }: IAccountInfo)
             />
         </>
     );
+}
+
+function DeleteAccount({ setPopupType }: IAccountInfo)
+{
+    return (
+        <>
+            <div className={sharedStyles.profileLabel}>
+                Delete account:
+            </div>
+            <MossButton label="Delete" onClick={() => setPopupType(PopupType.deleteAccount)} />
+        </>
+    );
+}
+
+function AccountPopup({ popupType, setPopupType }: IAccountPopup)
+{
+    if ( popupType === PopupType.none )
+        return null;
+
+    switch ( popupType )
+    {
+        case PopupType.twoFactor:
+            return <Popup><TwoFactorPopup setPopupType={setPopupType} /></Popup>;
+        case PopupType.deleteAccount:
+            return <Popup><DeleteAccountPopup setPopupType={setPopupType} /></Popup>;
+        case PopupType.editAvatar:
+        case PopupType.editUsername:
+        case PopupType.editDisplayName:
+        case PopupType.editPassword:
+            return <Popup><EditPopup popupType={popupType} setPopupType={setPopupType} /></Popup>;
+        default:
+            return null
+    }
 }
 
 export default function Account()
@@ -163,22 +204,8 @@ export default function Account()
             <Password setPopupType={setPopupType} />
             <TwoFactorAuthentication setPopupType={setPopupType} />
             <GoogleAccount />
-
-            {popupType !== PopupType.none &&
-                <Popup>
-                    {popupType === PopupType.twoFactor
-                        ?
-                            <TwoFactorPopup
-                                setPopupType={setPopupType}
-                            />
-                        :
-                            <EditPopup
-                                popupType={popupType}
-                                setPopupType={setPopupType}
-                            />
-                    }
-                </Popup>
-            }
+            <DeleteAccount setPopupType={setPopupType} />
+            <AccountPopup popupType={popupType} setPopupType={setPopupType} />
         </div>
     );
 }

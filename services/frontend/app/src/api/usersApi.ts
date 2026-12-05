@@ -5,3 +5,8 @@ export function getUserProfile(userID: number, accessToken: string): Promise<Pub
 {
     return apiRequest<PublicUser>(`/users/${userID}`, {}, accessToken);
 }
+
+export function deleteAccount(userID: number, accessToken: string): Promise<void>
+{
+    return apiRequest<void>(`/users/${userID}`, { method: "DELETE" }, accessToken);
+}

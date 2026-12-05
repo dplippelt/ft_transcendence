@@ -1,4 +1,4 @@
-import styles from "./Profile.module.scss";
+import styles from "./ProfilePage.module.scss";
 import Account from "./Account";
 import { BackButton } from "../../components/Buttons";
 import Background from "../../components/Background";
@@ -17,7 +17,7 @@ function ProfileWindow()
 	);
 }
 
-export default function Profile()
+export default function ProfilePage()
 {
 	return (
 		<>
