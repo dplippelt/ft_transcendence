@@ -20,9 +20,6 @@ import {
 	MobilePosition,
 	JoinStatus,
 	getLobbyDraftKey,
-    getPathToGame,
-    DEFAULT_OPS_MASK,
-    GameType,
 } from "../../utils/utils";
 import { BottomButtons, } from "../../components/ButtonContainers";
 import { BottomButton, } from "../../components/Buttons";
