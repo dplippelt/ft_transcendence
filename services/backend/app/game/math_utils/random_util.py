@@ -29,8 +29,6 @@ def weighted_random(weights: list[Weight]) -> Weight:
         lambda sum, curr: sum + curr.weight, weights, 0
     )
 
-    print("\n".join([str(w) for w in weights]))
-    print()
     for element in weights:
         remaining -= element.weight
         if remaining < 0:
