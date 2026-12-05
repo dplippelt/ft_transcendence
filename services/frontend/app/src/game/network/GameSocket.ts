@@ -13,17 +13,45 @@ import {
 export type SocketListener = [GameWsEvent, (...args: never[]) => void];
 
 export default class GameSocket extends Phaser.Events.EventEmitter implements IGameSocket {
-  private readonly websocket: WebSocket;
   private readonly gameId: string;
+  private websocket: WebSocket | null = null;
   private nextSequence: number = 1;
   private closedByClient: boolean = false;
   lastSentAt: number = 0;
 
-  constructor(userId: number, gameId: string) {
+  constructor(gameId: string) {
     super();
     this.gameId = gameId;
-    // TODO: drop {userId} once the backend uses token auth
-    this.websocket = new WebSocket(getWsUrl(`/game/ws/join/${gameId}/${userId}`));
+  }
+
+  async connect(getWebSocketTicket: () => Promise<string>) {
+    let ticket: string;
+    try {
+      ticket = await getWebSocketTicket();
+    } catch {
+      const info: DisconnectInfo = {
+        code: 1008,
+        reason: "failed to get a ticket",
+      };
+      this.emit(GameWsEvent.DISCONNECTED, info);
+      return;
+    }
+    if (this.closedByClient) {
+      return;
+    }
+    let websocket: WebSocket;
+    try {
+      const url = getWsUrl(`/game/ws/join/${this.gameId}?ticket=${encodeURIComponent(ticket)}`);
+      websocket = new WebSocket(url);
+    } catch {
+      const info: DisconnectInfo = {
+        code: 1006,
+        reason: "failed to connect",
+      };
+      this.emit(GameWsEvent.DISCONNECTED, info);
+      return;
+    }
+    this.websocket = websocket;
     this.websocket.addEventListener(WsEvent.OPEN, this.onOpen);
     this.websocket.addEventListener(WsEvent.MESSAGE, this.onMessage);
     this.websocket.addEventListener(WsEvent.CLOSE, this.onClose);
@@ -31,11 +59,11 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   }
 
   get isOpen() {
-    return this.websocket.readyState === WebSocket.OPEN;
+    return this.websocket?.readyState === WebSocket.OPEN;
   }
 
   sendAction(action: Action) {
-    if (!this.isOpen) {
+    if (!this.isOpen || !this.websocket) {
       return null;
     }
     const seq = this.nextSequence++;
@@ -56,12 +84,15 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
       return;
     }
     this.closedByClient = true;
+    this.removeAllListeners();
+    if (!this.websocket) {
+      return;
+    }
     this.websocket.removeEventListener(WsEvent.OPEN, this.onOpen);
     this.websocket.removeEventListener(WsEvent.MESSAGE, this.onMessage);
     this.websocket.removeEventListener(WsEvent.CLOSE, this.onClose);
     this.websocket.removeEventListener(WsEvent.ERROR, this.onError);
     this.websocket.close(1000, "client closed");
-    this.removeAllListeners();
   }
 
   private onOpen = () => {

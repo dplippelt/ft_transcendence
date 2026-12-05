@@ -9,6 +9,8 @@ import GameUI from "../../components/Game/GameUI";
 import CombatUI from "../../components/Game/CombatUI";
 import GameBackground from "../../components/Game/GameBackground";
 import GameOver from "../../components/Game/GameOver";
+import useLatestRef from "../../hooks/useLatestRef";
+import { getWebSocketTicket } from "../../api/authApi";
 
 export interface IRefPhaserGame {
   game: Phaser.Game | null;
@@ -25,11 +27,11 @@ interface IGame {
   gameRef: React.RefObject<Phaser.Game | null>;
   canStartGame: boolean;
   gameURL: GameURL | null;
-  userId: number | undefined;
+  fetchTicket: () => Promise<string>;
   cleanupGame: () => void;
 }
 
-function Game( { currentActiveScene, gameRef, canStartGame, gameURL, userId, cleanupGame } : IGame )
+function Game( { currentActiveScene, gameRef, canStartGame, gameURL, fetchTicket, cleanupGame } : IGame )
 {
     const startedSessionRef = useRef<string | null>(null);
 
@@ -44,10 +46,10 @@ function Game( { currentActiveScene, gameRef, canStartGame, gameURL, userId, cle
 
       if (gameRef.current === null) {
         EventBus.emit(GameEvent.gameState, GameState.default);
-        gameRef.current = StartGame("game-container", {gameURL, userId});
+        gameRef.current = StartGame("game-container", {gameURL, fetchTicket});
         startedSessionRef.current = gameURL.sessionId;
       }
-    }, [gameRef, canStartGame, gameURL, userId, cleanupGame]);
+    }, [gameRef, canStartGame, gameURL, fetchTicket, cleanupGame]);
 
     useEffect(() => {
       EventBus.on("current-scene-ready", (scene_instance: Phaser.Scene) => {
@@ -152,6 +154,16 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
    * allowed, so redirects (bad params, coop while logged out) flip this from
    * false to true and the game gets (re)created with the corrected URL. */
   const canStartGame = checkStartGame();
+
+  const accessTokenRef = useLatestRef(auth.accessToken);
+  const fetchTicket = useCallback(async () => {
+    const token = accessTokenRef.current;
+    if (!token) {
+      throw new Error("No authenticated session");
+    }
+    const { ticket } = await getWebSocketTicket(token);
+    return ticket;
+  }, [accessTokenRef]);
 
   useEffect(() =>
   {
@@ -259,7 +271,7 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
           gameRef={gameRef}
           canStartGame={canStartGame}
           gameURL={gameURLParams}
-          userId={auth.user?.id}
+          fetchTicket={fetchTicket}
           cleanupGame={cleanupGame}
         />
         <CombatUI inCombat={inCombat} />

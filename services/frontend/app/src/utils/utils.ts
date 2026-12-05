@@ -144,7 +144,7 @@ export enum GameType {
 
 export enum RegistryKey {
   gameURL = "gameURL",
-  userId = "userId",
+  fetchTicket = "fetchTicket",
 }
 
 export const DRAFT_STORAGE_PREFIX = "draft:";
