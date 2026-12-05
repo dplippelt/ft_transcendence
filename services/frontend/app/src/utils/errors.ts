@@ -73,6 +73,7 @@ export enum ErrorType
     lobbySwitchConfirmationRequired,
     lobbyInviteNotMember,
     lobbyCannotInviteSelf,
+    lobbyNotInGame,
 
     chatMessageTooLong,
     chatNotFriends,
@@ -513,6 +514,8 @@ export function mapLobbyApiError(error: unknown): ErrorType
             return ErrorType.lobbyInviteRateLimited;
         case "FRIENDSHIP_NOT_FOUND":
             return ErrorType.friendshipNotFound;
+        case "LOBBY_NOT_IN_GAME":
+            return ErrorType.lobbyNotInGame;
         default:
             return ErrorType.unknown;
     }

@@ -20,6 +20,9 @@ import {
 	MobilePosition,
 	JoinStatus,
 	getLobbyDraftKey,
+    getPathToGame,
+    DEFAULT_OPS_MASK,
+    GameType,
 } from "../../utils/utils";
 import { BottomButtons, } from "../../components/ButtonContainers";
 import { BottomButton, } from "../../components/Buttons";
@@ -166,6 +169,32 @@ function LobbyWindow({ lobbyID }: ILobbyWindow,)
 	);
 }
 
+function ResumeButton({ lobbyID }: ILobbyWindow ) {
+    const { setError } = useError();
+    const { lobbyResumeGame } = useLobbies();
+    const [resumePending, setResumePending] = useState(false);
+
+    async function onResume () {
+        if (resumePending)
+            return;
+
+        setResumePending(true);
+        try
+        {
+            await lobbyResumeGame(lobbyID);
+        }
+        catch(error)
+        {
+            setError(mapLobbyApiError(error));
+        }
+        finally
+        {
+            setResumePending(false);
+        }
+    }
+    return <BottomButton label="Resume game" onClick={onResume} disabled={resumePending}/>
+}
+
 
 function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
 {
@@ -177,6 +206,7 @@ function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
     const [startPending, setStartPending] = useState(false);
     const startDisabled = numPlayers !== 2 || startPending;
     const inviteDisabled = numPlayers >= 2;
+    const inGame = lobbies[lobbyID]?.in_game ?? false;
 
 	async function onCloseLobby()
 	{
@@ -231,19 +261,20 @@ function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
 				onClick={onCloseLobby}
 				mobilePosition={ MobilePosition.bottom }
 			/>
-
 			<BottomButton
 				label="Invite friend"
 				onClick={ () => setPopupType(PopupType.inviteFriend,) }
 				disabled={inviteDisabled}
 			/>
-
-			<BottomButton
-				label="Start game"
-				onClick={onStartGame}
-				disabled={startDisabled}
-				mobilePosition={ MobilePosition.top }
-			/>
+            {inGame
+                ? <ResumeButton lobbyID={lobbyID}/>
+                : <BottomButton
+				    label="Start game"
+				    onClick={onStartGame}
+				    disabled={startDisabled}
+				    mobilePosition={ MobilePosition.top }
+			    />
+            }
 		</BottomButtons>
 	);
 }
@@ -253,7 +284,8 @@ function GuestButtons({ lobbyID, setIsExiting  }: IGuestButtons,)
 	const navigate = useNavigate();
 	const user = useCurrentUser();
 	const { setError } = useError();
-	const { leaveLobby } = useLobbies();
+	const { lobbies, leaveLobby } = useLobbies();
+    const inGame = lobbies[lobbyID]?.in_game ?? false;
 
 	async function onLeaveLobby()
     {
@@ -285,6 +317,7 @@ function GuestButtons({ lobbyID, setIsExiting  }: IGuestButtons,)
 				onClick={onLeaveLobby}
 				mobilePosition={ MobilePosition.bottom }
 			/>
+            {inGame && <ResumeButton lobbyID={lobbyID} />}
 		</BottomButtons>
 	);
 }
