@@ -111,6 +111,7 @@ def leave(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
 @router.delete("/{lobby_id}", status_code=status.HTTP_204_NO_CONTENT)
 def close(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     close_lobby(db, current_user, lobby_id)
+    leave_lobby_game_session(lobby_id, current_user.id)
     notify_lobby_closed(lobby_id)
 
 

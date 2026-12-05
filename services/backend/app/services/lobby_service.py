@@ -332,7 +332,8 @@ def close_lobby(db: Session, user: User, lobby_id: int) -> None:
     if member is None or member.role != HOST:
         raise forbidden("Only the host can close this lobby.", code=ErrorCode.NOT_LOBBY_HOST)
 
-    # _reject_if_in_game(lobby_id, "You cannot close the lobby during a game. Use Leave instead")
+    if len(lobby.members) > 1:
+        _reject_if_in_game(lobby_id, "You cannot close the lobby during a game. Use Leave instead")
 
     db.delete(lobby)
     db.commit()
