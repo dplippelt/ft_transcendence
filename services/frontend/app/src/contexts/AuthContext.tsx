@@ -18,6 +18,7 @@ import {
     disableTwoFactor as disableTwoFactorRequest,
     regenerateTwoFactorRecoveryCodes as regenerateTwoFactorRecoveryCodesRequest,
 } from "../api/authApi";
+import { deleteAccount as deleteAccountRequest } from "../api/usersApi";
 
 import type {
     AuthUser,
@@ -68,6 +69,7 @@ interface IAuthContext
     updateAvatar: (avatar: File) => Promise<void>;
     linkGoogle: (credential: string) => Promise<void>;
     unlinkGoogle: () => Promise<void>;
+    deleteAccount: () => Promise<void>;
     logout: () => void;
 }
 
@@ -255,6 +257,15 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         setUser(updateUser);
     }, [accessToken, user]);
     
+    const deleteAccount = useCallback(async () =>
+    {
+        if (!accessToken || !user)
+            throw new Error("No authenticated session");
+
+        await deleteAccountRequest(user.id, accessToken);
+        logout();
+    }, [accessToken, user, logout]);
+
     const linkGoogle = useCallback(async (credential: string) =>
     {
         if (!accessToken)
@@ -324,6 +335,7 @@ export default function AuthProvider( { children } : {children: ReactNode} )
                 regenerateTwoFactorRecoveryCodes,
                 linkGoogle,
                 unlinkGoogle,
+                deleteAccount,
                 logout,
                 updateProfile,
                 updatePassword,

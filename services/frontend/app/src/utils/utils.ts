@@ -29,6 +29,7 @@ export enum PopupType
     editDisplayName,
     editPassword,
     twoFactor,
+    deleteAccount,
     createLobby,
     operatorSelection,
     friendRequests,
@@ -66,6 +67,8 @@ export enum RoutePath
 	settings = "/settings",
 	game = "/game",
 	gameOver = "/game-over",
+	privacy = "/privacy",
+	terms = "/terms",
 }
 
 export enum RouteParamKey

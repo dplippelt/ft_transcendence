@@ -8,6 +8,7 @@ import { MossButton } from "../../components/Buttons";
 
 import { useAuth, useCurrentUser } from "../../contexts/AuthContext";
 import { ErrorType, mapAuthApiError } from "../../utils/errors";
+import styles from "./GoogleLinkButton.module.scss";
 
 
 export default function GoogleLinkButton()
@@ -127,6 +128,7 @@ export default function GoogleLinkButton()
         <div>
             { error !== ErrorType.none && <ErrorText error={error}/> }
             <GoogleLogin
+                containerProps={{ className: styles.googleButton }}
                 theme="filled_black"
                 shape="rectangular"
                 text="continue_with"
