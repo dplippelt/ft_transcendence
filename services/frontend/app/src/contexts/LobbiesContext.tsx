@@ -20,6 +20,7 @@ import {
     closeLobby as closeLobbyRequest,
     inviteToLobby as inviteToLobbyRequest,
     lobbyStartGame as lobbyStartGameRequest,
+    getLobbyGame as getLobbyGameRequest,
     getLobbyMessages as getLobbyMessagesRequest,
     sendLobbyMessage as sendLobbyMessageRequest,
 } from "../api/lobbyApi";
@@ -70,6 +71,7 @@ interface ILobbiesContext
     leaveLobby: (lobbyID: LobbyID) => Promise<void>;
     closeLobby: (lobbyID: LobbyID) => Promise<void>;
     lobbyStartGame: (lobbyID: LobbyID) => Promise<ILobbyGame>;
+    getLobbyGame: (lobbyID: LobbyID) => Promise<ILobbyGame>;
     getChatHistory: (lobbyID: LobbyID) => ILobbyMessageResponse[] | undefined;
     loadLobbyMessages: (lobbyID: LobbyID) => Promise<void>;
     sendLobbyChatMessage: (lobbyID: LobbyID, content: string) => Promise<void>;
@@ -473,6 +475,16 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
 
     }, [auth.accessToken]);
 
+    const getLobbyGame = useCallback(async (lobbyId: LobbyID): Promise<ILobbyGame> =>
+    {
+        const accessToken = auth.accessToken;
+        if (!accessToken)
+            throw new Error("No authenticated session");
+
+        return await getLobbyGameRequest(Number(lobbyId), accessToken);
+
+    },[auth.accessToken]);
+
     const getChatHistory = useCallback((lobbyID: LobbyID): ILobbyMessageResponse[] | undefined =>
     {
         return lobbies[lobbyID]?.chatHistory;
@@ -681,6 +693,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         switchToInvitedLobby,
         leaveLobby,
         lobbyStartGame,
+        getLobbyGame,
         inviteFriend,
         dismissLobbyInvite,
         getChatHistory,
@@ -700,6 +713,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         switchToInvitedLobby,
         leaveLobby,
         lobbyStartGame,
+        getLobbyGame,
         inviteFriend,
         dismissLobbyInvite,
         getChatHistory,
