@@ -104,16 +104,16 @@ const sections: ILegalSection[] = [
 					<li>Removing a friend ends the friendship but does not delete your earlier messages with them.</li>
 					<li>Unlinking your Google account removes the link but keeps the name and picture already taken from it, unless you change them.</li>
 				</ul>
-				<div className={styles.paragraph}><strong>Deleting your account.</strong> There is no delete button in the app yet, so contact us to delete your account. Here is what currently happens when an account is deleted:</div>
+				<div className={styles.paragraph}><strong>Deleting your account.</strong> You can delete your account yourself on your profile page. Here is what currently happens when you do:</div>
 				<ul>
 					<li>Your account is deactivated, so you can no longer log in and other players can no longer find you.</li>
-					<li>Your uploaded avatar and two-factor authentication data are deleted.</li>
+					<li>Your avatar (uploaded or from Google) and two-factor authentication data are deleted.</li>
 					<li>Your username and email are renamed with a "deleted" marker.</li>
 				</ul>
 				<div className={styles.paragraph}>
 					Some data is currently not removed: your display name, your password hash, your past direct and lobby messages, your friendships,
 					and the account record itself. Your original username and email can still be read within the renamed values. If you
-					want these erased as well, tell us in your request.
+					want these erased as well, contact us.
 				</div>
 			</>
 		),
@@ -138,7 +138,7 @@ const sections: ILegalSection[] = [
 		body: (
 			<div className={styles.paragraph}>
 				Under the GDPR you have the right to see the data we hold about you and to correct it, delete it, get a copy of it,
-				restrict how we use it, or object to how we use it. You can change your username, display name, avatar and password yourself on your profile page. For
+				restrict how we use it, or object to how we use it. You can change your username, display name, avatar and password, and delete your account, yourself on your profile page. For
 				everything else, including a copy of your data, contact us through the link above. There is no self-service export yet.
 				We answer requests within one month.
 				You also have the right to complain to a data protection authority, such as the Dutch Autoriteit Persoonsgegevens.

@@ -92,7 +92,7 @@ const sections: ILegalSection[] = [
 		heading: "Ending your account",
 		body: (
 			<div className={styles.paragraph}>
-				You can stop using Math Crawler at any time and ask us to delete your account. The <Link className={styles.link} to={RoutePath.privacy}>Privacy Policy</Link> explains
+				You can stop using Math Crawler at any time and delete your account on your profile page. The <Link className={styles.link} to={RoutePath.privacy}>Privacy Policy</Link> explains
 				what deletion currently removes and what it keeps.
 			</div>
 		),
