@@ -132,22 +132,9 @@ class TwoFactorChallenge(BaseModel):
 
 
 class TwoFactorSetup(BaseModel):
-    current_password: str | None = None
-    google_credential: str | None = None
-    
-    @model_validator(mode="after")
-    def require_one_reauthentication_method(self):
-        provided = sum([
-            self.current_password is not None,
-            self.google_credential is not None,
-        ])
+    current_password: str
 
-        if provided != 1:
-            raise ValueError(
-                "Provide exactly one reauthentication method"
-            )
-
-        return self
+    model_config = {"extra": "forbid"}
 
 
 class TwoFactorRecoveryLogin(BaseModel):
@@ -160,10 +147,6 @@ class TwoFactorRecoveryLogin(BaseModel):
 
 class TwoFactorRecoveryCodesResponse(BaseModel):
     recovery_codes: list[str]
-
-
-class GoogleLogin(BaseModel):
-    credential: str
 
 
 class PasswordUpdate(BaseModel):

@@ -2,6 +2,7 @@ from app.models.auth_account import AuthAccount
 from app.models.chat_message import ChatMessage
 from app.models.friend_request import FriendRequest
 from app.models.friendship import Friendship
+from app.models.google_oauth_flow import GoogleOAuthFlow
 from app.models.lobby import Lobby
 from app.models.lobby_invitation import LobbyInvitation
 from app.models.lobby_member import LobbyMember
@@ -15,6 +16,7 @@ __all__ = [
     "ChatMessage",
     "FriendRequest",
     "Friendship",
+    "GoogleOAuthFlow",
     "Lobby",
     "LobbyInvitation",
     "LobbyMember",

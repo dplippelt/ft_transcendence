@@ -36,7 +36,7 @@ prepare_test_environment()
 	# Ignore exported development configuration.
 	unset POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD
 	unset CONTAINER_FE FE_PORT VOLUME_FE_HOST VOLUME_FE_CONTAINER
-	unset GOOGLE_CLIENT_ID
+	unset GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI
 
 	if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
 		: "${SECRET_KEY:?Missing CI_SECRET_KEY}"

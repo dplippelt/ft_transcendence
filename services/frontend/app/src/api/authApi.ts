@@ -32,8 +32,7 @@ export interface TwoFactorAuthResponse
 
 export interface TwoFactorSetupRequest
 {
-    current_password?: string;
-    google_credential?: string;
+    current_password: string;
 }
 
 export interface TwoFactorSetupResponse
@@ -139,14 +138,28 @@ export function getCurrentUser(accessToken: string): Promise<AuthUser>
     );
 }
 
-export function loginWithGoogleCredentials(credential: string,): Promise<LoginResponse>
+export type GoogleRedirectPurpose = "login" | "link" | "setup";
+
+export type GoogleRedirectResponse =
+    | { purpose: "login"; login: LoginResponse }
+    | { purpose: "link"; user: AuthUser }
+    | { purpose: "setup"; setup: TwoFactorSetupResponse };
+
+export function startGoogleRedirect(purpose: GoogleRedirectPurpose, accessToken?: string, signal?: AbortSignal)
 {
-    return apiRequest<LoginResponse>(
-        "/auth/google",
-        {
-            method: "POST",
-            body: JSON.stringify({ credential }),
-        },
+    return apiRequest<{ authorization_url: string }>(
+        "/auth/google/redirect/start",
+        { method: "POST", credentials: "include", body: JSON.stringify({ purpose }), signal },
+        accessToken,
+    );
+}
+
+export function finishGoogleRedirect(accessToken?: string)
+{
+    return apiRequest<GoogleRedirectResponse>(
+        "/auth/google/redirect/finish",
+        { method: "POST", credentials: "include" },
+        accessToken,
     );
 }
 
@@ -179,18 +192,6 @@ export function updateUser(data: UpdateUserRequest, accessToken: string,): Promi
         {
             method: "PATCH",
             body: JSON.stringify(data),
-        },
-        accessToken,
-    );
-}
-
-export function linkGoogleAccount(credential: string, accessToken: string,): Promise<AuthUser>
-{
-    return apiRequest<AuthUser>(
-        "/auth/google/link",
-        {
-            method: "POST",
-            body: JSON.stringify({ credential }),
         },
         accessToken,
     );
