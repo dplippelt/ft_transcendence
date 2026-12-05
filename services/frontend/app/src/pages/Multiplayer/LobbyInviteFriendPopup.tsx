@@ -11,7 +11,7 @@ import { ErrorType,mapLobbyApiError, } from "../../utils/errors";
 
 const DEFAULT_VALUE = "None selected";
 
-interface IInvitePopup
+export interface IInvitePopup
 {
     lobbyID: string;
     setPopupType: React.Dispatch<React.SetStateAction<PopupType>>;

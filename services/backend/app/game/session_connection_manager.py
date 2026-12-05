@@ -74,23 +74,25 @@ class SessionConnectionManager:
         del self.connections[user_id]
 
     async def close_connection(
-        self, user_id: int, websocket: WebSocket | None = None
+        self, user_id: int, websocket: WebSocket | None = None, reason: str = "connection time out"
     ) -> None:
-        if not user_id in self.connections:
+        connection = self.connections.get(user_id)
+        if connection is None:
             return
 
-        user_websocket = self.connections[user_id].websocket
-        if websocket is not None and websocket is not user_websocket:
+        if websocket is not None and websocket is not connection.websocket:
             return
+        
+        # Remove first: while close() is awaited, the connection must no longer look connected
+        del self.connections[user_id]
 
         try:
-            await user_websocket.close(
-                code=status.WS_1000_NORMAL_CLOSURE, reason="connection time out"
+            await connection.websocket.close(
+                code=status.WS_1000_NORMAL_CLOSURE, reason=reason
             )
         except Exception:
             logger.exception(f"Failed to close websocket from {user_id}")
 
-        del self.connections[user_id]
 
     async def drop_connections(self, reason: str) -> None:
         for connection in self.connections.values():

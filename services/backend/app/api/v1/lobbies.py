@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import APIRouter, status
 
 from app.api.dependencies import CompletedUser, DbSession
@@ -25,13 +27,17 @@ from app.services.lobby_service import (
     create_lobby,
     get_lobby_by_id,
     get_lobby_messages,
+    get_running_game_session_id,
     invite_friend_to_lobby,
     join_lobby,
     leave_lobby,
+    leave_lobby_game_session,
     list_lobbies,
+    load_lobby,
     send_lobby_message,
     start_game_session,
     switch_lobby,
+    to_lobby_response,
 )
 
 router = APIRouter()
@@ -39,14 +45,15 @@ router = APIRouter()
 
 @router.get("", response_model=list[LobbyResponse])
 def get_lobbies(current_user: CompletedUser, db: DbSession):
-    return list_lobbies(db)
+    lobbies = list_lobbies(db)
+    return [to_lobby_response(lobby) for lobby in lobbies]
 
 
 @router.post("", response_model=LobbyResponse, status_code=status.HTTP_201_CREATED)
 def post_lobby(lobby_data: LobbyCreate, current_user: CompletedUser, db: DbSession):
     lobby = create_lobby(db, current_user, lobby_data.name)
     notify_lobby_updated(lobby)
-    return lobby
+    return to_lobby_response(lobby)
 
 
 @router.get("/{lobby_id}", response_model=LobbyResponse)
@@ -56,7 +63,7 @@ def get_lobby(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     if lobby is None:
         raise not_found("Lobby not found", code=ErrorCode.LOBBY_NOT_FOUND)
 
-    return lobby
+    return to_lobby_response(lobby)
 
 
 # All authenticated viewers (including people browsing) get the updated listing.
@@ -64,7 +71,7 @@ def get_lobby(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
 def join(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     lobby = join_lobby(db, current_user, lobby_id)
     notify_lobby_updated(lobby)
-    return lobby
+    return to_lobby_response(lobby)
 
 
 # Only invitation acceptance uses switching. Ordinary joins still enforce
@@ -78,19 +85,21 @@ def switch(lobby_id: ResourceId, switch_data: LobbySwitchRequest, current_user: 
     )
     if result.changed:
         if result.previous_lobby_id is not None:
+            leave_lobby_game_session(result.previous_lobby_id, current_user.id)
             previous = get_lobby_by_id(db, result.previous_lobby_id)
             if previous is None:
                 notify_lobby_closed(result.previous_lobby_id)
             else:
                 notify_lobby_updated(previous)
         notify_lobby_updated(result.lobby)
-    return result.lobby
+    return to_lobby_response(result.lobby)
 
 
 # The public broadcast includes the departing user's other tabs too.
 @router.post("/{lobby_id}/leave", status_code=status.HTTP_204_NO_CONTENT)
 def leave(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     leave_lobby(db, current_user, lobby_id,)
+    leave_lobby_game_session(lobby_id, current_user.id)
     lobby = get_lobby_by_id(db, lobby_id,)
     if lobby is None:
         notify_lobby_closed(lobby_id)
@@ -102,6 +111,7 @@ def leave(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
 @router.delete("/{lobby_id}", status_code=status.HTTP_204_NO_CONTENT)
 def close(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     close_lobby(db, current_user, lobby_id)
+    leave_lobby_game_session(lobby_id, current_user.id)
     notify_lobby_closed(lobby_id)
 
 
@@ -149,4 +159,13 @@ async def start_game(lobby_id: ResourceId, current_user: CompletedUser):
 
     await notify_game_start(user_ids, lobby_id, game_session)
 
+    lobby = await asyncio.to_thread(load_lobby, lobby_id)
+    if lobby is not None:
+        notify_lobby_updated(lobby)
+
     return LobbyGameResponse(game_session_id=game_session.id)
+
+
+@router.get("/{lobby_id}/game", response_model=LobbyGameResponse)
+def get_game(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
+    return LobbyGameResponse(game_session_id=get_running_game_session_id(db=db, user=current_user, lobby_id=lobby_id))
