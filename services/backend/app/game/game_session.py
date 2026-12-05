@@ -111,8 +111,8 @@ class GameSession:
             if self.connection_manager.is_empty():
                 self.state = SessionState.WAITING_FOR_PLAYERS
             elif (
-                self.state is SessionState.WAITING_FOR_PLAYERS 
-                and not self.has_started 
+                self.state is SessionState.WAITING_FOR_PLAYERS
+                and not self.has_started
                 and self.connection_manager.count() == self.required_player_count()
             ):
                 self.state = SessionState.RUNNING

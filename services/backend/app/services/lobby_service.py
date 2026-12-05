@@ -49,6 +49,7 @@ _active_lobbies = weakref.WeakValueDictionary[int, GameSession]()
 
 logger = logging.getLogger(__name__)
 
+
 def _lobby_query(db: Session):
     return (
         db.query(Lobby)
@@ -671,14 +672,17 @@ def get_running_game_session_id(db: Session, user: User, lobby_id: int) -> str:
         raise not_found("This lobby has no running game.", code=ErrorCode.LOBBY_NOT_IN_GAME)
     return session.id
 
+
 def _reject_if_in_game(lobby_id: int, message: str) -> None:
     if lobby_id in _active_lobbies:
         raise conflict(message, code=ErrorCode.LOBBY_IN_GAME)
+
 
 async def _leave_lobby_game_session(lobby_id: int, user_id: int) -> None:
     session = _active_lobbies.get(lobby_id)
     if session is not None:
         await session.remove_player(user_id)
+
 
 def leave_lobby_game_session(lobby_id: int, user_id: int) -> None:
     # Sync-callable from non-async route handlers, like ConnectionManager.notify().
