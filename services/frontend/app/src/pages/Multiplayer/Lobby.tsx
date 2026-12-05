@@ -256,12 +256,13 @@ function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
 			<BottomButton
 				label="Close lobby"
 				onClick={onCloseLobby}
+                // disabled={inGame}
 				mobilePosition={ MobilePosition.bottom }
 			/>
 			<BottomButton
 				label="Invite friend"
 				onClick={ () => setPopupType(PopupType.inviteFriend,) }
-				disabled={inviteDisabled}
+				disabled={inviteDisabled || inGame}
 			/>
             {inGame
                 ? <ResumeButton lobbyID={lobbyID}/>
