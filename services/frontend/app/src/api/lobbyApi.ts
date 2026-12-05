@@ -135,7 +135,7 @@ export function lobbyStartGame(lobbyId: number, accessToken: string): Promise<IL
 
 }
 
-export function getLobbyGame(lobbyId: number, accessToken: string)
+export function getLobbyGame(lobbyId: number, accessToken: string): Promise<ILobbyGame>
 {
     return apiRequest<ILobbyGame>(`/lobbies/${lobbyId}/game`,
         {},
