@@ -1,8 +1,7 @@
 import { useState } from "react";
 import type React from "react";
 
-import styles from "./AccountTab.module.scss";
-import sharedStyle from "./Tab.module.scss";
+import styles from "./Account.module.scss";
 
 import Popup from "../../components/Popup";
 import EditPopup from "./EditPopup";
@@ -28,7 +27,7 @@ function Avatar({ setPopupType }: IAccountInfo)
 
     return (
         <>
-            <div className={sharedStyle.profileLabel}>
+            <div className={styles.profileLabel}>
                 Avatar:
             </div>
 
@@ -54,8 +53,8 @@ function Username({ setPopupType }: IAccountInfo)
 
     return (
         <>
-            <div className={sharedStyle.profileLabel}> Username:</div>
-            <div className={sharedStyle.textInfo}> {user.username ?? "Not set"} </div>
+            <div className={styles.profileLabel}> Username:</div>
+            <div className={styles.textInfo}> {user.username ?? "Not set"} </div>
             <EditButton
                 popupType={PopupType.editUsername}
                 setPopupType={setPopupType}
@@ -71,11 +70,11 @@ function DisplayName({ setPopupType }: IAccountInfo)
 
     return (
         <>
-            <div className={sharedStyle.profileLabel}>
+            <div className={styles.profileLabel}>
                 Display name:
             </div>
 
-            <div className={sharedStyle.textInfo}>
+            <div className={styles.textInfo}>
                 {user.display_name ?? "Not set"}
             </div>
 
@@ -95,11 +94,11 @@ function Password({ setPopupType }: IAccountInfo)
 
     return (
         <>
-            <div className={sharedStyle.profileLabel}>
+            <div className={styles.profileLabel}>
                 Password:
             </div>
 
-            <div className={sharedStyle.textInfo}>
+            <div className={styles.textInfo}>
                 {hasPassword ? "••••••••" : "Not set"}
             </div>
 
@@ -119,11 +118,11 @@ function GoogleAccount()
 
     return (
         <>
-            <div className={sharedStyle.profileLabel}>
+            <div className={styles.profileLabel}>
                 Google account:
             </div>
 
-            <div className={sharedStyle.textInfo}>
+            <div className={styles.textInfo}>
                 {isGoogleLinked ? "Linked" : "Not linked"}
             </div>
 
@@ -138,10 +137,10 @@ function TwoFactorAuthentication({ setPopupType }: IAccountInfo)
 
     return (
         <>
-            <div className={sharedStyle.profileLabel}>
+            <div className={styles.profileLabel}>
                 Two-factor authentication:
             </div>
-            <div className={sharedStyle.textInfo}>
+            <div className={styles.textInfo}>
                 {user.two_factor_enabled ? "Enabled" : "Disabled"}
             </div>
             <EditButton
