@@ -19,6 +19,7 @@ MIGRATIONS=(
     "$MIGRATIONS_DIR/20261028_unique_lobby_membership.sql"
     "$MIGRATIONS_DIR/20261114_create_lobby_invitations.sql"
     "$MIGRATIONS_DIR/20261123_websocket_tickets.sql"
+    "$MIGRATIONS_DIR/20261129_remove_legacy_scores_and_dungeons.sql"
 )
 
 

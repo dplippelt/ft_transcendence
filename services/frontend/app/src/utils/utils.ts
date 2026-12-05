@@ -30,14 +30,8 @@ export enum PopupType
     editPassword,
     twoFactor,
     createLobby,
-    localCoop,
     operatorSelection,
-}
-
-export enum Tab
-{
-	account,
-	stats,
+    friendRequests,
 }
 
 export enum SortBy
@@ -67,7 +61,7 @@ export enum RoutePath
 	mpBrowser = "/multiplayer/browser",
 	friends = "/friends",
 	profile = "/profile",
-	leaderboard = "/leaderboard",
+	playerProfile = "/profile/:userID",
 	howToPlay = "/how-to-play",
 	settings = "/settings",
 	game = "/game",

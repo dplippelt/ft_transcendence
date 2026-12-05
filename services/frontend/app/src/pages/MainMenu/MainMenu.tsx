@@ -5,6 +5,7 @@ import { MenuButtons } from "../../components/ButtonContainers";
 import Background from "../../components/Background";
 import Page from "../../components/Page";
 import { useAuth } from "../../contexts/AuthContext";
+import { useFriends } from "../../contexts/FriendsContext";
 import { MenuButton } from "../../components/Buttons";
 import { GameType, PopupType, RoutePath } from "../../utils/utils";
 import SideBar from "../../components/SideBar";
@@ -24,7 +25,8 @@ interface IButtons
 function Buttons( { setPopupType } : IButtons )
 {
 	const navigate = useNavigate();
-	const { logout } = useAuth();
+    const { logout } = useAuth();
+    const { incomingRequests } = useFriends();
 	const sessionCleanup = useSessionCleanup();
 
 	function handleLogout()
@@ -43,9 +45,8 @@ function Buttons( { setPopupType } : IButtons )
 		<MenuButtons>
 			<MenuButton label="New game" onClick={handleNewGame} />
 			<MenuButton label="Multiplayer" onClick={ () => navigate(RoutePath.multiplayer) } />
-			<MenuButton label="Friends" onClick={ () => navigate(RoutePath.friends) } />
+			<MenuButton label={incomingRequests.length ? `Friends (${incomingRequests.length})` : "Friends"} onClick={ () => navigate(RoutePath.friends) } />
 			<MenuButton label="Profile" onClick={ () => navigate(RoutePath.profile) } />
-			<MenuButton label="Leaderboard" onClick={ () => navigate(RoutePath.leaderboard) } />
 			<MenuButton label="How to play" onClick={ () => {} } />
 			<MenuButton label="Settings" onClick={ () => navigate(RoutePath.settings) } />
 			<MenuButton label="Logout" onClick={ handleLogout } />

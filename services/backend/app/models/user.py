@@ -12,7 +12,6 @@ if TYPE_CHECKING:
     from app.models.friend_request import FriendRequest
     from app.models.friendship import Friendship
     from app.models.lobby_member import LobbyMember
-    from app.models.score import Score
 
 
 class User(Base):
@@ -126,11 +125,6 @@ class User(Base):
     received_messages: Mapped[list["ChatMessage"]] = relationship(
         back_populates="receiver",
         foreign_keys="ChatMessage.receiver_id",
-        passive_deletes=True,
-    )
-
-    scores: Mapped[list["Score"]] = relationship(
-        back_populates="user",
         passive_deletes=True,
     )
 

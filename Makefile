@@ -71,32 +71,47 @@ stop:
 
 test-all: test test-frontend
 
-test: ensure-env
+test:
 	./scripts/test.sh all
 
-test-auth: ensure-env
+test-auth:
 	./scripts/test.sh auth
 
-test-security: ensure-env
+test-security:
 	./scripts/test.sh security
 
-test-2fa: ensure-env
+test-2fa:
 	./scripts/test.sh two-factor
 
-test-lobby: ensure-env
+test-lobby:
 	./scripts/test.sh lobby
 
-test-friends: ensure-env
+test-friends:
 	./scripts/test.sh friends
 
-test-websocket: ensure-env
+test-websocket:
 	./scripts/test.sh websocket
+
+test-validation:
+	./scripts/test.sh validation
+
+test-presence:
+	./scripts/test.sh presence
+
+test-combat:
+	./scripts/test.sh combat
 
 test-frontend: ensure-env
 	$(COMPOSE) run --rm frontend npm test
 
 test-frontend-contexts: ensure-env
 	$(COMPOSE) run --rm frontend npm test -- test/contexts
+
+test-frontend-components: ensure-env
+	$(COMPOSE) run --rm frontend npm test -- test/components
+
+test-frontend-pages: ensure-env
+	$(COMPOSE) run --rm frontend npm test -- test/pages
 
 reset-db: ensure-env
 	$(MAKE) down || true
@@ -126,7 +141,8 @@ fre: fclean setup check up
 	setup build check check-frontend check-backend \
 	lint-backend lint-backend-fix dead-code \
 	test test-auth test-security test-2fa test-lobby \
-	test-friends test-websocket \
+	test-validation test-presence test-combat \
+	test-friends test-websocket test-frontend-components test-frontend-pages\
 	test-frontend test-frontend-contexts test-all \
 	migrate-db check-users-table check-2fa-migration \
 	up down start stop restart reset-db re clean fclean fre

@@ -1,14 +1,8 @@
-import logging
-
 from fastapi import APIRouter, status
-from sqlalchemy.orm import Session
 
 from app.api.dependencies import CompletedUser, DbSession
 from app.core.exceptions import ErrorCode, not_found
-from app.core.websocket_manager import connection_manager
-from app.game.game_session import GameSession
-from app.models.lobby import Lobby
-from app.models.user import User
+from app.schemas.identifiers import ResourceId
 from app.schemas.lobby import (
     LobbyCreate,
     LobbyGameResponse,
@@ -19,13 +13,18 @@ from app.schemas.lobby import (
     LobbyResponse,
     LobbySwitchRequest,
 )
-from app.schemas.user import PublicUserResponse
+from app.services.lobby_notification_service import (
+    notify_game_start,
+    notify_invite,
+    notify_lobby_closed,
+    notify_lobby_updated,
+    notify_other_members,
+)
 from app.services.lobby_service import (
     close_lobby,
     create_lobby,
     get_lobby_by_id,
     get_lobby_messages,
-    get_other_member_ids,
     invite_friend_to_lobby,
     join_lobby,
     leave_lobby,
@@ -35,102 +34,7 @@ from app.services.lobby_service import (
     switch_lobby,
 )
 
-logger = logging.getLogger(__name__)
-
 router = APIRouter()
-
-
-def notify_other_members(db: Session, lobby_id: int, sender_id: int, message: object) -> None:
-    # Best-effort: the message is already persisted, so a delivery failure
-    # here must not turn a successful send into a 500 -- covers building the
-    # payload and looking up recipients too, not just the socket send.
-    # Reuses the same per-user connection registry chat.py's websocket
-    # populates -- lobby members don't need a second websocket connection.
-    # Builds the payload once via the shared helper (same guard notify_safely
-    # uses) since this fans out to N recipients -- notify_safely itself is
-    # 1:1 and would rebuild/re-log per recipient instead of once.
-    payload = connection_manager.build_payload_safely(
-        "lobby_message",
-        lambda: LobbyMessageResponse.model_validate(message).model_dump(mode="json"),
-    )
-
-    if payload is None:
-        return
-
-    try:
-        member_ids = get_other_member_ids(db, lobby_id, sender_id)
-    except Exception:
-        logger.warning(
-            "Failed to look up lobby members to notify for lobby %s",
-            lobby_id,
-            exc_info=True,
-        )
-        return
-
-    for member_id in member_ids:
-        connection_manager.notify(member_id, payload)
-
-
-def notify_invite(friend_id: int, lobby: Lobby, inviter: User, invitation_id: str) -> bool:
-    # The invitation ID is an unpredictable, recipient-bound authorization
-    # reference. Only send it to the invited user's authenticated socket.
-    # Ordinary joins remain public; only the switch endpoint requires it.
-    return connection_manager.notify_safely(
-        friend_id,
-        "lobby_invite",
-        lambda: {
-            "lobby_id": lobby.id,
-            "invitation_id": invitation_id,
-            "lobby_name": lobby.name,
-            "inviter": PublicUserResponse.model_validate(inviter).model_dump(
-                mode="json"
-            ),
-        },
-    )
-
-
-async def notify_game_start(user_ids: list[int], lobby_id: int, game_session: GameSession) -> None:
-    payload = connection_manager.build_payload_safely(
-        "lobby_start",
-        lambda: {
-            "lobby_id": lobby_id,
-            "game": LobbyGameResponse(game_session_id=game_session.id).model_dump(
-                mode="json"
-            ),
-        },
-    )
-
-    if payload is None:
-        return
-
-    for id in user_ids:
-        await connection_manager.send_to_user(id, payload)
-
-
-def notify_lobby_updated(lobby: Lobby) -> None:
-    # Lobbies are public to authenticated users. Browsers that aren't members
-    # must also hear about creations, joins, and leaves.
-    payload = connection_manager.build_payload_safely(
-        "lobby_updated",
-        lambda: {
-            "lobby": LobbyResponse.model_validate(lobby).model_dump(mode="json"),
-        },
-    )
-
-    if payload is not None:
-        connection_manager.notify_all(payload)
-
-
-def notify_lobby_closed(lobby_id: int) -> None:
-    # Also reach people browsing the public lobby list and invited friends
-    # who are not members yet, so the listing/invitation disappears.
-    payload = connection_manager.build_payload_safely(
-        "lobby_closed",
-        lambda: {"lobby_id": lobby_id},
-    )
-
-    if payload is not None:
-        connection_manager.notify_all(payload)
 
 
 @router.get("", response_model=list[LobbyResponse])
@@ -146,7 +50,7 @@ def post_lobby(lobby_data: LobbyCreate, current_user: CompletedUser, db: DbSessi
 
 
 @router.get("/{lobby_id}", response_model=LobbyResponse)
-def get_lobby(lobby_id: int, current_user: CompletedUser, db: DbSession):
+def get_lobby(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     lobby = get_lobby_by_id(db, lobby_id)
 
     if lobby is None:
@@ -157,7 +61,7 @@ def get_lobby(lobby_id: int, current_user: CompletedUser, db: DbSession):
 
 # All authenticated viewers (including people browsing) get the updated listing.
 @router.post("/{lobby_id}/join", response_model=LobbyResponse)
-def join(lobby_id: int, current_user: CompletedUser, db: DbSession):
+def join(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     lobby = join_lobby(db, current_user, lobby_id)
     notify_lobby_updated(lobby)
     return lobby
@@ -166,7 +70,7 @@ def join(lobby_id: int, current_user: CompletedUser, db: DbSession):
 # Only invitation acceptance uses switching. Ordinary joins still enforce
 # one-lobby-per-player; this endpoint transitions memberships atomically.
 @router.post("/{lobby_id}/switch", response_model=LobbyResponse)
-def switch(lobby_id: int, switch_data: LobbySwitchRequest, current_user: CompletedUser, db: DbSession):
+def switch(lobby_id: ResourceId, switch_data: LobbySwitchRequest, current_user: CompletedUser, db: DbSession):
     result = switch_lobby(
         db, current_user, lobby_id,
         invitation_id=switch_data.invitation_id,
@@ -185,7 +89,7 @@ def switch(lobby_id: int, switch_data: LobbySwitchRequest, current_user: Complet
 
 # The public broadcast includes the departing user's other tabs too.
 @router.post("/{lobby_id}/leave", status_code=status.HTTP_204_NO_CONTENT)
-def leave(lobby_id: int, current_user: CompletedUser, db: DbSession):
+def leave(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     leave_lobby(db, current_user, lobby_id,)
     lobby = get_lobby_by_id(db, lobby_id,)
     if lobby is None:
@@ -196,20 +100,20 @@ def leave(lobby_id: int, current_user: CompletedUser, db: DbSession):
 
 
 @router.delete("/{lobby_id}", status_code=status.HTTP_204_NO_CONTENT)
-def close(lobby_id: int, current_user: CompletedUser, db: DbSession):
+def close(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     close_lobby(db, current_user, lobby_id)
     notify_lobby_closed(lobby_id)
 
 
 
 @router.get("/{lobby_id}/messages", response_model=list[LobbyMessageResponse])
-def get_messages(lobby_id: int, current_user: CompletedUser, db: DbSession):
+def get_messages(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
     return get_lobby_messages(db, current_user, lobby_id)
 
 
 @router.post("/{lobby_id}/messages", response_model=LobbyMessageResponse, status_code=status.HTTP_201_CREATED)
 def post_message(
-    lobby_id: int,
+    lobby_id: ResourceId,
     message_data: LobbyMessageCreate,
     current_user: CompletedUser,
     db: DbSession,
@@ -223,7 +127,7 @@ def post_message(
 
 @router.post("/{lobby_id}/invite", response_model=LobbyInviteResponse)
 def invite(
-    lobby_id: int,
+    lobby_id: ResourceId,
     invite_data: LobbyInviteCreate,
     current_user: CompletedUser,
     db: DbSession,
@@ -240,7 +144,7 @@ def invite(
 
 
 @router.post("/{lobby_id}/start", response_model=LobbyGameResponse, status_code=status.HTTP_201_CREATED)
-async def start_game(lobby_id: int, current_user: CompletedUser):
+async def start_game(lobby_id: ResourceId, current_user: CompletedUser):
     user_ids, game_session = await start_game_session(current_user, lobby_id)
 
     await notify_game_start(user_ids, lobby_id, game_session)

@@ -6,6 +6,5 @@ export default defineConfig({
     reporters: ["default"],
     environment: "happy-dom",
     globals: true,
-    setupFiles: ["./test/game/setup/setupPhaser.ts"],
   },
 });
