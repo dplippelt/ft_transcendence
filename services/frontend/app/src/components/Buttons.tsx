@@ -241,8 +241,8 @@ export function JoinButton( { lobbyID } : IJoinButton )
     const user = useCurrentUser();
     const lobby = lobbies[lobbyID];
     const isMember = lobby?.members.some(member => member.user.id === user.id) ?? false;
-
-    const disabled = !lobby ||  (lobby.members.length >= 2 && !isMember);
+    const inGame = lobby?.in_game ?? false;
+    const disabled = !lobby || (!isMember && (lobby.members.length >= 2 || inGame));
 
 	function onClick()
 	{
@@ -251,7 +251,7 @@ export function JoinButton( { lobbyID } : IJoinButton )
 
 	return (
         <MossButton
-            label={isMember ? "Return" : "Join"}
+            label={isMember ? "Return" : inGame ? "In game" : "Join"}
             onClick={onClick}
             extraStyling={styles.joinButton}
             disabled={disabled}
