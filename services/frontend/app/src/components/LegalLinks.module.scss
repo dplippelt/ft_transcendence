@@ -1,0 +1,25 @@
+@use '../variables' as *;
+
+.legalLinks
+{
+	align-self: center;
+	display: flex;
+	gap: 0.4rem;
+	align-items: center;
+	padding: 0 0.75rem 0.5rem;
+	font-family: $button-font;
+	font-size: 0.7rem;
+	color: $creme-beige-darker;
+}
+
+.link
+{
+	color: $creme-beige-darker;
+	text-decoration: none;
+
+	&:hover, &:focus-visible
+	{
+		color: $creme-beige;
+		text-decoration: underline;
+	}
+}

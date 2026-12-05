@@ -17,6 +17,8 @@ import LobbyInviteNotifications from "./components/LobbyInviteNotifications";
 import RequireUsernameRoute from "./components/RequireUsernameRoute";
 import CompleteProfile from "./pages/Profile/CompleteProfile";
 import MultiGameLauncher from "./components/MultiGameLauncher"
+import PrivacyPolicy from "./pages/Legal/PrivacyPolicy";
+import TermsOfService from "./pages/Legal/TermsOfService";
 // import GameOver from "./pages/GameOver/GameOver"
 
 export default function App()
@@ -36,6 +38,8 @@ export default function App()
         <Route path={RoutePath.landingPage} element={ <LandingPage/> } />
         <Route path={RoutePath.auth} element={<Auth />} />
         <Route path={RoutePath.game} element={null} />
+        <Route path={RoutePath.privacy} element={<PrivacyPolicy />} />
+        <Route path={RoutePath.terms} element={<TermsOfService />} />
         <Route element={<ProtectedRoute />}>
             <Route path={RoutePath.completeProfile} element={<CompleteProfile />} />
             <Route element={<RequireUsernameRoute />}>

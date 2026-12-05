@@ -3,6 +3,7 @@ import styles from "./MainMenu.module.scss"
 import { AppTitle } from "../../components/PageTitle";
 import { MenuButtons } from "../../components/ButtonContainers";
 import Background from "../../components/Background";
+import Page from "../../components/Page";
 import { useAuth } from "../../contexts/AuthContext";
 import { MenuButton } from "../../components/Buttons";
 import { GameType, PopupType, RoutePath } from "../../utils/utils";
@@ -60,7 +61,7 @@ export default function MainMenu()
 	return (
 		<>
 			<Background/>
-			<div className={styles.mainMenuPage}>
+			<Page extraStyling={styles.mainMenuPage}>
 				<AppTitle />
 				<Buttons setPopupType={setPopupType} />
 				<SideBar />
@@ -78,7 +79,7 @@ export default function MainMenu()
 						<OperatorSelectionPopup setPopupType={setPopupType} gameType={GameType.SinglePlayer} />
 					</Popup>
 				}
-			</div>
+			</Page>
 		</>
 	)
 }

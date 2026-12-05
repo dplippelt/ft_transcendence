@@ -72,6 +72,8 @@ export enum RoutePath
 	settings = "/settings",
 	game = "/game",
 	gameOver = "/game-over",
+	privacy = "/privacy",
+	terms = "/terms",
 }
 
 export enum RouteParamKey
