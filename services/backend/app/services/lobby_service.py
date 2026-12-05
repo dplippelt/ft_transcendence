@@ -147,6 +147,8 @@ def join_lobby(db: Session, user: User, lobby_id: int) -> Lobby:
     if get_member(db, lobby_id, user.id) is not None:
         return get_lobby_or_404(db, lobby_id)
 
+    _reject_if_in_game(lobby_id, "This lobby is in a game.")
+
     # Reject membership in any other lobby.
     membership = get_user_lobby_membership(db, user.id)
 
@@ -269,6 +271,11 @@ def switch_lobby(db: Session, user: User, lobby_id: int, *, invitation_id: str, 
             db.commit()
             return LobbySwitchResult(get_lobby_or_404(db, lobby_id), previous_lobby_id, False)
 
+        _reject_if_in_game(lobby_id, "This lobby is in a game.")
+        if previous_lobby_id is not None:
+            #TODO: leave the game session too(with "leave" during a game), then allow it
+            _reject_if_in_game(previous_lobby_id, "You cannot switch lobbies during a game")
+
         member_count = db.query(LobbyMember).filter(LobbyMember.lobby_id == lobby_id).count()
         if member_count >= MAX_MEMBERS:
             raise conflict("This lobby is full.", code=ErrorCode.LOBBY_FULL)
@@ -318,6 +325,8 @@ def close_lobby(db: Session, user: User, lobby_id: int) -> None:
 
     if member is None or member.role != HOST:
         raise forbidden("Only the host can close this lobby.", code=ErrorCode.NOT_LOBBY_HOST)
+
+    _reject_if_in_game(lobby_id, "You cannot close the lobby during a game. Use Leave instead")
 
     db.delete(lobby)
     db.commit()
@@ -537,6 +546,8 @@ def invite_friend_to_lobby(db: Session, user: User, lobby_id: int, friend_id: in
     if get_member(db, lobby_id, user.id) is None:
         raise forbidden("You are not a member of this lobby.", code=ErrorCode.NOT_LOBBY_MEMBER)
 
+    _reject_if_in_game(lobby_id, "You cannot invite friends during a game.")
+
     if friend_id == user.id:
         raise bad_request("You cannot invite yourself.", code=ErrorCode.CANNOT_INVITE_SELF)
 
@@ -648,4 +659,7 @@ def get_running_game_session_id(db: Session, user: User, lobby_id: int) -> str:
     if session is None:
         raise not_found("This lobby has no running game.", code=ErrorCode.LOBBY_NOT_IN_GAME)
     return session.id
-    
+
+def _reject_if_in_game(lobby_id: int, message: str) -> None:
+    if lobby_id in _active_lobbies:
+        raise conflict(message, code=ErrorCode.LOBBY_IN_GAME)
