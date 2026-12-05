@@ -43,7 +43,7 @@ INVITE_RATE_LIMIT_MAX = 5
 _recent_invites: dict[tuple[int, int], datetime] = {}
 _invite_send_times: dict[int, list[datetime]] = {}
 _recent_invites_lock = threading.Lock()
-_active_lobbies = weakref.WeakValueDictionary()
+_active_lobbies = weakref.WeakValueDictionary[int, GameSession]()
 
 
 def _lobby_query(db: Session):
@@ -640,3 +640,12 @@ def to_lobby_response(lobby: Lobby) -> LobbyResponse:
 def load_lobby(lobby_id: int) -> Lobby | None:
     with SessionLocal() as db:
         return get_lobby_by_id(db, lobby_id)
+
+
+def get_running_game_session_id(db: Session, user: User, lobby_id: int) -> str:
+    require_lobby_member(db, lobby_id, user.id)
+    session = _active_lobbies.get(lobby_id)
+    if session is None:
+        raise not_found("This lobby has no running game.", code=ErrorCode.LOBBY_NOT_IN_GAME)
+    return session.id
+    

@@ -35,6 +35,7 @@ from app.services.lobby_service import (
     switch_lobby,
     to_lobby_response,
     load_lobby,
+    get_running_game_session_id,
 )
 
 router = APIRouter()
@@ -158,3 +159,8 @@ async def start_game(lobby_id: ResourceId, current_user: CompletedUser):
         notify_lobby_updated(lobby)
 
     return LobbyGameResponse(game_session_id=game_session.id)
+
+
+@router.get("/{lobby_id}/game", response_model=LobbyGameResponse)
+def get_game(lobby_id: ResourceId, current_user: CompletedUser, db: DbSession):
+    return LobbyGameResponse(game_session_id=get_running_game_session_id(db=db, user=current_user, lobby_id=lobby_id))
