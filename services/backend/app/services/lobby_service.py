@@ -213,11 +213,16 @@ def _remove_previous_membership(db: Session, membership: LobbyMember, old_lobby:
     if old_lobby is None:
         db.delete(membership)
     elif membership.role == HOST:
-        # Load members before deletion: the ORM's passive_deletes
-        # otherwise relies on database FK cascading. Loading here
-        # keeps the cleanup correct in SQLite tests too.
-        _ = old_lobby.members
-        db.delete(old_lobby)
+        remaining = [m for m in old_lobby.members if m.user_id != membership.user_id]
+        if remaining:
+            remaining[0].role = HOST
+            db.delete(membership)
+        else:
+            # Load members before deletion: the ORM's passive_deletes
+            # otherwise relies on database FK cascading. Loading here
+            # keeps the cleanup correct in SQLite tests too.
+            _ = old_lobby.members
+            db.delete(old_lobby)
     else:
         db.delete(membership)
     db.flush()
@@ -333,20 +338,26 @@ def close_lobby(db: Session, user: User, lobby_id: int) -> None:
 
 
 def leave_lobby(db: Session, user: User, lobby_id: int) -> None:
-    get_lobby_or_404(db, lobby_id)
+    lobby = (
+        db.query(Lobby).filter(Lobby.id == lobby_id).with_for_update().first()
+    )
+
+    if lobby is None:
+        raise not_found("Lobby not found.", code=ErrorCode.LOBBY_NOT_FOUND)
 
     member = get_member(db, lobby_id, user.id)
 
     if member is None:
         raise forbidden("You are not a member of this lobby.", code=ErrorCode.NOT_LOBBY_MEMBER)
 
-    # The host leaving ends the lobby for everyone rather than leaving it
-    # ownerless; guests are expected to use this path, hosts "close" instead,
-    # but this keeps the endpoint correct either way.
-    if member.role == HOST:
-        db.delete(member.lobby)
+    remaining = [m for m in lobby.members if m.user_id != user.id]
+    if not remaining:
+        db.delete(lobby)
         db.commit()
         return
+
+    if member.role == HOST:
+        remaining[0].role = HOST
 
     db.delete(member)
     db.commit()
