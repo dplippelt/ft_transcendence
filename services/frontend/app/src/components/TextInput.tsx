@@ -12,6 +12,7 @@ interface ITextInput
     setter: (value: React.SetStateAction<string>) => void;
     type?: React.HTMLInputTypeAttribute;
     maxLength?: number;
+    autoComplete?: string;
 }
 
 interface IPasswordInput
@@ -32,7 +33,7 @@ interface IChatInput
 	maxLength?: number;
 }
 
-export function TextInput( { label, placeholder, id, setter, type = "text", maxLength } : ITextInput )
+export function TextInput( { label, placeholder, id, setter, type = "text", maxLength, autoComplete } : ITextInput )
 {
 	function handleChange( e: React.ChangeEvent<HTMLInputElement> )
 	{
@@ -46,6 +47,8 @@ export function TextInput( { label, placeholder, id, setter, type = "text", maxL
 				type={type}
 				id={id}
                 placeholder={placeholder}
+                name={id}
+                autoComplete={autoComplete}
                 maxLength={maxLength}
                 onChange={handleChange}
             />
@@ -66,6 +69,7 @@ export function PasswordInput( { label, placeholder, isNewPassword, id, setter }
 			<input
 				type="password"
 				id={id}
+				name={id}
 				autoComplete={ isNewPassword ? "new-password" : "current-password" }
 				placeholder={placeholder}
 				onChange={handleChange}/>
@@ -107,7 +111,7 @@ export function ChatInput( { placeholder, onSend, msg, setMsg, maxLength } : ICh
 
 	function handleKeyDown( e: React.KeyboardEvent<HTMLTextAreaElement> )
 	{
-		if ( e.key === "Enter" && !e.shiftKey )
+		if ( e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing )
 		{
 			e.preventDefault();
 			onSend();
@@ -119,6 +123,7 @@ export function ChatInput( { placeholder, onSend, msg, setMsg, maxLength } : ICh
 				className={styles.chatInput}
 				rows={2}
 				placeholder={placeholder}
+				aria-label={placeholder}
 				value={msg}
 				maxLength={maxLength}
 				onChange={handleChange}

@@ -97,6 +97,7 @@ export default function CompleteProfile()
                         placeholder="Enter username"
                         setter={setUsername}
                         id="completeProfileUsername"
+                        autoComplete="username"
                     />
                     <MossButton
                         label="Continue"

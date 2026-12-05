@@ -19,6 +19,7 @@ export enum ErrorType
     usernameRequired,
     displayNameCannotBeEmpty,
     displayNameTooLong,
+    displayNameInvalid,
 
     passwordsDontMatch,
     passwordCannotBeEmpty,
@@ -75,6 +76,7 @@ export enum ErrorType
     lobbyCannotInviteSelf,
 
     chatMessageTooLong,
+    chatMessageInvalid,
     chatNotFriends,
 
     currentPasswordRequired,
@@ -136,6 +138,8 @@ export function errorMsg(error: ErrorType): string
 
         case ErrorType.displayNameTooLong:
             return "Display name cannot be longer than 50 characters.";
+        case ErrorType.displayNameInvalid:
+            return "Display name contains an invalid character.";
         case ErrorType.passwordsDontMatch:
             return "Passwords don't match!";
         case ErrorType.passwordCannotBeEmpty:
@@ -203,9 +207,9 @@ export function errorMsg(error: ErrorType): string
             return "Failed to unlink Google account.";
         
         case ErrorType.avatarBadFileType:
-            return "Avatar must be JPEG, PNG, or WebP!";
+            return "Choose a non-empty JPEG, PNG, or WebP image.";
         case ErrorType.avatarTooLarge:
-            return "Avatar must be smaller than 2MB!";
+            return "Avatar must be at most 2 MiB!";
         case ErrorType.cannotAddSelf:
             return "You cannot add yourself as a friend!";
         case ErrorType.cannotRemoveSelf:
@@ -266,6 +270,8 @@ export function errorMsg(error: ErrorType): string
         
         case ErrorType.chatMessageTooLong:
             return "Message is too long (max 2000 characters).";
+        case ErrorType.chatMessageInvalid:
+            return "Message must contain text and no invalid characters.";
         case ErrorType.chatNotFriends:
             return "You're no longer friends, so this message wasn't sent.";
         case ErrorType.currentPasswordRequired:
@@ -414,13 +420,13 @@ export function mapAuthApiError(error: unknown): ErrorType
                     return ErrorType.invalidEmail;
                 case "password":
                 case "new_password":
-                    return ErrorType.passwordTooShort;
+                    return validationError.type === "string_too_short" ? ErrorType.passwordTooShort : ErrorType.unknown;
                 case "username":
-                    return ErrorType.badUsernameLength;
+                    return validationError.type === "string_pattern_mismatch" ? ErrorType.usernameContainsInvalChars : ErrorType.badUsernameLength;
                 case "display_name":
                     if (validationError.type === "string_too_long")
                         return ErrorType.displayNameTooLong;
-                    return ErrorType.displayNameCannotBeEmpty;
+                    return validationError.type === "value_error" ? ErrorType.displayNameInvalid : ErrorType.displayNameCannotBeEmpty;
                 case "code":
                     return ErrorType.invalidTwoFactorCode;
                 case "recovery_code":
@@ -456,6 +462,12 @@ export function mapFriendsApiError(error: unknown): ErrorType
         case "FRIENDSHIP_NOT_FOUND":
             return ErrorType.friendshipNotFound;
     }
+    if (error.status === 422)
+    {
+        const validation = error.validationErrors?.find(item => item.loc?.at(-1) === "username");
+        if (validation)
+            return validation.type === "string_pattern_mismatch" ? ErrorType.usernameContainsInvalChars : ErrorType.badUsernameLength;
+    }
     return ErrorType.unknown;
 }
 
@@ -475,7 +487,7 @@ export function mapChatApiError(error: unknown): ErrorType
         for (const validationError of error.validationErrors)
         {
             if (validationError.loc?.[validationError.loc.length - 1] === "content")
-                return ErrorType.chatMessageTooLong;
+                return validationError.type === "string_too_long" ? ErrorType.chatMessageTooLong : ErrorType.chatMessageInvalid;
         }
     }
 
@@ -513,7 +525,12 @@ export function mapLobbyApiError(error: unknown): ErrorType
             return ErrorType.lobbyInviteRateLimited;
         case "FRIENDSHIP_NOT_FOUND":
             return ErrorType.friendshipNotFound;
-        default:
-            return ErrorType.unknown;
     }
+    if (error.status === 422)
+    {
+        const validation = error.validationErrors?.find(item => item.loc?.at(-1) === "name");
+        if (validation)
+            return validation.type === "string_pattern_mismatch" ? ErrorType.lobbyNameContainsInvalChars : ErrorType.badLobbyNameLength;
+    }
+    return ErrorType.unknown;
 }

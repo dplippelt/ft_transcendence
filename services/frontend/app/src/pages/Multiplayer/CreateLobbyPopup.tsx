@@ -26,10 +26,13 @@ export default function CreateLobbyPopup( { setPopupType } : ICreateLobbyPopup )
 	const navigate = useNavigate();
 	const [error, setError] = useState<ErrorType>(ErrorType.none);
 	const [lobbyname, setLobbyName] = useState<string>("");
+    const [isSubmitting, setIsSubmitting] = useState(false);
 	const { createLobby } = useLobbies();
 
 	async function lobbyNameCheck()
     {
+        if (isSubmitting)
+            return;
         const result = getValidLobbyName(lobbyname);
 
         if (isErrorType(result))
@@ -38,6 +41,8 @@ export default function CreateLobbyPopup( { setPopupType } : ICreateLobbyPopup )
             return;
         }
 
+        setError(ErrorType.none);
+        setIsSubmitting(true);
         try
         {
             const lobby = await createLobby(result);
@@ -50,6 +55,10 @@ export default function CreateLobbyPopup( { setPopupType } : ICreateLobbyPopup )
         {
             setError(mapLobbyApiError(err));
         }
+        finally
+        {
+            setIsSubmitting(false);
+        }
     }
 
     return (
@@ -57,7 +66,7 @@ export default function CreateLobbyPopup( { setPopupType } : ICreateLobbyPopup )
             {error !== ErrorType.none && <ErrorText error={error} />}
             <TextInput label="Lobby name:" placeholder="New lobby name" setter={setLobbyName} id="newLobbyName" />
             <PopupButtons>
-                <MossButton label="Create" onClick={lobbyNameCheck} />
+                <MossButton label="Create" onClick={lobbyNameCheck} disabled={isSubmitting} />
                 <MossButton label="Cancel" onClick={() => setPopupType(PopupType.none)} />
             </PopupButtons>
         </>

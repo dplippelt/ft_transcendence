@@ -7,6 +7,7 @@ import { PopupButtons } from "../../components/ButtonContainers";
 import ErrorText from "../../components/ErrorText";
 import { MossButton } from "../../components/Buttons";
 import { TextInput, PasswordInput } from "../../components/TextInput";
+import { avatarFileError, displayNameError, passwordError } from "../../utils/inputValidation";
 import { getValidUsername } from "../../utils/usernameCheck";
 import { useAuth, useCurrentUser } from "../../contexts/AuthContext";
 
@@ -40,12 +41,11 @@ function EditAvatarContent( { setPopupType } : IEditContent )
             return;
         }
 
-        const validTypes = ["image/jpeg", "image/png", "image/webp"];
-
-        if (!validTypes.includes(file.type))
+        const validation = avatarFileError(file);
+        if (validation !== ErrorType.none)
         {
             setAvatar(null);
-            setError(ErrorType.avatarBadFileType);
+            setError(validation);
             return;
         }
         setAvatar(file);
@@ -206,11 +206,9 @@ function EditDisplayNameContent({ setPopupType }: IEditContent)
 
         const trimmedDisplayName = displayName.trim();
 
-        if (!trimmedDisplayName)
-        {
-            setError(ErrorType.displayNameCannotBeEmpty);
-            return;
-        }
+        const validation = displayNameError(trimmedDisplayName);
+        if (validation !== ErrorType.none)
+            return setError(validation);
 
         setIsSubmitting(true);
         
@@ -239,7 +237,6 @@ function EditDisplayNameContent({ setPopupType }: IEditContent)
                 placeholder="Enter new display name"
                 setter={setDisplayName}
                 id="newDisplayName"
-                maxLength={50}
             />
             <PopupButtons>
                 <MossButton
@@ -282,17 +279,9 @@ function EditPasswordContent( { setPopupType } : IEditContent )
             return;
         }
 
-        if (!newPassword)
-        {
-            setError(ErrorType.passwordCannotBeEmpty);
-            return;
-        }
-        
-        if (newPassword.length < 8)
-        {
-            setError(ErrorType.passwordTooShort);
-            return;
-        }
+        const validation = passwordError(newPassword, true);
+        if (validation !== ErrorType.none)
+            return setError(validation);
 
         if (newPassword !== confirmPassword)
         {
@@ -331,7 +320,22 @@ function EditPasswordContent( { setPopupType } : IEditContent )
     }
 
     return (
-        <>
+        <form
+            noValidate
+            onSubmit={event =>
+            {
+                event.preventDefault();
+                void passwordCheck();
+            }}
+        >
+            <input
+                type="text"
+                name="username"
+                autoComplete="username"
+                value={user.username ?? ""}
+                readOnly
+                hidden
+            />
             { error !== ErrorType.none && <ErrorText error={error}/> }
 
             {hasPassword &&
@@ -363,7 +367,7 @@ function EditPasswordContent( { setPopupType } : IEditContent )
             <PopupButtons>
                 <MossButton
                     label={ hasPassword ? "Change password" : "Set password" }
-                    onClick={() => void passwordCheck()}
+                    type="submit"
                     disabled={isSubmitting}
                 />
 
@@ -373,7 +377,7 @@ function EditPasswordContent( { setPopupType } : IEditContent )
                     disabled={isSubmitting}
                 />
             </PopupButtons>
-        </>
+        </form>
     );
 }
 

@@ -12,6 +12,7 @@ import { MossButton, TextButton } from "../../components/Buttons";
 import { PasswordInput, TextInput } from "../../components/TextInput";
 import { getValidUsername } from "../../utils/usernameCheck";
 import { getValidEmail } from "../../utils/emailCheck";
+import { passwordError, twoFactorCodeError } from "../../utils/inputValidation";
 import GoogleCredentialButton from "../../components/GoogleCredentialButton";
 
 interface TwoFactorRequiredProps
@@ -83,8 +84,9 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
         if (isErrorType(emailResult))
             return setError(emailResult);
 
-        if (password.length === 0)
-            return setError(ErrorType.passwordCannotBeEmpty);
+        const passwordValidation = passwordError(password);
+        if (passwordValidation !== ErrorType.none)
+            return setError(passwordValidation);
 
         const validEmail = emailResult;
 
@@ -132,6 +134,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
                 placeholder="Enter email"
                 setter={setEmail}
                 id="email"
+                autoComplete="username"
             />
 
             <PasswordInput
@@ -185,13 +188,10 @@ function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
         setError(ErrorType.none);
 
         const code = verificationCode.trim();
-        if (!code)
+        const codeValidation = twoFactorCodeError(code, useRecoveryCode);
+        if (codeValidation !== ErrorType.none)
         {
-            setError(
-                useRecoveryCode
-                    ? ErrorType.twoFactorRecoveryCodeRequired
-                    : ErrorType.twoFactorCodeRequired
-            );
+            setError(codeValidation);
             return;
         }
 
@@ -254,6 +254,7 @@ function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
                 placeholder={useRecoveryCode ? "Enter recovery code" : "Enter authentication code"}
                 setter={setVerificationCode}
                 id={useRecoveryCode ? "recoveryCode" : "twoFactorCode"}
+                autoComplete={useRecoveryCode ? "off" : "one-time-code"}
             />
 
             <MossButton
@@ -307,8 +308,9 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 
         const validUsername = usernameResult;
 
-        if (password.length < 8)
-            return setError(ErrorType.passwordTooShort);
+        const passwordValidation = passwordError(password, true);
+        if (passwordValidation !== ErrorType.none)
+            return setError(passwordValidation);
 
         if (password !== confirmPassword)
             return setError(ErrorType.passwordsDontMatch);
@@ -358,6 +360,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 				placeholder="Enter email"
 				setter={setEmail}
 				id="newEmail"
+                autoComplete="email"
 			/>
 
             <TextInput
@@ -365,6 +368,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 				placeholder="Enter new username"
 				setter={setUsername}
 				id="newUsername"
+                autoComplete="username"
 			/>
 
 			<PasswordInput
