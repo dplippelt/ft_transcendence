@@ -264,6 +264,8 @@ export function errorMsg(error: ErrorType): string
             return "You are not a member of this lobby.";
         case ErrorType.lobbyCannotInviteSelf:
             return "You cannot invite yourself.";
+        case ErrorType.lobbyNotInGame:
+            return "The game of this lobby has already ended.";
         
         case ErrorType.chatMessageTooLong:
             return "Message is too long (max 2000 characters).";
