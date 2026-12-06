@@ -7,7 +7,6 @@ import {
   Direction,
   GameWsEvent,
   type Action,
-  type DisconnectInfo,
   type GameSnapshot,
 } from "../network/IGameSocket";
 import MultiCombatScene from "./MultiCombatScene";
@@ -37,22 +36,23 @@ export class MultiGameManagerScene extends Scene {
 
   init() {
     const gameURL = this.registry.get(RegistryKey.gameURL) as GameURL;
-    const sessionId = gameURL.sessionId!;
     const fetchTicket = this.registry.get(RegistryKey.fetchTicket) as () => Promise<string>;
 
-    const socket = new GameSocket(sessionId);
+    const socket = new GameSocket(gameURL.sessionId!, fetchTicket);
     this._gameSocket = socket;
     const listeners = this.activateGameSocketListeners(socket);
     this.events.once(Phaser.Scenes.Events.DESTROY, () => {
       this.removeGameSocket(socket, listeners);
     });
-    void socket.connect(fetchTicket);
+    void socket.connect();
   }
 
   private activateGameSocketListeners(socket: GameSocket) {
     const listeners: SocketListener[] = [
       [GameWsEvent.SNAPSHOT, (snap: GameSnapshot) => this.onSnapshot(snap)],
-      [GameWsEvent.DISCONNECTED, (info: DisconnectInfo) => this.onSocketDisconnected(info)],
+      [GameWsEvent.OPEN, () => this.onOpen()],
+      [GameWsEvent.CONNECTING, () => this.onConnecting()],
+      [GameWsEvent.DISCONNECTED, () => this.onSocketDisconnected()],
     ];
     for (const [event, handler] of listeners) {
       socket.on(event, handler);
@@ -97,7 +97,6 @@ export class MultiGameManagerScene extends Scene {
   }
 
   private fixedTick() {
-    // TODO: read input from KeyboardComponent and do client-sie prediction
     const socket = this._gameSocket;
     if (!socket?.isOpen) {
       return;
@@ -180,8 +179,35 @@ export class MultiGameManagerScene extends Scene {
     }
   }
 
-  private onSocketDisconnected(info: DisconnectInfo) {
-    console.warn(`Game socket disconnected (code =${info.code}, reason=${info.reason})`);
-    //TODO: error display / return to the lobby
+  private onOpen() {
+    EventBus.emit(GameEvent.connection, GameWsEvent.OPEN);
+  }
+
+  private onConnecting() {
+    this.resetGame();
+    EventBus.emit(GameEvent.connection, GameWsEvent.CONNECTING);
+  }
+
+  private onSocketDisconnected() {
+    this.resetGame();
+    EventBus.emit(GameEvent.connection, GameWsEvent.DISCONNECTED);
+  }
+
+  private resetGame() {
+    if (this._combatScene) {
+        // stop() first: remove() only emits DESTROY, and MultiCombatScene removes its EventBus listeners on SHUTDOWN
+        this.scene.stop(this._combatScene);
+        this.scene.remove(this._combatScene);
+        this._combatScene = null;
+    }
+    if (this._gameScene) {
+        this.scene.stop(this._gameScene);
+        this.scene.remove(this._gameScene);
+        this._gameScene = null;
+    }
+    this._combatId = null;
+    this._fixedTimeStep = null;
+    this._elapsedTime = 0;
+    EventBus.emit(GameEvent.inCombat, false);
   }
 }

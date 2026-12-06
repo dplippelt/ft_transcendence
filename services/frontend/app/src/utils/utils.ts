@@ -100,6 +100,7 @@ export enum GameEvent
   logout = "logout",
 	pause = "pause",
 	blur = "blur",
+    connection = "game-connection",
 }
 
 export enum CombatEvent
