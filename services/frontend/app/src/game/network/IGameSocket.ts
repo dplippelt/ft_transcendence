@@ -38,7 +38,7 @@ export enum WsEvent {
 
 export enum GameWsEvent {
   OPEN = "open",
-  CLOSED = "closed",
+  DISCONNECTED = "disconnected",
   CONNECTING = "connecting",
   SNAPSHOT = "game.snapshot",
 }

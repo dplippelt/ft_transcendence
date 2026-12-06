@@ -26,7 +26,7 @@ export enum ConnectionStatus {
 const STATUS_EVENT: Record<ConnectionStatus, GameWsEvent> = {
   [ConnectionStatus.CONNECTING]: GameWsEvent.CONNECTING,
   [ConnectionStatus.CONNECTED]: GameWsEvent.OPEN,
-  [ConnectionStatus.DISCONNECTED]: GameWsEvent.CLOSED,
+  [ConnectionStatus.DISCONNECTED]: GameWsEvent.DISCONNECTED,
 };
 
 export type SocketListener = [GameWsEvent, (...args: never[]) => void];
