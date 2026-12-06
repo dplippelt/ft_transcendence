@@ -1,5 +1,5 @@
-import styles from "./Profile.module.scss";
-import AccountTab from "./AccountTab";
+import styles from "./ProfilePage.module.scss";
+import Account from "./Account";
 import { BackButton } from "../../components/Buttons";
 import Background from "../../components/Background";
 import Page from "../../components/Page";
@@ -12,12 +12,12 @@ function ProfileWindow()
 {
 	return (
 		<div className={styles.profileWindow}>
-			<AccountTab />
+			<Account />
 		</div>
 	);
 }
 
-export default function Profile()
+export default function ProfilePage()
 {
 	return (
 		<>

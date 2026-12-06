@@ -1,4 +1,4 @@
-import { Navigate, useSearchParams, useNavigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { MenuTitle } from "../../components/PageTitle";
 import styles from "./Auth.module.scss";
@@ -13,6 +13,16 @@ import { PasswordInput, TextInput } from "../../components/TextInput";
 import { getValidUsername } from "../../utils/usernameCheck";
 import { getValidEmail } from "../../utils/emailCheck";
 import GoogleRedirectButton from "../../components/GoogleRedirectButton";
+
+function LegalNotice({ prefix }: { prefix: string })
+{
+    return (
+        <p className={styles.legalNotice}>
+            {prefix} you agree to our <Link className={styles.legalLink} to={RoutePath.terms}>Terms of Service</Link> and
+            acknowledge our <Link className={styles.legalLink} to={RoutePath.privacy}>Privacy Policy</Link>.
+        </p>
+    );
+}
 
 interface TwoFactorRequiredProps
 {
@@ -109,6 +119,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
                 disabled={isSubmitting || googleBusy}
             />
             <GoogleRedirectButton purpose="login" onError={setError} disabled={isSubmitting} onBusyChange={setGoogleBusy}/>
+            <LegalNotice prefix="Continuing with Google may create an account. By doing so,"/>
 
             <TextButton
                 label="Don't have an account? Sign-up"
@@ -355,6 +366,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 			/>
 
 			<GoogleRedirectButton purpose="login" onError={setError} disabled={isSubmitting} onBusyChange={setGoogleBusy}/>
+			<LegalNotice prefix="By creating an account,"/>
 
 			<TextButton
 				label="Already have an account? Login"

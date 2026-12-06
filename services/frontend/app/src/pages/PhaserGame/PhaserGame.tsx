@@ -172,6 +172,8 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
             case RoutePath.friends:
             case RoutePath.profile:
             case RoutePath.howToPlay:
+            case RoutePath.terms:
+            case RoutePath.privacy:
                 return true;
             default:
                 return Boolean(matchPath(RoutePath.playerProfile, location.pathname));
