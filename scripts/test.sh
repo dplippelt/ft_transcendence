@@ -86,62 +86,33 @@ run_pytest()
 
 
 group="${1:-all}"
-shift || true
+
+if (( $# > 0 )); then
+    shift
+fi
 
 case "$group" in
-	all)
-		test_path="tests"
-		;;
-
-	auth|security|lobby|friends|websocket|combat)
-		test_path="tests/$group"
-		;;
-
-	two-factor)
-		test_path="tests/two_factor"
-		;;
-
-	lobby)
-		shift
-		run_pytest tests/lobby "$@"
-		;;
-    
-    friends)
-		shift
-		run_pytest tests/friends "$@"
-		;;
-
-    presence)
-		shift
-		run_pytest tests/presence "$@"
-		;;
-    websocket)
-        shift
-        run_pytest tests/websocket "$@"
+    all)
+        test_path="tests"
         ;;
 
-	combat)
-		shift
-		run_pytest tests/game/combat "$@"
-		;;
+    auth|security|lobby|friends|websocket|presence|validation)
+        test_path="tests/$group"
+        ;;
 
-	*)
-		echo "Unknown test group: $1"
-		echo
-		echo "Usage:"
-		echo "  $0 all"
-		echo "  $0 auth"
-		echo "  $0 security"
-		echo "  $0 two-factor"
-		echo "  $0 lobby"
-        echo "  $0 friends"
-        echo "  $0 presence"
-        echo "  $0 websocket"
-        echo "  $0 combat"
-		echo "Unknown test group: $group" >&2
-		echo "Usage: $0 {all|auth|security|two-factor|lobby|friends|websocket|combat}" >&2
-		exit 1
-		;;
+    two-factor)
+        test_path="tests/two_factor"
+        ;;
+
+    combat)
+        test_path="tests/game/combat"
+        ;;
+
+    *)
+        echo "Unknown test group: $group" >&2
+        echo "Usage: $0 {all|auth|security|two-factor|lobby|friends|websocket|presence|validation|combat}" >&2
+        exit 1
+        ;;
 esac
 
 prepare_test_environment

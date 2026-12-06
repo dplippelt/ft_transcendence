@@ -9,11 +9,12 @@ from app.core.security import decode_token
 from app.core.settings import get_settings
 from app.db.database import SessionLocal, get_db
 from app.models.user import User
+from app.schemas.identifiers import ResourceId
 from app.services.websocket_ticket_service import consume_websocket_ticket
 
 DbSession = Annotated[Session, Depends(get_db)]
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/token")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/token")
 BearerToken = Annotated[str, Depends(oauth2_scheme)]
 
 
@@ -34,6 +35,9 @@ def get_user_from_token(token: str | None, db: Session) -> User | None:
     try:
         user_id_int = int(user_id)
     except (TypeError, ValueError):
+        return None
+
+    if user_id_int <= 0:
         return None
 
     return (
@@ -71,7 +75,7 @@ def get_completed_user(current_user: CurrentUser,) -> User:
 CompletedUser = Annotated[User, Depends(get_completed_user),]
 
 
-def get_current_user_matching_path(user_id: int, current_user: CurrentUser) -> User:
+def get_current_user_matching_path(user_id: ResourceId, current_user: CurrentUser) -> User:
     if user_id != current_user.id:
         raise forbidden("You can only modify your own account", code=ErrorCode.NOT_SELF_ACCOUNT)
 

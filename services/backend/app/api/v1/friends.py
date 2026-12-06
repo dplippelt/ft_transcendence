@@ -15,6 +15,7 @@ from app.schemas.friend import (
     FriendResponse,
     FriendUserResponse,
 )
+from app.schemas.identifiers import ResourceId
 from app.services.friend_service import (
     PENDING,
     send_friend_request,
@@ -159,7 +160,7 @@ def get_outgoing_friend_requests(current_user: CompletedUser, db: DbSession):
 
 
 @router.post("/requests/{request_id}/accept", response_model=FriendRequestResponse)
-def accept_friend_request(request_id: int, current_user: CompletedUser, db: DbSession):
+def accept_friend_request(request_id: ResourceId, current_user: CompletedUser, db: DbSession):
 
     friend_request = accept_friend_request_service(
         db=db,
@@ -171,7 +172,7 @@ def accept_friend_request(request_id: int, current_user: CompletedUser, db: DbSe
 
 
 @router.post("/requests/{request_id}/reject", response_model=FriendRequestResponse)
-def reject_friend_request(request_id: int, current_user: CompletedUser, db: DbSession,):
+def reject_friend_request(request_id: ResourceId, current_user: CompletedUser, db: DbSession,):
 
     return reject_friend_request_service(
         db=db,
@@ -181,7 +182,7 @@ def reject_friend_request(request_id: int, current_user: CompletedUser, db: DbSe
 
 
 @router.delete("/{friend_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remove_friend(friend_id: int, current_user: CompletedUser, db: DbSession,):
+def remove_friend(friend_id: ResourceId, current_user: CompletedUser, db: DbSession,):
     remove_friend_service(
         db=db,
         current_user=current_user,
@@ -191,7 +192,7 @@ def remove_friend(friend_id: int, current_user: CompletedUser, db: DbSession,):
 
 
 @router.delete("/requests/{request_id}", status_code=status.HTTP_204_NO_CONTENT)
-def cancel_friend_request(request_id: int, current_user: CompletedUser, db: DbSession,):
+def cancel_friend_request(request_id: ResourceId, current_user: CompletedUser, db: DbSession,):
     cancel_friend_request_service(
         db=db,
         request_id=request_id,
