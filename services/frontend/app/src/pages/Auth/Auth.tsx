@@ -1,4 +1,4 @@
-import { Navigate, useSearchParams, useNavigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { MenuTitle } from "../../components/PageTitle";
 import styles from "./Auth.module.scss";
@@ -13,6 +13,16 @@ import { PasswordInput, TextInput } from "../../components/TextInput";
 import { getValidUsername } from "../../utils/usernameCheck";
 import { getValidEmail } from "../../utils/emailCheck";
 import GoogleCredentialButton from "../../components/GoogleCredentialButton";
+
+function LegalNotice({ prefix }: { prefix: string })
+{
+    return (
+        <p className={styles.legalNotice}>
+            {prefix} you agree to our <Link className={styles.legalLink} to={RoutePath.terms}>Terms of Service</Link> and
+            acknowledge our <Link className={styles.legalLink} to={RoutePath.privacy}>Privacy Policy</Link>.
+        </p>
+    );
+}
 
 interface TwoFactorRequiredProps
 {
@@ -148,6 +158,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
                 disabled={isSubmitting}
             />
             <GoogleAuthButton setError={setError} onTwoFactorRequired={onTwoFactorRequired}/>
+            <LegalNotice prefix="Continuing with Google may create an account. By doing so,"/>
 
             <TextButton
                 label="Don't have an account? Sign-up"
@@ -390,6 +401,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 			/>
 
 			<GoogleAuthButton setError={setError} onTwoFactorRequired={onTwoFactorRequired}/>
+			<LegalNotice prefix="By creating an account,"/>
 
 			<TextButton
 				label="Already have an account? Login"

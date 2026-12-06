@@ -1,0 +1,16 @@
+@use '../../variables' as *;
+
+.title
+{
+	text-align: center;
+	font-size: 1.25rem;
+	margin-bottom: 0.75rem;
+}
+
+.warning
+{
+	text-align: center;
+	color: $profile-label-color;
+	max-width: 40ch;
+	margin: 0 auto 1.25rem;
+}

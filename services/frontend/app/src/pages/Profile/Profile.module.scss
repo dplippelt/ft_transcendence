@@ -1,13 +1,13 @@
-@use '../../mixins' as *;
 @use '../../variables' as *;
 
-.profileWindow
+.profileLabel
 {
-	@include window;
-	@include menuWindow;
+	color: $profile-label-color;
+}
 
-	@media (max-width: 480px)
-	{
-		row-gap: 1.25rem;
-	}
+.textInfo
+{
+	margin-left: 0.2rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
