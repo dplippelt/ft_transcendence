@@ -1,65 +1,126 @@
 import Phaser from "phaser";
-import { getWsUrl } from "../../api/http";
+import { ApiError, HTTPStatus, getWsUrl } from "../../api/http";
 import {
   GameWsEvent,
   GameWsMessageType,
   WsEvent,
   type Action,
-  type DisconnectInfo,
   type GameSnapshot,
   type IGameSocket,
 } from "./IGameSocket";
+import { WebSocketCloseCode } from "./utils";
+
+const MAX_RECONNECT_ATTEMPT: number = 5;
+const RECONNECT_DELAY_MS: number = 3000;
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+
+export enum ConnectionStatus {
+  CONNECTING = "connecting",
+  CONNECTED = "connected",
+  DISCONNECTED = "disconnected",
+}
+
+const STATUS_EVENT: Record<ConnectionStatus, GameWsEvent> = {
+  [ConnectionStatus.CONNECTING]: GameWsEvent.CONNECTING,
+  [ConnectionStatus.CONNECTED]: GameWsEvent.OPEN,
+  [ConnectionStatus.DISCONNECTED]: GameWsEvent.CLOSED,
+};
 
 export type SocketListener = [GameWsEvent, (...args: never[]) => void];
 
 export default class GameSocket extends Phaser.Events.EventEmitter implements IGameSocket {
   private readonly gameId: string;
+  private readonly fetchTicket: () => Promise<string>;
   private websocket: WebSocket | null = null;
+  private status: ConnectionStatus | null = null;
+  private connectAttempt: number = 0;
   private nextSequence: number = 1;
-  private closedByClient: boolean = false;
   lastSentAt: number = 0;
 
-  constructor(gameId: string) {
+  constructor(gameId: string, fetchTicket: () => Promise<string>) {
     super();
     this.gameId = gameId;
+    this.fetchTicket = fetchTicket;
   }
 
-  async connect(getWebSocketTicket: () => Promise<string>) {
-    let ticket: string;
+  async connect() {
+    while (!this.isClosed) {
+      if (this.connectAttempt >= MAX_RECONNECT_ATTEMPT) {
+        this.setStatus(ConnectionStatus.DISCONNECTED);
+        return;
+      }
+      if (this.connectAttempt > 0) {
+        await sleep(RECONNECT_DELAY_MS);
+        if (this.isClosed) {
+          return;
+        }
+      }
+      this.connectAttempt++;
+      this.setStatus(ConnectionStatus.CONNECTING);
+
+      const ticket = await this.getWebSocketTicket();
+      if (this.isClosed) {
+        return;
+      }
+      if (ticket === null) {
+        continue;
+      }
+
+      const websocket = this.openWebSocket(ticket);
+      if (websocket === null) {
+        continue;
+      }
+      this.websocket = websocket;
+      return;
+    }
+  }
+
+  private async getWebSocketTicket() {
     try {
-      ticket = await getWebSocketTicket();
-    } catch {
-      const info: DisconnectInfo = {
-        code: 1008,
-        reason: "failed to get a ticket",
-      };
-      this.emit(GameWsEvent.DISCONNECTED, info);
-      return;
+      return await this.fetchTicket();
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.status === HTTPStatus.UNAUTHORIZED || error.status === HTTPStatus.FORBIDDEN) {
+          this.setStatus(ConnectionStatus.DISCONNECTED);
+        }
+      }
+      return null;
     }
-    if (this.closedByClient) {
-      return;
-    }
-    let websocket: WebSocket;
+  }
+
+  private openWebSocket(ticket: string) {
+    const url = getWsUrl(`/game/ws/join/${this.gameId}?ticket=${encodeURIComponent(ticket)}`);
     try {
-      const url = getWsUrl(`/game/ws/join/${this.gameId}?ticket=${encodeURIComponent(ticket)}`);
-      websocket = new WebSocket(url);
+      const websocket = new WebSocket(url);
+      this.addWebSocketListeners(websocket);
+      return websocket;
     } catch {
-      const info: DisconnectInfo = {
-        code: 1006,
-        reason: "failed to connect",
-      };
-      this.emit(GameWsEvent.DISCONNECTED, info);
-      return;
+      this.setStatus(ConnectionStatus.DISCONNECTED);
+      return null;
     }
-    this.websocket = websocket;
-    this.websocket.addEventListener(WsEvent.OPEN, this.onOpen);
-    this.websocket.addEventListener(WsEvent.MESSAGE, this.onMessage);
-    this.websocket.addEventListener(WsEvent.CLOSE, this.onClose);
-    this.websocket.addEventListener(WsEvent.ERROR, this.onError);
+  }
+
+  private addWebSocketListeners(websocket: WebSocket) {
+    websocket.addEventListener(WsEvent.OPEN, this.onOpen);
+    websocket.addEventListener(WsEvent.MESSAGE, this.onMessage);
+    websocket.addEventListener(WsEvent.CLOSE, this.onClose);
+  }
+
+  private removeWebSocketListeners(websocket: WebSocket) {
+    websocket.removeEventListener(WsEvent.OPEN, this.onOpen);
+    websocket.removeEventListener(WsEvent.MESSAGE, this.onMessage);
+    websocket.removeEventListener(WsEvent.CLOSE, this.onClose);
   }
 
   get isOpen() {
     return this.websocket?.readyState === WebSocket.OPEN;
+  }
+
+  get isClosed() {
+    return this.status === ConnectionStatus.DISCONNECTED;
   }
 
   sendAction(action: Action) {
@@ -80,23 +141,23 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   }
 
   close() {
-    if (this.closedByClient) {
+    this.removeAllListeners();
+    if (this.isClosed) {
       return;
     }
-    this.closedByClient = true;
-    this.removeAllListeners();
+    this.status = ConnectionStatus.DISCONNECTED;
     if (!this.websocket) {
       return;
     }
-    this.websocket.removeEventListener(WsEvent.OPEN, this.onOpen);
-    this.websocket.removeEventListener(WsEvent.MESSAGE, this.onMessage);
-    this.websocket.removeEventListener(WsEvent.CLOSE, this.onClose);
-    this.websocket.removeEventListener(WsEvent.ERROR, this.onError);
-    this.websocket.close(1000, "client closed");
+    this.removeWebSocketListeners(this.websocket);
+    this.websocket.close(WebSocketCloseCode.NORMAL, "client closed");
+    this.websocket = null;
   }
 
   private onOpen = () => {
-    this.emit(GameWsEvent.OPEN);
+    this.connectAttempt = 0;
+    this.nextSequence = 1;
+    this.setStatus(ConnectionStatus.CONNECTED);
   };
 
   private onMessage = (event: MessageEvent) => {
@@ -117,11 +178,20 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   };
 
   private onClose = (event: CloseEvent) => {
-    const info: DisconnectInfo = { code: event.code, reason: event.reason };
-    this.emit(GameWsEvent.DISCONNECTED, info);
+    this.removeWebSocketListeners(this.websocket!);
+    this.websocket = null;
+    if (event.code === WebSocketCloseCode.NORMAL || event.code === WebSocketCloseCode.POLICY_VIOLATION) {
+      this.setStatus(ConnectionStatus.DISCONNECTED);
+    } else {
+      void this.connect();
+    }
   };
 
-  private onError = (event: Event) => {
-    console.error("GameSocket error", event);
-  };
+  private setStatus(status: ConnectionStatus) {
+    if (this.status === status) {
+      return;
+    }
+    this.status = status;
+    this.emit(STATUS_EVENT[status]);
+  }
 }

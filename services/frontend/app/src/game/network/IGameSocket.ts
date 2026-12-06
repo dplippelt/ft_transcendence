@@ -29,11 +29,6 @@ export interface Action {
   cards: string[];
 }
 
-export interface DisconnectInfo {
-  code: number;
-  reason: string;
-}
-
 export enum WsEvent {
   OPEN = "open",
   MESSAGE = "message",
@@ -43,7 +38,8 @@ export enum WsEvent {
 
 export enum GameWsEvent {
   OPEN = "open",
-  DISCONNECTED = "disconnected",
+  CLOSED = "closed",
+  CONNECTING = "connecting",
   SNAPSHOT = "game.snapshot",
 }
 
