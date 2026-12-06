@@ -96,11 +96,11 @@ export default class MultiGameScene extends Scene implements INetworkScene {
   }
 
   applyState(snapshot: GameSnapshot) {
-    if (snapshot.dungeon_seed !== this.dungeonSeed) {
-      this.buildDungeon(snapshot.dungeon_seed);
+    if (snapshot.game_scene.dungeon_seed !== this.dungeonSeed) {
+      this.buildDungeon(snapshot.game_scene.dungeon_seed);
     }
     this.syncPlayers(snapshot.players);
-    this.syncEnemies(snapshot.enemies);
+    this.syncEnemies(snapshot.game_scene.enemies);
   }
 
   private buildDungeon(seed: number) {
