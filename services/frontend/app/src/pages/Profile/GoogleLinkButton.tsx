@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { GoogleLogin } from "@react-oauth/google";
+import GoogleRedirectButton from "../../components/GoogleRedirectButton";
 
 import ErrorText from "../../components/ErrorText";
 import Popup from "../../components/Popup";
@@ -8,13 +8,12 @@ import { MossButton } from "../../components/Buttons";
 
 import { useAuth, useCurrentUser } from "../../contexts/AuthContext";
 import { ErrorType, mapAuthApiError } from "../../utils/errors";
-import styles from "./GoogleLinkButton.module.scss";
 
 
 export default function GoogleLinkButton()
 {
     const user = useCurrentUser();
-    const { linkGoogle, unlinkGoogle } = useAuth();
+    const { unlinkGoogle } = useAuth();
 
     const [error, setError] = useState<ErrorType>(ErrorType.none);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -127,39 +126,10 @@ export default function GoogleLinkButton()
     return (
         <div>
             { error !== ErrorType.none && <ErrorText error={error}/> }
-            <GoogleLogin
-                containerProps={{ className: styles.googleButton }}
-                theme="filled_black"
-                shape="rectangular"
-                text="continue_with"
-                onSuccess={async credentialResponse =>
-                {
-                    if (!credentialResponse.credential)
-                    {
-                        setError(ErrorType.googleLoginFailed,);
-                        return;
-                    }
-
-                    setError(ErrorType.none);
-                    setIsSubmitting(true);
-
-                    try
-                    {
-                        await linkGoogle(credentialResponse.credential,);
-                    }
-                    catch (error)
-                    {
-                        setError(mapAuthApiError(error),);
-                    }
-                    finally
-                    {
-                        setIsSubmitting(false);
-                    }
-                }}
-                onError={() =>
-                {
-                    setError(ErrorType.googleLoginFailed);
-                }}
+            <GoogleRedirectButton
+                purpose="link"
+                onError={setError}
+                disabled={isSubmitting}
             />
         </div>
     );

@@ -54,7 +54,8 @@ export enum JoinStatus
 export enum RoutePath
 {
 	landingPage = "/",
-	auth = "/auth",
+    auth = "/auth",
+    googleCallback = "/auth/google/callback",
 	completeProfile = "/complete-profile",
 	mainMenu = "/main-menu",
 	multiplayer = "/multiplayer",
