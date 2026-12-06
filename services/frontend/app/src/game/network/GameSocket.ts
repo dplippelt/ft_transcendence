@@ -39,8 +39,19 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
     if (this.closedByClient) {
       return;
     }
-    const url = getWsUrl(`/game/ws/join/${this.gameId}?ticket=${encodeURIComponent(ticket)}`);
-    this.websocket = new WebSocket(url);
+    let websocket: WebSocket;
+    try {
+      const url = getWsUrl(`/game/ws/join/${this.gameId}?ticket=${encodeURIComponent(ticket)}`);
+      websocket = new WebSocket(url);
+    } catch {
+      const info: DisconnectInfo = {
+        code: 1006,
+        reason: "failed to connect",
+      };
+      this.emit(GameWsEvent.DISCONNECTED, info);
+      return;
+    }
+    this.websocket = websocket;
     this.websocket.addEventListener(WsEvent.OPEN, this.onOpen);
     this.websocket.addEventListener(WsEvent.MESSAGE, this.onMessage);
     this.websocket.addEventListener(WsEvent.CLOSE, this.onClose);
