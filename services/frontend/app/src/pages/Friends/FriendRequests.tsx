@@ -50,7 +50,7 @@ function FriendRequestRow( { request, incoming } : IFriendRequestRow )
 
 	return (
 		<div className={styles.request}>
-			<button className={styles.player} type="button" onClick={() => navigate(`${RoutePath.profile}/${request.userID}`)}>
+			<button className={styles.player} type="button" onClick={() => navigate(`${RoutePath.profile}/${request.username}`)}>
 				<Avatar src={request.avatar} alt={`${request.username}'s avatar`} size={AvatarSize.smaller} />
 				<span>{request.username}</span>
 			</button>

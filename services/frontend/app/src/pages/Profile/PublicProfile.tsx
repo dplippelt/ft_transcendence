@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Navigate, useParams } from "react-router-dom";
-import { getUserProfile } from "../../api/usersApi";
+import { generatePath, Navigate, useNavigate, useParams } from "react-router-dom";
+import { getUserProfile, getUserProfileByUsername } from "../../api/usersApi";
 import type { PublicUser } from "../../api/friendsApi";
 import { ApiError } from "../../api/http";
 import { useAuth, useCurrentUser } from "../../contexts/AuthContext";
@@ -20,7 +20,7 @@ import SideBar from "../../components/SideBar";
 
 interface IProfileResult
 {
-    userID: number;
+    username: string;
     viewerID: number;
     user?: PublicUser;
     error?: string;
@@ -28,41 +28,45 @@ interface IProfileResult
 
 export default function PublicProfile()
 {
-    const { userID } = useParams();
+    const navigate = useNavigate();
+    const { username = "" } = useParams();
     const { auth } = useAuth();
     const currentUser = useCurrentUser();
     const { friends, incomingRequests, outgoingRequests } = useFriends();
     const { subscribe, subscribeOpen } = useWebSocket();
     const [result, setResult] = useState<IProfileResult | null>(null);
 
-    const parsedID = Number(userID);
-    const validID = Boolean(userID && /^[1-9]\d*$/.test(userID) && Number.isSafeInteger(parsedID));
+    const validUsername = Boolean(username && /^[a-zA-Z0-9_.-]{3,50}$/.test(username));
 
     useEffect(() =>
     {
-        if ( !validID || parsedID === currentUser.id || !auth.accessToken )
+        if ( !validUsername || username.toLowerCase() === currentUser.username?.toLowerCase() || !auth.accessToken )
             return;
 
         const accessToken = auth.accessToken;
         let revision = 0;
+        let userID: number | null = null;
 
         function refreshProfile()
         {
             const requestRevision = ++revision;
 
-            getUserProfile(parsedID, accessToken)
+            ( userID === null ? getUserProfileByUsername(username, accessToken) : getUserProfile(userID, accessToken) )
                 .then(user =>
                 {
                     if ( requestRevision !== revision )
                         return;
-                    setResult({ userID: parsedID, viewerID: currentUser.id, user });
+                    userID = user.id;
+                    if ( user.username && user.username.toLowerCase() !== username.toLowerCase() )
+                        navigate(generatePath(RoutePath.playerProfile, { username: user.username }), { replace: true });
+                    setResult({ username: user.username ?? username, viewerID: currentUser.id, user });
                 })
                 .catch(err =>
                 {
                     if ( requestRevision !== revision )
                         return;
                     setResult({
-                        userID: parsedID,
+                        username: username,
                         viewerID: currentUser.id,
                         error: err instanceof ApiError && err.status === 404 ? "Player not found" : "Unable to load player profile",
                     });
@@ -71,7 +75,7 @@ export default function PublicProfile()
 
         const unsubscribeProfile = subscribe("public_profile_changed", message =>
         {
-            if ( message.user_id === parsedID )
+            if ( message.user_id === userID )
                 refreshProfile();
         });
         const unsubscribeOpen = subscribeOpen(refreshProfile);
@@ -84,12 +88,12 @@ export default function PublicProfile()
             unsubscribeProfile();
             unsubscribeOpen();
         };
-    }, [validID, parsedID, currentUser.id, auth.accessToken, subscribe, subscribeOpen]);
+    }, [validUsername, username, currentUser.id, currentUser.username, auth.accessToken, subscribe, subscribeOpen, navigate]);
 
-    if ( validID && parsedID === currentUser.id )
+    if ( validUsername && username.toLowerCase() === currentUser.username?.toLowerCase() )
         return <Navigate to={RoutePath.profile} replace />;
 
-    const profileResult = validID && result?.userID === parsedID && result.viewerID === currentUser.id ? result : null;
+    const profileResult = validUsername && result?.username.toLowerCase() === username.toLowerCase() && result.viewerID === currentUser.id ? result : null;
     const user = profileResult?.user;
 
     function getFriendshipStatus(): string
@@ -111,7 +115,7 @@ export default function PublicProfile()
             <Page>
                 <MenuTitle title="Player Profile" />
                 <div className={styles.profileWindow}>
-                    { !validID ? <div>Invalid player ID</div>
+                    { !validUsername ? <div>Invalid username</div>
                     : profileResult?.error ? <div role="alert">{profileResult.error}</div>
                     : !user ? <div>Loading profile...</div>
                     :

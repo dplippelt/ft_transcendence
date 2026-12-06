@@ -42,7 +42,7 @@ function FriendsList( { setMobileView, setPopupType } : IFriendsWindow )
 		<TheFriendsList>
 			{ (friendID, username, avatar, isOnline) => (
 				<>
-					<FriendButton username={username} friendID={friendID} avatar={avatar} isOnline={isOnline} panel={false} onClick={ () => navigate(`${RoutePath.profile}/${friendID}`) } />
+					<FriendButton username={username} friendID={friendID} avatar={avatar} isOnline={isOnline} panel={false} onClick={ () => navigate(`${RoutePath.profile}/${username}`, ) } />
 					<ChatButton onClick={ () => handleOpenChat(friendID) } />
 					<RemoveFriendButton onClick={ () => handleRemoveFriend(friendID) } />
 				</>

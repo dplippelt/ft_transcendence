@@ -16,6 +16,7 @@ from app.services.user_service import (
     ErrorCode,
     deactivate_user,
     get_active_user_by_id,
+    get_active_user_by_username,
     update_user_avatar,
     update_user_profile,
 )
@@ -66,12 +67,22 @@ def get_user(user_id: ResourceId, _current_user: CompletedUser, db: DbSession):
     return user
 
 
+@router.get("/by-username/{username}", response_model=PublicUserResponse)
+def get_user_by_username(username: str, _current_user: CompletedUser, db: DbSession):
+    user = get_active_user_by_username(db, username)
+
+    if user is None:
+        raise not_found("User not found", code=ErrorCode.USER_NOT_FOUND)
+
+    return user
+
+
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(self_user: SelfUser, db: DbSession):
     avatar_url = self_user.avatar_url
-    
+
     deactivate_user(db, self_user)
-    
+
     delete_local_avatar(avatar_url)
 
 

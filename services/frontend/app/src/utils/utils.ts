@@ -61,7 +61,7 @@ export enum RoutePath
 	mpBrowser = "/multiplayer/browser",
 	friends = "/friends",
 	profile = "/profile",
-	playerProfile = "/profile/:userID",
+	playerProfile = "/profile/:username",
 	howToPlay = "/how-to-play",
 	settings = "/settings",
 	game = "/game",

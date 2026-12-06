@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, Integer, String, func
+from sqlalchemy import Boolean, DateTime, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.database import Base
@@ -131,4 +131,10 @@ class User(Base):
     lobby_memberships: Mapped[list["LobbyMember"]] = relationship(
         back_populates="user",
         passive_deletes=True,
+    )
+
+    __table_args__ = (
+        # Lookups treat usernames as case-insensitive, so uniqueness has
+        # to be enforced on lower(username) too, not just the raw column.
+        Index("uq_users_username_lower", func.lower(username), unique=True),
     )

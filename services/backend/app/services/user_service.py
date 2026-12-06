@@ -1,4 +1,5 @@
 from sqlalchemy.orm import Session
+from sqlalchemy import func
 
 from app.core.exceptions import ErrorCode, bad_request
 from app.db.utils import commit_or_bad_request
@@ -20,13 +21,13 @@ def get_active_user_by_id(db: Session, user_id: int) -> User | None:
         )
         .first()
     )
-    
+
 
 def get_active_user_by_username(db: Session, username: str) -> User | None:
     return (
         db.query(User)
         .filter(
-            User.username == username,
+            func.lower(User.username) == username.lower(),
             User.is_active.is_(True),
         )
         .first()
@@ -42,7 +43,7 @@ def ensure_username_is_available(db: Session, username: str | None, exclude_user
     # it's kept as a defensive backstop in case some future code path (e.g.
     # an admin/ban tool) ever deactivates a user without renaming them.
     query = db.query(User).filter(
-        User.username == username,
+        func.lower(User.username) == username.lower(),
         User.is_active.is_(True),
     )
 
