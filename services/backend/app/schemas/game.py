@@ -99,7 +99,7 @@ class GameSnapshot(BaseModel):
     ticks_per_second: int
     tick_id: int
     state: GameState
-    players: list[Player]
     user_player_id: int
+    players: list[Player]
     game_scene: GameSceneState
     combat: list[combat.CombatState]

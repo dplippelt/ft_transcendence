@@ -76,16 +76,28 @@ export interface SnapshotEnemy {
   fsm_state: number;
 }
 
+interface DungeonConfigState {
+  room_count: [number, number]
+  room_width: [number, number]
+  room_height: [number, number]
+  door_count: [number, number]
+}
+
+interface GameSceneState {
+  dungeon_seed: number
+  dungeon_config: DungeonConfigState
+  enemies: SnapshotEnemy[]
+}
+
 export interface GameSnapshot {
   type: GameWsMessageType.SNAPSHOT;
   game_id: string;
   ticks_per_second: number;
   tick_id: number;
   state: ServerGameState;
-  dungeon_seed: number;
   user_player_id: number;
   players: SnapshotPlayer[];
-  enemies: SnapshotEnemy[];
+  game_scene: GameSceneState
   combat: CombatState[];
   receivedAt: number;
 }
