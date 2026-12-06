@@ -3,7 +3,7 @@ import LegalPage, { CONTACT_URL, type ILegalSection } from "./LegalPage";
 import { RoutePath } from "../../utils/utils";
 import styles from "./Legal.module.scss";
 
-export const LAST_UPDATED = "05 December 2026";
+export const LAST_UPDATED = "06 December 2026";
 
 const sections: ILegalSection[] = [
 	{
@@ -23,7 +23,7 @@ const sections: ILegalSection[] = [
 				<div className={styles.paragraph}>You can play single-player from the landing page without an account. In that case we only process the technical data listed below. If you create an account, we store:</div>
 				<ul>
 					<li><strong>Account details:</strong> your username, display name and email address. Your password is never stored as such, only as a one-way Argon2 hash.</li>
-					<li><strong>Google sign-in (optional):</strong> your Google account ID, email address, name and profile picture URL. We request no other Google data or permissions.</li>
+					<li><strong>Google sign-in (optional):</strong> if you sign in with Google, link your Google account, or use it to confirm your identity for two-factor authentication, we receive your Google account ID, verified email address, name and profile picture URL. We do not request access to your Gmail, contacts, files or other Google services, and we do not keep Google's access tokens.</li>
 					<li><strong>Avatar:</strong> the image you upload (JPEG, PNG or WebP, up to 2 MB). The file is stored as you upload it, including any metadata it contains.</li>
 					<li><strong>Two-factor authentication (optional):</strong> an encrypted secret for your authenticator app and hashed recovery codes.</li>
 					<li><strong>Social activity:</strong> friend requests and friendships, direct messages with friends (including when they were read), lobbies you join, lobby chat messages and lobby invitations.</li>
@@ -69,7 +69,7 @@ const sections: ILegalSection[] = [
 		body: (
 			<>
 				<ul>
-					<li><strong>Google Identity Services:</strong> if you use "Sign in with Google", Google handles that sign-in under its own privacy policy.</li>
+					<li><strong>Google sign-in:</strong> if you use Google sign-in, you are redirected to Google, which handles the sign-in under its own privacy policy.</li>
 					<li><strong>Google Fonts:</strong> some of our fonts load from Google's servers, so your browser sends your IP address to Google.</li>
 					<li><strong>Google profile pictures:</strong> if your avatar comes from your Google account, your browser loads it from Google.</li>
 				</ul>
@@ -84,11 +84,18 @@ const sections: ILegalSection[] = [
 	{
 		heading: "Cookies and browser storage",
 		body: (
-			<div className={styles.paragraph}>
-				We do not use cookies. We use your browser's local storage for your login token (valid for 30 minutes),
-				unsent chat drafts (cleared when you log out) and your game settings, such as the operators you selected.
-				This data stays on your device.
-			</div>
+			<>
+				<div className={styles.paragraph}>
+					We use one strictly necessary cookie, <code>google_oauth_flow</code>, only while you sign in with Google. It holds a
+					random identifier that links your browser to that sign-in, cannot be read by JavaScript, is only sent over HTTPS,
+					and expires after 10 minutes. It is not used for tracking, advertising or keeping you logged in.
+				</div>
+				<div className={styles.paragraph}>
+					We use your browser's local storage for your login token (valid for 30 minutes),
+					unsent chat drafts (cleared when you log out) and your game settings, such as the operators you selected.
+					This data stays on your device.
+				</div>
+			</>
 		),
 	},
 	{
@@ -99,6 +106,7 @@ const sections: ILegalSection[] = [
 					<li>Account data, friendships and direct messages are kept for as long as your account exists. Nothing is deleted automatically.</li>
 					<li>Lobby chat messages are deleted when the lobby closes.</li>
 					<li>Connection tickets expire after 30 seconds and lobby invitations after 10 minutes.</li>
+					<li>Google sign-in data expires after 10 minutes and can be used only once. We store only hashes of it.</li>
 					<li>Server logs are not deleted automatically. They are kept until the server is reset.</li>
 					<li>Login attempt counts per IP address are kept in memory for one minute and are never saved.</li>
 					<li>Removing a friend ends the friendship but does not delete your earlier messages with them.</li>
@@ -149,9 +157,10 @@ const sections: ILegalSection[] = [
 		heading: "Security",
 		body: (
 			<div className={styles.paragraph}>
-				We hash passwords with Argon2, encrypt two-factor secrets, and use single-use tickets for real-time connections.
-				Math Crawler is a student project and currently runs on a development setup without HTTPS, so we cannot
-				guarantee the level of security of a production service. Please don't reuse a password you use elsewhere.
+				All traffic between your browser and Math Crawler, including chat, lobbies and multiplayer games, is encrypted with HTTPS.
+				We hash passwords with Argon2, encrypt two-factor secrets, use short-lived single-use tickets for real-time connections,
+				and keep sensitive URL parameters out of our server logs. No system is perfectly secure, and Math Crawler is a student
+				project, so please use a password you don't use anywhere else.
 			</div>
 		),
 	},

@@ -3,14 +3,14 @@ import LegalPage, { CONTACT_URL, type ILegalSection } from "./LegalPage";
 import { RoutePath } from "../../utils/utils";
 import styles from "./Legal.module.scss";
 
-export const LAST_UPDATED = "05 December 2026";
+export const LAST_UPDATED = "06 December 2026";
 
 const sections: ILegalSection[] = [
 	{
 		heading: "Acceptance",
 		body: (
 			<div className={styles.paragraph}>
-				By playing Math Crawler or creating an account, you agree to these terms and to our <Link className={styles.link} to={RoutePath.privacy}>Privacy Policy</Link>.
+				By playing Math Crawler or creating an account, you agree to these terms. Our <Link className={styles.link} to={RoutePath.privacy}>Privacy Policy</Link> explains how we handle your personal data.
 				If you do not agree, please do not use the service.
 			</div>
 		),
