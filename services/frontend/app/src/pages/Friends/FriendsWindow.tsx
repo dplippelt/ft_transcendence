@@ -1,4 +1,4 @@
-import { FriendButton, RemoveFriendButton, ChatButton } from "../../components/Buttons";
+import { FriendButton, RemoveFriendButton, ProfileButton } from "../../components/Buttons";
 import { UserPlus } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { PopupType, MobileView, RoutePath } from "../../utils/utils";
@@ -42,8 +42,8 @@ function FriendsList( { setMobileView, setPopupType } : IFriendsWindow )
 		<TheFriendsList>
 			{ (friendID, username, avatar, isOnline) => (
 				<>
-					<FriendButton username={username} friendID={friendID} avatar={avatar} isOnline={isOnline} panel={false} onClick={ () => navigate(`${RoutePath.profile}/${username}`, ) } />
-					<ChatButton onClick={ () => handleOpenChat(friendID) } />
+					<FriendButton username={username} friendID={friendID} avatar={avatar} isOnline={isOnline} panel={false} onClick={ () => handleOpenChat(friendID) } />
+					<ProfileButton onClick={ () => navigate(`${RoutePath.profile}/${username}`) } />
 					<RemoveFriendButton onClick={ () => handleRemoveFriend(friendID) } />
 				</>
 			)}
