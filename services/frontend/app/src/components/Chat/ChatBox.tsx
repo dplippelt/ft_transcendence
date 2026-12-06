@@ -15,6 +15,7 @@ import { getFriendDraftKey, getLobbyDraftKey, } from "../../utils/utils";
 import { ErrorType, mapChatApiError, mapLobbyApiError } from "../../utils/errors";
 import { CHAT_MESSAGE_MAX_LENGTH } from "../../api/chatApi";
 import { LOBBY_MESSAGE_MAX_LENGTH } from "../../api/lobbyApi";
+import { chatMessageError } from "../../utils/inputValidation";
 import useLatestRef from "../../hooks/useLatestRef";
 
 
@@ -115,6 +116,10 @@ export default function ChatBox()
 		const sessionRevision = sessionRevisionRef.current;
 		if ( !sessionRevision || msg.trim().length === 0 )
 			return;
+
+		const validation = chatMessageError(msg, CHAT_MESSAGE_MAX_LENGTH);
+		if (validation !== ErrorType.none)
+			return setError(validation);
 
 		const content = msg;
 		const sentFriendID = activeFriendID!;
@@ -261,6 +266,10 @@ export function LobbyChatBox()
 		const sessionRevision = sessionRevisionRef.current;
 		if ( !sessionRevision || msg.trim().length === 0 )
 			return;
+
+		const validation = chatMessageError(msg.trim(), LOBBY_MESSAGE_MAX_LENGTH);
+		if (validation !== ErrorType.none)
+			return setError(validation);
 
 		const content = msg;
 		const sentLobbyID = lobbyID!;

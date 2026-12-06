@@ -7,11 +7,10 @@ import Page from "../../components/Page";
 import { useAuth } from "../../contexts/AuthContext";
 import ErrorText from "../../components/ErrorText";
 import { buildRoute, RouteParamKey, RouteParamValue, RoutePath } from "../../utils/utils";
-import { ErrorType, isErrorType, mapAuthApiError } from "../../utils/errors";
+import { ErrorType, mapAuthApiError } from "../../utils/errors";
 import { MossButton, TextButton } from "../../components/Buttons";
 import { PasswordInput, TextInput } from "../../components/TextInput";
-import { getValidUsername } from "../../utils/usernameCheck";
-import { getValidEmail } from "../../utils/emailCheck";
+import { emailError, usernameError, passwordError, twoFactorCodeError } from "../../utils/inputValidation";
 import GoogleRedirectButton from "../../components/GoogleRedirectButton";
 
 function LegalNotice({ prefix }: { prefix: string })
@@ -49,15 +48,15 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 
         setError(ErrorType.none);
 
-        const emailResult = getValidEmail(email);
+        const trimmedEmail = email.trim();
+        const emailValidation = emailError(trimmedEmail);
 
-        if (isErrorType(emailResult))
-            return setError(emailResult);
+        if (emailValidation !== ErrorType.none)
+            return setError(emailValidation);
 
-        if (password.length === 0)
-            return setError(ErrorType.passwordCannotBeEmpty);
-
-        const validEmail = emailResult;
+        const passwordValidation = passwordError(password);
+        if (passwordValidation !== ErrorType.none)
+            return setError(passwordValidation);
 
         setIsSubmitting(true);
 
@@ -65,7 +64,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
         {
             const result =await login(
             {
-                email: validEmail,
+                email: trimmedEmail,
                 password,
                 });
 
@@ -103,6 +102,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
                 placeholder="Enter email"
                 setter={setEmail}
                 id="email"
+                autoComplete="username"
             />
 
             <PasswordInput
@@ -160,13 +160,10 @@ export function TwoFactorForm({ challengeToken, onBack, replaceOnSuccess = false
         setError(ErrorType.none);
 
         const code = verificationCode.trim();
-        if (!code)
+        const codeValidation = twoFactorCodeError(code, useRecoveryCode);
+        if (codeValidation !== ErrorType.none)
         {
-            setError(
-                useRecoveryCode
-                    ? ErrorType.twoFactorRecoveryCodeRequired
-                    : ErrorType.twoFactorCodeRequired
-            );
+            setError(codeValidation);
             return;
         }
 
@@ -229,6 +226,8 @@ export function TwoFactorForm({ challengeToken, onBack, replaceOnSuccess = false
                 placeholder={useRecoveryCode ? "Enter recovery code" : "Enter authentication code"}
                 setter={setVerificationCode}
                 id={useRecoveryCode ? "recoveryCode" : "twoFactorCode"}
+                autoComplete={useRecoveryCode ? "off" : "one-time-code"}
+                maxLength={useRecoveryCode ? 64 : 6}
             />
 
             <MossButton
@@ -270,21 +269,21 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
             return;
         setError(ErrorType.none);
 
-        const emailResult: string | ErrorType = getValidEmail(email);
+        const trimmedEmail = email.trim();
+        const emailValidation = emailError(trimmedEmail);
 
-        if (isErrorType(emailResult))
-            return setError(emailResult);
+        if (emailValidation !== ErrorType.none)
+            return setError(emailValidation);
 
-        const validEmail = emailResult;
-        const usernameResult: string | ErrorType = getValidUsername(username);
+        const trimmedUsername = username.trim();
+        const usernameValidation = usernameError(trimmedUsername);
 
-        if (isErrorType(usernameResult))
-            return setError(usernameResult);
+        if (usernameValidation !== ErrorType.none)
+            return setError(usernameValidation);
 
-        const validUsername = usernameResult;
-
-        if (password.length < 8)
-            return setError(ErrorType.passwordTooShort);
+        const passwordValidation = passwordError(password, true);
+        if (passwordValidation !== ErrorType.none)
+            return setError(passwordValidation);
 
         if (password !== confirmPassword)
             return setError(ErrorType.passwordsDontMatch);
@@ -295,8 +294,8 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
         {
             const result = await register(
             {
-                email: validEmail,
-                username: validUsername,
+                email: trimmedEmail,
+                username: trimmedUsername,
                 password,
             });
 
@@ -334,6 +333,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 				placeholder="Enter email"
 				setter={setEmail}
 				id="newEmail"
+                autoComplete="email"
 			/>
 
             <TextInput
@@ -341,6 +341,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 				placeholder="Enter new username"
 				setter={setUsername}
 				id="newUsername"
+                autoComplete="username"
 			/>
 
 			<PasswordInput

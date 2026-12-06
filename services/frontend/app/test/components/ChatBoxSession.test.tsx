@@ -108,6 +108,43 @@ describe.each([
         return pending;
     }
 
+    it.each([
+        { draft: "x".repeat(2001), message: "Message is too long" },
+        { draft: "invalid\0message", message: "Message must contain text and no invalid characters" },
+    ])("rejects an invalid restored draft without sending or clearing it", async ({ draft, message }) =>
+    {
+        localStorage.setItem(getKey("1", target), draft);
+        await render();
+        await send();
+
+        expect(sendMock).not.toHaveBeenCalled();
+        expect(container.textContent).toContain(message);
+        expect(input().value).toBe(draft);
+        expect(localStorage.getItem(getKey("1", target))).toBe(draft);
+    });
+
+    it("sends on Enter but not while selecting an IME character or holding Shift", async () =>
+    {
+        sendMock.mockResolvedValue(undefined);
+        localStorage.setItem(getKey("1", target), "hello");
+        await render();
+
+        await act(async () => input().dispatchEvent(new KeyboardEvent("keydown", {
+            key: "Enter", bubbles: true, cancelable: true, isComposing: true,
+        })));
+        await act(async () => input().dispatchEvent(new KeyboardEvent("keydown", {
+            key: "Enter", bubbles: true, cancelable: true, shiftKey: true,
+        })));
+        expect(sendMock).not.toHaveBeenCalled();
+        expect(input().value).toBe("hello");
+
+        await act(async () => input().dispatchEvent(new KeyboardEvent("keydown", {
+            key: "Enter", bubbles: true, cancelable: true,
+        })));
+        expect(sendMock).toHaveBeenCalledExactlyOnceWith(target, "hello");
+        expect(input().value).toBe("");
+    });
+
     it("does not restore a failed send into another user's chat with the same target", async () =>
     {
         const pending = await startSend();
