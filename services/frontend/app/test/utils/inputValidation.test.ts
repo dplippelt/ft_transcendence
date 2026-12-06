@@ -17,18 +17,21 @@ describe("client-side input validation", () => {
     it("validates TOTP syntax and preserves the server's recovery-code contract", () => {
         expect(twoFactorCodeError("012345")).toBe(ErrorType.none);
         expect(twoFactorCodeError("12345")).toBe(ErrorType.invalidTwoFactorCode);
+        expect(twoFactorCodeError("1234567")).toBe(ErrorType.invalidTwoFactorCode);
+        expect(twoFactorCodeError("12345a")).toBe(ErrorType.invalidTwoFactorCode);
+        expect(twoFactorCodeError(" 012345 ".trim())).toBe(ErrorType.none);
         expect(twoFactorCodeError("１２３４５６")).toBe(ErrorType.invalidTwoFactorCode);
         expect(twoFactorCodeError("abcd efgh-jklm npqr", true)).toBe(ErrorType.none);
-        expect(twoFactorCodeError("   ", true)).toBe(ErrorType.twoFactorRecoveryCodeRequired);
+        expect(twoFactorCodeError("   ".trim(), true)).toBe(ErrorType.twoFactorRecoveryCodeRequired);
         expect(twoFactorCodeError("a".repeat(65), true)).toBe(ErrorType.invalidTwoFactorRecoveryCode);
     });
 
     it("validates display name limits after trimming without restricting Unicode names", () => {
-        expect(displayNameError("  ")).toBe(ErrorType.displayNameCannotBeEmpty);
+        expect(displayNameError("  ".trim())).toBe(ErrorType.displayNameCannotBeEmpty);
         expect(displayNameError("name\0")).toBe(ErrorType.displayNameInvalid);
         expect(displayNameError("😀".repeat(50))).toBe(ErrorType.none);
         expect(displayNameError("a".repeat(51))).toBe(ErrorType.displayNameTooLong);
-        expect(displayNameError("  Bell Wong  ")).toBe(ErrorType.none);
+        expect(displayNameError("  Bell Wong  ".trim())).toBe(ErrorType.none);
     });
 
     it("checks chat messages before sending", () => {

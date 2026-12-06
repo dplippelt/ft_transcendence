@@ -12,9 +12,9 @@ import { TextInput } from "../../components/TextInput";
 
 import { useAuth, useCurrentUser, } from "../../contexts/AuthContext";
 
-import { ErrorType, isErrorType, mapAuthApiError, } from "../../utils/errors";
+import { ErrorType, mapAuthApiError, } from "../../utils/errors";
 
-import { getValidUsername } from "../../utils/usernameCheck";
+import { usernameError } from "../../utils/inputValidation";
 import { RoutePath } from "../../utils/utils";
 
 interface CompleteProfileLocationState
@@ -52,18 +52,19 @@ export default function CompleteProfile()
             return;
 
         setError(ErrorType.none);
-        const result = getValidUsername(username);
+        const trimmedUsername = username.trim();
+        const validation = usernameError(trimmedUsername);
 
-        if (isErrorType(result))
+        if (validation !== ErrorType.none)
         {
-            setError(result);
+            setError(validation);
             return;
         }
         setIsSubmitting(true);
 
         try
         {
-            await updateProfile({ username: result, });
+            await updateProfile({ username: trimmedUsername, });
             navigate(destination, { replace: true, });
         }
         catch (error)

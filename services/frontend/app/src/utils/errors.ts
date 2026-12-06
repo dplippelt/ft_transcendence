@@ -104,12 +104,6 @@ export enum ErrorType
 }
 
 
-export function isErrorType(value: string | ErrorType,): value is ErrorType
-{
-    return typeof value === "number";
-}
-
-
 export function errorMsg(error: ErrorType): string
 {
     switch (error)

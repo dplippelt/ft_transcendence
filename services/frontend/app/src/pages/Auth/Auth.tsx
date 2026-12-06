@@ -7,12 +7,10 @@ import Page from "../../components/Page";
 import { useAuth } from "../../contexts/AuthContext";
 import ErrorText from "../../components/ErrorText";
 import { buildRoute, RouteParamKey, RouteParamValue, RoutePath } from "../../utils/utils";
-import { ErrorType, isErrorType, mapAuthApiError } from "../../utils/errors";
+import { ErrorType, mapAuthApiError } from "../../utils/errors";
 import { MossButton, TextButton } from "../../components/Buttons";
 import { PasswordInput, TextInput } from "../../components/TextInput";
-import { getValidUsername } from "../../utils/usernameCheck";
-import { getValidEmail } from "../../utils/emailCheck";
-import { passwordError, twoFactorCodeError } from "../../utils/inputValidation";
+import { emailError, usernameError, passwordError, twoFactorCodeError } from "../../utils/inputValidation";
 import GoogleCredentialButton from "../../components/GoogleCredentialButton";
 
 interface TwoFactorRequiredProps
@@ -79,16 +77,15 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 
         setError(ErrorType.none);
 
-        const emailResult = getValidEmail(email);
+        const trimmedEmail = email.trim();
+        const emailValidation = emailError(trimmedEmail);
 
-        if (isErrorType(emailResult))
-            return setError(emailResult);
+        if (emailValidation !== ErrorType.none)
+            return setError(emailValidation);
 
         const passwordValidation = passwordError(password);
         if (passwordValidation !== ErrorType.none)
             return setError(passwordValidation);
-
-        const validEmail = emailResult;
 
         setIsSubmitting(true);
 
@@ -96,7 +93,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
         {
             const result =await login(
             {
-                email: validEmail,
+                email: trimmedEmail,
                 password,
                 });
 
@@ -255,6 +252,7 @@ function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
                 setter={setVerificationCode}
                 id={useRecoveryCode ? "recoveryCode" : "twoFactorCode"}
                 autoComplete={useRecoveryCode ? "off" : "one-time-code"}
+                maxLength={useRecoveryCode ? 64 : 6}
             />
 
             <MossButton
@@ -295,18 +293,17 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
             return;
         setError(ErrorType.none);
 
-        const emailResult: string | ErrorType = getValidEmail(email);
+        const trimmedEmail = email.trim();
+        const emailValidation = emailError(trimmedEmail);
 
-        if (isErrorType(emailResult))
-            return setError(emailResult);
+        if (emailValidation !== ErrorType.none)
+            return setError(emailValidation);
 
-        const validEmail = emailResult;
-        const usernameResult: string | ErrorType = getValidUsername(username);
+        const trimmedUsername = username.trim();
+        const usernameValidation = usernameError(trimmedUsername);
 
-        if (isErrorType(usernameResult))
-            return setError(usernameResult);
-
-        const validUsername = usernameResult;
+        if (usernameValidation !== ErrorType.none)
+            return setError(usernameValidation);
 
         const passwordValidation = passwordError(password, true);
         if (passwordValidation !== ErrorType.none)
@@ -321,8 +318,8 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
         {
             const result = await register(
             {
-                email: validEmail,
-                username: validUsername,
+                email: trimmedEmail,
+                username: trimmedUsername,
                 password,
             });
 

@@ -1,14 +1,13 @@
 import { useState } from "react";
 import type React from "react";
 import { PopupType, } from "../../utils/utils";
-import { ErrorType, isErrorType, mapAuthApiError } from "../../utils/errors";
+import { ErrorType, mapAuthApiError } from "../../utils/errors";
 import styles from "./EditPopup.module.scss";
 import { PopupButtons } from "../../components/ButtonContainers";
 import ErrorText from "../../components/ErrorText";
 import { MossButton } from "../../components/Buttons";
 import { TextInput, PasswordInput } from "../../components/TextInput";
-import { avatarFileError, displayNameError, passwordError } from "../../utils/inputValidation";
-import { getValidUsername } from "../../utils/usernameCheck";
+import { avatarFileError, displayNameError, passwordError, usernameError } from "../../utils/inputValidation";
 import { useAuth, useCurrentUser } from "../../contexts/AuthContext";
 
 interface IEditPopup
@@ -134,17 +133,18 @@ function EditUsernameContent( { setPopupType } : IEditContent )
 
 		setError(ErrorType.none);
 
-		const result = getValidUsername(username);
+		const trimmedUsername = username.trim();
+		const validation = usernameError(trimmedUsername);
 
-		if (isErrorType(result))
-			return setError(result);
+		if (validation !== ErrorType.none)
+			return setError(validation);
 
 		setIsSubmitting(true);
 
 		try
 		{
 			await updateProfile({
-				username: result,
+				username: trimmedUsername,
 			});
 
 			setPopupType(PopupType.none);

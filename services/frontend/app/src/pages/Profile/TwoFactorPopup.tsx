@@ -344,6 +344,7 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
                         setter={setVerificationCode}
                         id="twoFactorManageCode"
                         autoComplete="one-time-code"
+                        maxLength={6}
                     />
     
                     <PopupButtons>
@@ -522,6 +523,7 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
                     setter={setVerificationCode}
                     id="twoFactorSetupCode"
                     autoComplete="one-time-code"
+                    maxLength={6}
                 />
             </div>
 

@@ -4,10 +4,9 @@ import { useNavigate } from "react-router-dom";
 import { PopupType, RoutePath } from "../../utils/utils";
 import {
 	ErrorType,
-	isErrorType,
 	mapLobbyApiError,
 } from "../../utils/errors";
-import { getValidLobbyName } from "../../utils/lobbyNameCheck";
+import { lobbyNameError } from "../../utils/inputValidation";
 
 import { useLobbies } from "../../contexts/LobbiesContext";
 
@@ -33,11 +32,12 @@ export default function CreateLobbyPopup( { setPopupType } : ICreateLobbyPopup )
     {
         if (isSubmitting)
             return;
-        const result = getValidLobbyName(lobbyname);
+        const trimmedLobbyName = lobbyname.trim();
+        const validation = lobbyNameError(trimmedLobbyName);
 
-        if (isErrorType(result))
+        if (validation !== ErrorType.none)
         {
-            setError(result);
+            setError(validation);
             return;
         }
 
@@ -45,7 +45,7 @@ export default function CreateLobbyPopup( { setPopupType } : ICreateLobbyPopup )
         setIsSubmitting(true);
         try
         {
-            const lobby = await createLobby(result);
+            const lobby = await createLobby(trimmedLobbyName);
 
             setPopupType(PopupType.none);
 

@@ -1,7 +1,53 @@
-import { ErrorType } from "./errors";
+import {
+    ErrorType,
+    MIN_USERNAME_LENGTH,
+    MAX_USERNAME_LENGTH,
+    MIN_LOBBY_NAME_LENGTH,
+    MAX_LOBBY_NAME_LENGTH,
+} from "./errors";
 
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 
+// Form handlers trim usernames, emails, lobby names, display names and codes
+// before validation and submit the same normalized values.
+export function usernameError(value: string): ErrorType
+{
+    if (!value)
+        return ErrorType.usernameCannotBeEmpty;
+    if (value.length < MIN_USERNAME_LENGTH || value.length > MAX_USERNAME_LENGTH)
+        return ErrorType.badUsernameLength;
+    if (!/^[a-zA-Z0-9_.-]+$/.test(value))
+        return ErrorType.usernameContainsInvalChars;
+    return ErrorType.none;
+}
+
+export function emailError(value: string): ErrorType
+{
+    if (!value)
+        return ErrorType.emailCannotBeEmpty;
+    if (value.includes("\0") || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+        return ErrorType.invalidEmail;
+
+    const [local, domain] = value.split("@");
+    if (local.startsWith(".") || local.endsWith(".") || local.includes("..") ||
+        domain.split(".").some(label => !label || label.startsWith("-") || label.endsWith("-")))
+        return ErrorType.invalidEmail;
+
+    return ErrorType.none;
+}
+
+export function lobbyNameError(value: string): ErrorType
+{
+    if (!value)
+        return ErrorType.lobbyNameCannotBeEmpty;
+    if (value.length < MIN_LOBBY_NAME_LENGTH || value.length > MAX_LOBBY_NAME_LENGTH)
+        return ErrorType.badLobbyNameLength;
+    if (!/^[ a-zA-Z0-9_.-]+$/.test(value))
+        return ErrorType.lobbyNameContainsInvalChars;
+    return ErrorType.none;
+}
+
+// Passwords must not be trimmed.
 export function passwordError(value: string, newPassword = false): ErrorType
 {
     if (!value)
@@ -13,23 +59,21 @@ export function passwordError(value: string, newPassword = false): ErrorType
 
 export function twoFactorCodeError(value: string, recovery = false): ErrorType
 {
-    const code = value.trim();
-    if (!code)
+    if (!value)
         return recovery ? ErrorType.twoFactorRecoveryCodeRequired : ErrorType.twoFactorCodeRequired;
     // The server already verifies and normalizes recovery codes.
     if (recovery)
-        return Array.from(code).length <= 64 ? ErrorType.none : ErrorType.invalidTwoFactorRecoveryCode;
-    return /^[0-9]{6}$/.test(code) ? ErrorType.none : ErrorType.invalidTwoFactorCode;
+        return Array.from(value).length <= 64 ? ErrorType.none : ErrorType.invalidTwoFactorRecoveryCode;
+    return /^[0-9]{6}$/.test(value) ? ErrorType.none : ErrorType.invalidTwoFactorCode;
 }
 
 export function displayNameError(value: string): ErrorType
 {
-    const name = value.trim();
-    if (!name)
+    if (!value)
         return ErrorType.displayNameCannotBeEmpty;
-    if (name.includes("\0"))
+    if (value.includes("\0"))
         return ErrorType.displayNameInvalid;
-    return Array.from(name).length > 50 ? ErrorType.displayNameTooLong : ErrorType.none;
+    return Array.from(value).length > 50 ? ErrorType.displayNameTooLong : ErrorType.none;
 }
 
 export function chatMessageError(value: string, maxLength: number): ErrorType
