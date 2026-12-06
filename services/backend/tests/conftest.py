@@ -81,6 +81,15 @@ def app(db, monkeypatch):
 
     monkeypatch.setattr(
         auth,
+        "_google_auth_rate_limiter",
+        FixedWindowLimiter(
+            auth.GOOGLE_AUTH_RATE_LIMIT_WINDOW,
+            auth.GOOGLE_AUTH_RATE_LIMIT_MAX,
+        ),
+    )
+
+    monkeypatch.setattr(
+        auth,
         "_register_rate_limiter",
         FixedWindowLimiter(
             auth.REGISTER_RATE_LIMIT_WINDOW,

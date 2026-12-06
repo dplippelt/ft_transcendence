@@ -156,7 +156,10 @@ class GameSimulation:
         if user_id not in self.players:
             self.players[user_id] = self.create_player()
 
-        self.players[user_id].state |= PlayerState.CONNECTED
+        player = self.players[user_id]
+        player.state |= PlayerState.CONNECTED
+        player.sequence = 0
+        self.player_actions.pop(user_id, None)
 
     def disconnect_player(self, user_id: int) -> None:
         if user_id not in self.players:

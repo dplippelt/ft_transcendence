@@ -1,4 +1,4 @@
-import { Navigate, useSearchParams, useNavigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { MenuTitle } from "../../components/PageTitle";
 import styles from "./Auth.module.scss";
@@ -11,51 +11,21 @@ import { ErrorType, mapAuthApiError } from "../../utils/errors";
 import { MossButton, TextButton } from "../../components/Buttons";
 import { PasswordInput, TextInput } from "../../components/TextInput";
 import { emailError, usernameError, passwordError, twoFactorCodeError } from "../../utils/inputValidation";
-import GoogleCredentialButton from "../../components/GoogleCredentialButton";
+import GoogleRedirectButton from "../../components/GoogleRedirectButton";
+
+function LegalNotice({ prefix }: { prefix: string })
+{
+    return (
+        <p className={styles.legalNotice}>
+            {prefix} you agree to our <Link className={styles.legalLink} to={RoutePath.terms}>Terms of Service</Link> and
+            acknowledge our <Link className={styles.legalLink} to={RoutePath.privacy}>Privacy Policy</Link>.
+        </p>
+    );
+}
 
 interface TwoFactorRequiredProps
 {
     onTwoFactorRequired: (challengeToken: string) => void;
-}
-
-interface GoogleAuthButtonProps extends TwoFactorRequiredProps
-{
-    setError: (error: ErrorType) => void;
-}
-
-function GoogleAuthButton({ setError, onTwoFactorRequired }: GoogleAuthButtonProps)
-{
-    const navigate = useNavigate();
-    const { loginWithGoogle } = useAuth();
-
-    async function handleCredential(credential: string)
-    {
-        try
-        {
-            setError(ErrorType.none);
-
-            const result = await loginWithGoogle(credential);
-
-            if (result.requiresTwoFactor)
-            {
-                onTwoFactorRequired(result.challengeToken);
-                return;
-            }
-
-            navigate(RoutePath.mainMenu);
-        }
-        catch (error)
-        {
-            setError(mapAuthApiError(error));
-        }
-    }
-
-    return (
-        <GoogleCredentialButton
-            onCredential={credential => void handleCredential(credential)}
-            onError={() => setError(ErrorType.googleLoginFailed)}
-        />
-    );
 }
 
 function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
@@ -64,6 +34,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 	const [password, setPassword] = useState<string>("");
     const [error, setError] = useState<ErrorType>(ErrorType.none);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+    const [googleBusy, setGoogleBusy] = useState(false);
 
     const navigate = useNavigate();
     const { login } = useAuth();
@@ -72,7 +43,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
     {
         event.preventDefault();
 
-        if (isSubmitting)
+        if (isSubmitting || googleBusy)
             return;
 
         setError(ErrorType.none);
@@ -145,12 +116,14 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
             <MossButton
                 label="Login"
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || googleBusy}
             />
-            <GoogleAuthButton setError={setError} onTwoFactorRequired={onTwoFactorRequired}/>
+            <GoogleRedirectButton purpose="login" onError={setError} disabled={isSubmitting} onBusyChange={setGoogleBusy}/>
+            <LegalNotice prefix="Continuing with Google may create an account. By doing so,"/>
 
             <TextButton
                 label="Don't have an account? Sign-up"
+                disabled={isSubmitting || googleBusy}
                 onClick={() =>
                     navigate(buildRoute(RoutePath.auth, { [RouteParamKey.mode]: RouteParamValue.signup }))
                 }
@@ -163,9 +136,11 @@ interface TwoFactorFormProps
 {
     challengeToken: string;
     onBack: () => void;
+    replaceOnSuccess?: boolean;
+    beforeSession?: () => void;
 }
 
-function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
+export function TwoFactorForm({ challengeToken, onBack, replaceOnSuccess = false, beforeSession }: TwoFactorFormProps)
 {
     const [verificationCode, setVerificationCode] = useState<string>("");
     const [useRecoveryCode, setUseRecoveryCode] = useState<boolean>(false);
@@ -197,11 +172,11 @@ function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
         try
         {
             if (useRecoveryCode)
-                await loginWithRecoveryCode(challengeToken, code);
+                await loginWithRecoveryCode(challengeToken, code, beforeSession);
             else
-                await loginWithTwoFactor(challengeToken, code);
+                await loginWithTwoFactor(challengeToken, code, beforeSession);
 
-            navigate(RoutePath.mainMenu);
+            navigate(RoutePath.mainMenu, { replace: replaceOnSuccess });
         }
         catch (error)
         {
@@ -282,6 +257,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
     const [confirmPassword, setConfirmPassword] = useState<string>("");
     const [error, setError] = useState<ErrorType>(ErrorType.none);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+    const [googleBusy, setGoogleBusy] = useState(false);
 
     const navigate = useNavigate();
     const { register } = useAuth();
@@ -289,7 +265,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
     async function signupCheck(event: React.FormEvent<HTMLFormElement>)
     {
         event.preventDefault();
-        if (isSubmitting)
+        if (isSubmitting || googleBusy)
             return;
         setError(ErrorType.none);
 
@@ -387,13 +363,15 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 			<MossButton
 				label="Sign-up"
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || googleBusy}
 			/>
 
-			<GoogleAuthButton setError={setError} onTwoFactorRequired={onTwoFactorRequired}/>
+			<GoogleRedirectButton purpose="login" onError={setError} disabled={isSubmitting} onBusyChange={setGoogleBusy}/>
+			<LegalNotice prefix="By creating an account,"/>
 
 			<TextButton
 				label="Already have an account? Login"
+                disabled={isSubmitting || googleBusy}
 				onClick={() =>
 					navigate(buildRoute(RoutePath.auth, { [RouteParamKey.mode]: RouteParamValue.login }))
 				}

@@ -1,0 +1,9 @@
+// Google's button is an iframe with a light color-scheme. The profile window
+// uses a dark color-scheme (from the scrollbar mixin), and when the two
+// differ the browser paints a white background behind the iframe. Matching the
+// iframe's scheme here keeps that background transparent.
+
+.googleButton
+{
+    color-scheme: light;
+}

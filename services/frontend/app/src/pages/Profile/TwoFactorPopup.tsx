@@ -8,7 +8,7 @@ import { PasswordInput, TextInput } from "../../components/TextInput";
 import { MossButton, TextButton, } from "../../components/Buttons";
 import { PopupButtons } from "../../components/ButtonContainers";
 import ErrorText from "../../components/ErrorText";
-import GoogleCredentialButton from "../../components/GoogleCredentialButton";
+import GoogleRedirectButton from "../../components/GoogleRedirectButton";
 
 import {
     useAuth,
@@ -29,6 +29,7 @@ import { PopupType } from "../../utils/utils";
 interface TwoFactorPopupProps
 {
     setPopupType: React.Dispatch<React.SetStateAction<PopupType>>;
+    initialProvisioningUri?: string;
 }
 
 type SetupStep =
@@ -36,7 +37,7 @@ type SetupStep =
     | "confirm"
     | "recovery";
 
-export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
+export default function TwoFactorPopup({ setPopupType, initialProvisioningUri = "" }: TwoFactorPopupProps)
 {
     const user = useCurrentUser();
     const {
@@ -45,13 +46,14 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
         disableTwoFactor,
         regenerateTwoFactorRecoveryCodes,
     } = useAuth();
-    const [step, setStep]  = useState<SetupStep>("reauthenticate");
+    const [step, setStep]  = useState<SetupStep>(initialProvisioningUri ? "confirm" : "reauthenticate");
     const [currentPassword, setCurrentPassword] = useState<string>("");
     const [verificationCode, setVerificationCode] = useState<string>("");
-    const [provisioningUri, setProvisioningUri] = useState<string>("");
+    const [provisioningUri, setProvisioningUri] = useState<string>(initialProvisioningUri);
     const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
     const [error, setError] = useState<ErrorType>(ErrorType.none);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+    const [googleBusy, setGoogleBusy] = useState(false);
     const [showManualKey, setShowManualKey] = useState<boolean>(false);
     const [secretCopied, setSecretCopied] = useState<boolean>(false);
     const [recoveryCodesRegenerated, setRecoveryCodesRegenerated] = useState<boolean>(false);
@@ -91,7 +93,7 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
 
     async function beginSetup(data: TwoFactorSetupRequest,)
     {
-        if (isSubmitting)
+        if (isSubmitting || googleBusy)
             return;
 
         setError(ErrorType.none);
@@ -425,11 +427,11 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
                 }
     
                 {hasGoogle &&
-                    <GoogleCredentialButton
-                        onCredential={credential =>
-                            void beginSetup({ google_credential: credential, })
-                        }
-                        onError={() => setError(ErrorType.googleLoginFailed)}
+                    <GoogleRedirectButton
+                        purpose="setup"
+                        onError={setError}
+                        disabled={isSubmitting}
+                        onBusyChange={setGoogleBusy}
                     />
                 }
     
@@ -442,14 +444,14 @@ export default function TwoFactorPopup({ setPopupType, }: TwoFactorPopupProps)
                                     : "Continue"
                             }
                             type="submit"
-                            disabled={isSubmitting}
+                            disabled={isSubmitting || googleBusy}
                         />
                     }
     
                     <MossButton
                         label="Back"
                         onClick={() => setPopupType(PopupType.none)}
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || googleBusy}
                     />
                 </PopupButtons>
             </form>

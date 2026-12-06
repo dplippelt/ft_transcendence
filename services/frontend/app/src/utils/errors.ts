@@ -342,10 +342,12 @@ export function mapAuthApiError(error: unknown): ErrorType
         case "REGISTRATION_FAILED":
             return ErrorType.registrationFailed;
         case "LOGIN_RATE_LIMIT_EXCEEDED":
+        case "GOOGLE_AUTH_RATE_LIMIT_EXCEEDED":
             return ErrorType.loginRateLimitExceeded;
         case "REGISTRATION_RATE_LIMIT_EXCEEDED":
             return ErrorType.registrationRateLimitExceeded;
         case "GOOGLE_NOT_CONFIGURED":
+        case "GOOGLE_AUTH_UNAVAILABLE":
             return ErrorType.googleLoginUnavailable;
         case "INVALID_GOOGLE_CREDENTIALS":
         case "GOOGLE_SUBJECT_MISSING":
