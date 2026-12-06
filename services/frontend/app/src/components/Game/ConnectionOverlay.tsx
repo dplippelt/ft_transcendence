@@ -1,15 +1,14 @@
 import { useNavigate } from "react-router-dom";
-import { ConnectionStatus } from "../../game/network/GameSocket";
 import { useAuth } from "../../contexts/AuthContext";
 import { useLobbies } from "../../contexts/LobbiesContext";
-import { RoutePath } from "../../utils/utils";
+import { GameConnectionStatus, RoutePath } from "../../utils/utils";
 import Popup from "../Popup";
 import { PopupButtons } from "../ButtonContainers";
 import { MossButton } from "../Buttons";
 
 interface IConnectionOverlay
 {
-    status: ConnectionStatus;
+    status: GameConnectionStatus;
 }
 
 export default function ConnectionOverlay({ status }: IConnectionOverlay)
@@ -18,10 +17,10 @@ export default function ConnectionOverlay({ status }: IConnectionOverlay)
     const { auth } = useAuth();
     const { lobbies } = useLobbies();
 
-    if ( status === ConnectionStatus.CONNECTED )
+    if ( status === GameConnectionStatus.connected )
         return null;
 
-    const message = status === ConnectionStatus.CONNECTING
+    const message = status === GameConnectionStatus.connecting
         ? "Connecting to the game..."
         : "Disconnected from the game.";
     

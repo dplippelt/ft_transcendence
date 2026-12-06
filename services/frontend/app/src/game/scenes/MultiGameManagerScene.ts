@@ -1,14 +1,8 @@
 import Phaser, { Scene } from "phaser";
 import GameSocket, { type SocketListener } from "../network/GameSocket";
 import MultiGameScene from "./MultiGameScene";
-import { GameEvent, GameState, RegistryKey, type GameURL } from "../../utils/utils";
-import {
-  ActionType,
-  Direction,
-  GameWsEvent,
-  type Action,
-  type GameSnapshot,
-} from "../network/IGameSocket";
+import { GameConnectionStatus, GameEvent, GameState, RegistryKey, type GameURL } from "../../utils/utils";
+import { ActionType, Direction, GameWsEvent, type Action, type GameSnapshot } from "../network/IGameSocket";
 import MultiCombatScene from "./MultiCombatScene";
 import { EventBus } from "../EventBus";
 import { CombatResult, type CombatState } from "../network/CombatTypes";
@@ -180,30 +174,30 @@ export class MultiGameManagerScene extends Scene {
   }
 
   private onOpen() {
-    EventBus.emit(GameEvent.connection, GameWsEvent.OPEN);
+    EventBus.emit(GameEvent.connection, GameConnectionStatus.connected);
   }
 
   private onConnecting() {
     this.resetGame();
-    EventBus.emit(GameEvent.connection, GameWsEvent.CONNECTING);
+    EventBus.emit(GameEvent.connection, GameConnectionStatus.connecting);
   }
 
   private onSocketDisconnected() {
     this.resetGame();
-    EventBus.emit(GameEvent.connection, GameWsEvent.DISCONNECTED);
+    EventBus.emit(GameEvent.connection, GameConnectionStatus.disconnected);
   }
 
   private resetGame() {
     if (this._combatScene) {
-        // stop() first: remove() only emits DESTROY, and MultiCombatScene removes its EventBus listeners on SHUTDOWN
-        this.scene.stop(this._combatScene);
-        this.scene.remove(this._combatScene);
-        this._combatScene = null;
+      // stop() first: remove() only emits DESTROY, and MultiCombatScene removes its EventBus listeners on SHUTDOWN
+      this.scene.stop(this._combatScene);
+      this.scene.remove(this._combatScene);
+      this._combatScene = null;
     }
     if (this._gameScene) {
-        this.scene.stop(this._gameScene);
-        this.scene.remove(this._gameScene);
-        this._gameScene = null;
+      this.scene.stop(this._gameScene);
+      this.scene.remove(this._gameScene);
+      this._gameScene = null;
     }
     this._combatId = null;
     this._fixedTimeStep = null;

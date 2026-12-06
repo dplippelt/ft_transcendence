@@ -143,6 +143,12 @@ export enum GameType {
   OnlineCoop = "online",
 }
 
+export enum GameConnectionStatus {
+    connected = "connected",
+    connecting = "connecting",
+    disconnected = "disconnected",
+}
+
 export enum RegistryKey {
   gameURL = "gameURL",
   fetchTicket = "fetchTicket",
