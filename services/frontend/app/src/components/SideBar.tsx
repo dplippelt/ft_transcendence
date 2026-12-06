@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { FriendButton, MossButton, OpenSideBarButton } from "./Buttons";
+import { FriendButton, OpenSideBarButton, RequestButton } from "./Buttons";
 import styles from "./SideBar.module.scss";
 import FriendsList from "./FriendsList";
 import ChatHistory from "./Chat/ChatHistory";
@@ -23,9 +23,23 @@ interface ISidePanel
 	setPopupType: React.Dispatch<React.SetStateAction<PopupType>>;
 }
 
-function FriendsListTitle()
+interface IFriendsListTitle
 {
-	return <div className={styles.friendsListTitle}>My Friends</div>
+	setPopupType: React.Dispatch<React.SetStateAction<PopupType>>;
+}
+
+function FriendsListTitle( { setPopupType } : IFriendsListTitle )
+{
+	const { incomingRequests } = useFriends();
+
+  return (
+		<div className={styles.friendsListTitleWrapper}>
+			<div className={styles.friendsListTitle}>My Friends</div>
+			<div className={styles.requestButton}>
+				<RequestButton requestCount={incomingRequests.length} onClick={() => setPopupType(PopupType.friendRequests)} />
+			</div>
+		</div>
+	);
 }
 
 function SidePanelToggle( { setCollapsed } : ISidePanelToggle )
@@ -48,9 +62,8 @@ function SidePanelToggle( { setCollapsed } : ISidePanelToggle )
 
 function SidePanel( { setPopupType } : ISidePanel )
 {
-	const { friends, activeFriendID, setActiveFriendID, incomingRequests } = useFriends();
+	const { friends, activeFriendID, setActiveFriendID } = useFriends();
 	const activeFriend = activeFriendID ? friends[activeFriendID] : undefined;
-	const requestCount = incomingRequests.length;
 
 	function handleOpenChat( userID: string )
 	{
@@ -59,24 +72,25 @@ function SidePanel( { setPopupType } : ISidePanel )
 
 	return (
 		<div className={styles.friendsPanel}>
-			{ !(activeFriend && activeFriendID) && <FriendsListTitle /> }
-			<MossButton label={requestCount ? `Requests (${requestCount})` : "Requests"} onClick={ () => setPopupType(PopupType.friendRequests) } />
+			{ !(activeFriend && activeFriendID) && <FriendsListTitle setPopupType={setPopupType} /> }
 			{ activeFriend && activeFriendID
 				? <>
 					<ChatTitleSideBar activeFriendID={activeFriendID} activeFriend={activeFriend} />
 					<ChatHistory />
 					<ChatBox />
 				  </>
-				: <FriendsList>
-					{ (friendID, username, avatar, isOnline) =>
-						<FriendButton
-							username={username}
-							friendID={friendID}
-							avatar={avatar}
-							isOnline={isOnline}
-							panel={true}
-							onClick={ () => handleOpenChat(friendID) } /> }
-				  </FriendsList> }
+				: <>
+            <FriendsList>
+            { (friendID, username, avatar, isOnline) =>
+              <FriendButton
+                username={username}
+                friendID={friendID}
+                avatar={avatar}
+                isOnline={isOnline}
+                panel={true}
+                onClick={ () => handleOpenChat(friendID) } /> }
+            </FriendsList>
+          </> }
 		</div>
 	);
 }
