@@ -10,7 +10,10 @@ import { buildRoute, DEFAULT_OPS_MASK, GameType, getPathToGame, RouteParamKey, R
 function GameDescription()
 {
 	return (
-		<div className={styles.gameDescription}>Short game description, similar to short Steam game descriptions on store pages.</div>
+		<div className={styles.gameDescription}>
+			Fight your way to the bottom of the dungeon in this card-based dungeon crawler, where every attack is an equation.
+			Brave the depths alone, or team up with a friend in local or online co-op.
+		</div>
 	)
 }
 
