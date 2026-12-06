@@ -99,7 +99,7 @@ class Dungeon:
         )
         physics_world.add_body(self.exit_door)
 
-    # TODO: invoke this function when all enemies are defeated
+    # TODO: invoke this function when all enemies are defeated (next PR)
     def unlock_door_passage(self, physics_world: PhysicsWorld) -> None:
         if self.exit_door is None:
             return
