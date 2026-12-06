@@ -1,5 +1,5 @@
-from sqlalchemy.orm import Session
 from sqlalchemy import func
+from sqlalchemy.orm import Session
 
 from app.core.exceptions import ErrorCode, bad_request
 from app.db.utils import commit_or_bad_request
