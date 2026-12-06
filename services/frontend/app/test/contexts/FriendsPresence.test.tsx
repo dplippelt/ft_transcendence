@@ -772,7 +772,8 @@ describe("Friends presence", () =>
         expect(requestsDialog()).toBeNull();
 
         await act(async () => { toggle().click(); });
-        await act(async () => { button("Requests (2)").click(); });
+        expect(button("Open friend requests").textContent).toBe("2");
+        await act(async () => { button("Open friend requests").click(); });
         expect(requestsDialog()?.textContent).toContain("Friend Requests");
         expect(requestsDialog()?.textContent).toContain("user3");
         expect(toggle().textContent).toBe("2");
@@ -793,7 +794,7 @@ describe("Friends presence", () =>
 
         await act(async () => { button("Close friend requests").click(); });
         expect(requestsDialog()).toBeNull();
-        expect(button("Requests")).not.toBeNull();
+        expect(button("Open friend requests")).not.toBeNull();
     });
 
     it("updates both snapshots on acceptance and remote friendship removal", async () =>

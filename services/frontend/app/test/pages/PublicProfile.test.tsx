@@ -22,6 +22,10 @@ const mocks = vi.hoisted(() => ({
     friends: {} as Record<string, IFriendData>,
     incomingRequests: [] as IFriendRequestData[],
     outgoingRequests: [] as IFriendRequestData[],
+    selectedFriendID: undefined as string | undefined,
+    setSelectedFriendID: vi.fn(),
+    addFriend: vi.fn(),
+    removeFriend: vi.fn(),
 }));
 
 vi.mock("../../src/api/usersApi", () => ({
@@ -39,6 +43,10 @@ vi.mock("../../src/contexts/FriendsContext", () => ({
         friends: mocks.friends,
         incomingRequests: mocks.incomingRequests,
         outgoingRequests: mocks.outgoingRequests,
+        selectedFriendID: mocks.selectedFriendID,
+        setSelectedFriendID: mocks.setSelectedFriendID,
+        addFriend: mocks.addFriend,
+        removeFriend: mocks.removeFriend,
     }),
 }));
 
@@ -52,6 +60,9 @@ vi.mock("../../src/contexts/WebSocketContext", () => ({
 // The page itself is under test; shared navigation and chat dependencies are not.
 vi.mock("../../src/components/Buttons", () => ({
     BackButton: () => <button type="button">Back</button>,
+    AddFriendButton: ({ onClick }: { onClick: () => void }) => <button type="button" onClick={onClick}>Add friend</button>,
+    RemoveFriendButton: ({ onClick }: { onClick: () => void }) => <button type="button" onClick={onClick}>Remove friend</button>,
+    MossButton: ({ label, onClick }: { label: string; onClick: () => void }) => <button type="button" onClick={onClick}>{label}</button>,
 }));
 
 vi.mock("../../src/components/SideBar", () => ({
@@ -79,6 +90,11 @@ describe("PublicProfile", () =>
         {
             messageHandlers.get("public_profile_changed")?.({ type: "public_profile_changed", user_id: userID });
         });
+    }
+
+    function button(label: string)
+    {
+        return Array.from(container.querySelectorAll("button")).find(element => element.textContent === label)!;
     }
 
     async function reconnect()
@@ -136,6 +152,10 @@ describe("PublicProfile", () =>
             return () => { openHandlers.delete(handler); };
         });
         mocks.friends = {};
+        mocks.selectedFriendID = undefined;
+        mocks.setSelectedFriendID.mockReset().mockImplementation(id => { mocks.selectedFriendID = id; });
+        mocks.addFriend.mockReset().mockResolvedValue(undefined);
+        mocks.removeFriend.mockReset().mockResolvedValue(undefined);
         mocks.incomingRequests = [];
         mocks.outgoingRequests = [];
         vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -331,5 +351,29 @@ describe("PublicProfile", () =>
         await act(async () => { resolve(player); });
         expect(container.textContent).toContain("Carol");
         expect(container.textContent).not.toContain("Bob");
+    });
+
+    it("asks for confirmation before sending a friend request", async () =>
+    {
+        await render("/profile/bob");
+        await act(async () => { button("Add friend").click(); });
+        expect(container.textContent).toContain("Send bob a friend request?");
+
+        await act(async () => { button("Send").click(); });
+        expect(mocks.addFriend).toHaveBeenCalledExactlyOnceWith("bob");
+        expect(container.textContent).not.toContain("Send bob a friend request?");
+    });
+
+    it("removes a friend after confirmation", async () =>
+    {
+        mocks.friends = { "2": { username: "bob", avatar: "avatar.png", isOnline: true } };
+        await render("/profile/bob");
+        await act(async () => { button("Remove friend").click(); });
+        expect(mocks.setSelectedFriendID).toHaveBeenCalledWith("2");
+        expect(container.textContent).toContain("Are you sure you want to remove bob from your friends list?");
+
+        await act(async () => { button("Remove").click(); });
+        expect(mocks.removeFriend).toHaveBeenCalledExactlyOnceWith("2");
+        expect(container.textContent).not.toContain("Are you sure");
     });
 });

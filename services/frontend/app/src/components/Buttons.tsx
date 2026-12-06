@@ -228,6 +228,15 @@ export function RemoveFriendButton( { onClick } : IActionButton )
 	);
 }
 
+export function AddFriendButton( { onClick } : IActionButton )
+{
+	return (
+		<button className={styles.actionButton} type="button" aria-label="Add user to friends" title="Add user to friends" onClick={onClick}>
+			<UserPlus size={20} />
+		</button>
+	);
+}
+
 export function OpenSideBarButton( { hasNewMsg, requestCount, onClick } : IOpenSideBarButton )
 {
 	const label = "Toggle chat side bar" + (hasNewMsg ? ", unread chat messages" : "") +

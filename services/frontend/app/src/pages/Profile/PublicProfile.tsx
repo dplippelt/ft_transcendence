@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { generatePath, Navigate, useNavigate, useParams } from "react-router-dom";
 import { getUserProfile, getUserProfileByUsername } from "../../api/usersApi";
 import type { PublicUser } from "../../api/friendsApi";
@@ -6,17 +6,20 @@ import { ApiError } from "../../api/http";
 import { useAuth, useCurrentUser } from "../../contexts/AuthContext";
 import { useFriends } from "../../contexts/FriendsContext";
 import { useWebSocket } from "../../contexts/WebSocketContext";
-import { AvatarSize, RoutePath } from "../../utils/utils";
+import { AvatarSize, PopupType, RoutePath } from "../../utils/utils";
 import Avatar from "../../components/Avatar";
 import Background from "../../components/Background";
 import { BottomButtons } from "../../components/ButtonContainers";
-import { BackButton } from "../../components/Buttons";
+import { AddFriendButton, BackButton, RemoveFriendButton } from "../../components/Buttons";
 import Page from "../../components/Page";
 import { MenuTitle } from "../../components/PageTitle";
 import noAvatar from "../../assets/no_avatar.png";
 import sharedStyle from "./Tab.module.scss";
 import styles from "./PublicProfile.module.scss";
 import SideBar from "../../components/SideBar";
+import Popup from "../../components/Popup";
+import ConfirmAddFriendPopup from "../Friends/ConfirmAddFriendPopup";
+import RemoveFriendPopup from "../Friends/RemoveFriendPopup";
 
 interface IProfileResult
 {
@@ -24,6 +27,33 @@ interface IProfileResult
     viewerID: number;
     user?: PublicUser;
     error?: string;
+}
+
+interface IFriendShip
+{
+  friendID: string;
+  getFriendshipStatus: () => string;
+  setPopupType: React.Dispatch<React.SetStateAction<PopupType>>;
+}
+
+function Friendship( { friendID, getFriendshipStatus, setPopupType } : IFriendShip )
+{
+  const { setSelectedFriendID } = useFriends();
+  const friendshipStatus = getFriendshipStatus();
+
+  function handleRemoveFriend()
+  {
+    setSelectedFriendID(friendID);
+    setPopupType(PopupType.removeFriend);
+  }
+
+  return (
+    <div className={styles.friendship}>
+      <div className={sharedStyle.textInfo}>{friendshipStatus}</div>
+      { friendshipStatus === "Friends" && <RemoveFriendButton onClick={handleRemoveFriend} /> }
+      { friendshipStatus === "Not friends" && <AddFriendButton onClick={ () => setPopupType(PopupType.addFriend) } /> }
+    </div>
+  );
 }
 
 export default function PublicProfile()
@@ -35,6 +65,7 @@ export default function PublicProfile()
     const { friends, incomingRequests, outgoingRequests } = useFriends();
     const { subscribe, subscribeOpen } = useWebSocket();
     const [result, setResult] = useState<IProfileResult | null>(null);
+    const [popupType, setPopupType] = useState<PopupType>(PopupType.none);
 
     const validUsername = Boolean(username && /^[a-zA-Z0-9_.-]{3,50}$/.test(username));
 
@@ -127,11 +158,13 @@ export default function PublicProfile()
                             <div className={sharedStyle.profileLabel}>Display name:</div>
                             <div className={sharedStyle.textInfo}>{user.display_name ?? "Not set"}</div>
                             <div className={sharedStyle.profileLabel}>Friendship:</div>
-                            <div className={sharedStyle.textInfo}>{getFriendshipStatus()}</div>
+                            <Friendship friendID={String(user.id)} getFriendshipStatus={getFriendshipStatus} setPopupType={setPopupType} />
                             { friends[String(user.id)] && <>
                                 <div className={sharedStyle.profileLabel}>Status:</div>
                                 <div className={sharedStyle.textInfo}>{friends[String(user.id)].isOnline ? "Online" : "Offline"}</div>
                               </> }
+                            { popupType === PopupType.addFriend && user.username && <Popup> <ConfirmAddFriendPopup username={user.username} setPopupType={setPopupType} /> </Popup> }
+                            { popupType === PopupType.removeFriend && <Popup> <RemoveFriendPopup setPopupType={setPopupType} /> </Popup> }
                         </div>
                     }
                 </div>
