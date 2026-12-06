@@ -43,7 +43,7 @@ function Buttons( { loggedIn, gameResult, cleanupGame } :IButtons )
 	return (
 		<MenuButtons>
 			<MenuButton label={againText} onClick={startNewGame} />
-			<MenuButton label="Exit game" onClick={exitGame} />
+			<MenuButton label={ loggedIn ? "Return to main menu" : "Exit game" } onClick={exitGame} />
 		</MenuButtons>
 	);
 }
