@@ -63,8 +63,8 @@ class PlayerAction(BaseModel):
 
 
 class Entity(BaseModel):
-    x: int
-    y: int
+    x: float
+    y: float
 
 
 class Player(Entity):
@@ -80,14 +80,26 @@ class Enemy(Entity):
     fsm_state: EnemyFSMState
 
 
+class DungeonConfigState(BaseModel):
+    room_count: tuple[int, int]
+    room_width: tuple[int, int]
+    room_height: tuple[int, int]
+    door_count: tuple[int, int]
+
+
+class GameSceneState(BaseModel):
+    dungeon_seed: int
+    dungeon_config: DungeonConfigState
+    enemies: list[Enemy]
+
+
 class GameSnapshot(BaseModel):
     type: Literal["game.snapshot"]
     game_id: str
     ticks_per_second: int
     tick_id: int
     state: GameState
-    dungeon_seed: int
-    user_player_id: int
     players: list[Player]
-    enemies: list[Enemy]
+    user_player_id: int
+    game_scene: GameSceneState
     combat: list[combat.CombatState]
