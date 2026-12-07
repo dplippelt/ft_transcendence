@@ -195,6 +195,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
     const inviteRevisionsRef = useRef<Record<LobbyID, number>>({});
     const nextRefreshIDRef = useRef(0);
     const lastAppliedRefreshIDRef = useRef(0);
+    const lobbiesRef = useLatestRef(lobbies);
 
     const markLobbyChanged = useCallback((lobbyID: LobbyID) =>
     {
@@ -484,14 +485,24 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         if (!accessToken)
             throw new Error("No authenticated session");
 
+        const session = sessionRef.current;
+        const startedAt = lobbyVersionRef.current;
         const lobbyGame = await getLobbyGameRequest(Number(lobbyId), accessToken);
 
+        const isStillMember = lobbiesRef.current[lobbyId]?.members.some(
+            member => member.user.id === auth.user?.id
+        ) ?? false;
+
+        if (session !== sessionRef.current ||
+            startedAt < lastLobbySwitchVersionRef.current ||
+            !isStillMember)
+            return;
         setStartedMultiGame({
             lobbyId: lobbyId,
             gameSessionId: lobbyGame.game_session_id,
         });
 
-    },[auth.accessToken]);
+    },[auth.accessToken, auth.user?.id, lobbiesRef]);
 
     const getChatHistory = useCallback((lobbyID: LobbyID): ILobbyMessageResponse[] | undefined =>
     {
