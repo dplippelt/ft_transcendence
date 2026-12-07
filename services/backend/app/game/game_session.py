@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from asyncio.exceptions import CancelledError
+from collections.abc import Awaitable, Callable
 from enum import Enum, StrEnum, auto
 from time import monotonic
 
@@ -46,6 +47,7 @@ class GameSession:
         self.task: asyncio.Task[None] | None = None
         self.lock: asyncio.Lock = asyncio.Lock()
         self.time_since_last_action: float = monotonic()
+        self.on_removed: Callable[[], Awaitable[None]] | None = None
 
     def start(self):
         if self.task:
@@ -71,10 +73,13 @@ class GameSession:
 
     # TODO: Support spectators
     async def join(self, user_id: int, socket: WebSocket) -> JoinStatus:
-        if self.allowed_user_list is not None and user_id not in self.allowed_user_list:
-            return JoinStatus.GAME_NOT_JOINED
-
         async with self.lock:
+            if self.is_over():
+                return JoinStatus.GAME_NOT_FOUND
+
+            if self.allowed_user_list is not None and user_id not in self.allowed_user_list:
+                return JoinStatus.GAME_NOT_JOINED
+
             is_connected: bool = await self.connection_manager.accept_connection(user_id, socket)
             if not is_connected:
                 return JoinStatus.GAME_FAILED_TO_CONNECT

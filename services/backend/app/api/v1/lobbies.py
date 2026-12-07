@@ -19,7 +19,9 @@ from app.services.lobby_notification_service import (
     notify_game_start,
     notify_invite,
     notify_lobby_closed,
+    notify_lobby_game_state,
     notify_lobby_updated,
+    notify_lobby_updated_in_async,
     notify_other_members,
 )
 from app.services.lobby_service import (
@@ -155,13 +157,16 @@ def invite(
 
 @router.post("/{lobby_id}/start", response_model=LobbyGameResponse, status_code=status.HTTP_201_CREATED)
 async def start_game(lobby_id: ResourceId, current_user: CompletedUser):
-    user_ids, game_session = await start_game_session(current_user, lobby_id)
+    async def on_ended():
+        await notify_lobby_game_state(lobby_id)
+
+    user_ids, game_session = await start_game_session(current_user, lobby_id, on_ended)
 
     await notify_game_start(user_ids, lobby_id, game_session)
 
     lobby = await asyncio.to_thread(load_lobby, lobby_id)
     if lobby is not None:
-        notify_lobby_updated(lobby)
+        await notify_lobby_updated_in_async(lobby)
 
     return LobbyGameResponse(game_session_id=game_session.id)
 
