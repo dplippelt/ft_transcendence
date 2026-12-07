@@ -42,8 +42,7 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   private connectAttempt: number = 0;
   private nextSequence: number = 1;
   private watchdog: number | null = null;
-  lastSentAt: number = 0;
-  lastMessageAt: number = 0;
+  private lastMessageAt: number = 0;
 
   constructor(gameId: string, fetchTicket: () => Promise<string>) {
     super();
@@ -142,7 +141,6 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
         action: action,
       }),
     );
-    this.lastSentAt = performance.now();
     return seq;
   }
 
@@ -223,7 +221,7 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   }
 
   private stopWatchdog() {
-    if (this.watchdog != null) {
+    if (this.watchdog !== null) {
       window.clearInterval(this.watchdog);
       this.watchdog = null;
     }
