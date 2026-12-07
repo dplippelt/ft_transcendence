@@ -4,7 +4,7 @@ from asyncio.exceptions import CancelledError
 from enum import Enum, StrEnum, auto
 from time import monotonic
 
-from fastapi import WebSocket
+from fastapi import WebSocket, status
 
 from app.schemas.game import GameSnapshot, PlayerAction
 
@@ -105,7 +105,7 @@ class GameSession:
         async with self.lock:
             if self.allowed_user_list is not None:
                 self.allowed_user_list.discard(user_id)
-            await self.connection_manager.close_connection(user_id, reason="Left the game")
+            await self.connection_manager.close_connection(user_id, code=status.WS_1000_NORMAL_CLOSURE, reason="Left the game")
             self.game.remove_player(user_id)
 
             if self.connection_manager.is_empty():
