@@ -1,4 +1,5 @@
 import { createContext } from "react";
+import type { GameType } from "../utils/utils";
 
-// A live check, rather than a second copy of the Phaser instance state.
-export const ActiveGameContext = createContext<() => boolean>(() => false);
+// Without a type, callers (e.g. Google redirect) still check for any game.
+export const ActiveGameContext = createContext<(gameType?: GameType) => boolean>(() => false);
