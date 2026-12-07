@@ -30,6 +30,16 @@ def notify_lobby_updated(lobby: Lobby) -> None:
     if payload is not None:
         connection_manager.notify_all(payload)
 
+async def notify_lobby_updated_in_async(lobby: Lobby) -> None:
+    payload = connection_manager.build_payload_safely(
+        "lobby_updated",
+        lambda: {
+            "lobby": to_lobby_response(lobby).model_dump(mode="json"),
+        },
+    )
+
+    if payload is not None:
+        await connection_manager.send_to_all(payload)
 
 def notify_lobby_member_updated(db: Session, user_id: int) -> None:
     # Profile changes are already committed. Notification failures must not
