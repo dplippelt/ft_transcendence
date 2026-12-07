@@ -622,9 +622,16 @@ def invite_friend_to_lobby(db: Session, user: User, lobby_id: int, friend_id: in
     return lobby, invitation
 
 
-def get_user_ids_in_a_lobby(user: User, lobby_id: int) -> list[int]:
+def _register_game_session(user: User, lobby_id: int, session: GameSession) -> list[int]:
     with SessionLocal() as db:
-        get_lobby_or_404(db, lobby_id);
+        # Locks the lobby row in the same manner as join, leave and switch do
+        lobby = db.query(Lobby).filter(Lobby.id == lobby_id).with_for_update().first()
+
+        if lobby is None:
+            raise not_found("Lobby not found.", code=ErrorCode.LOBBY_NOT_FOUND)
+
+        if lobby_id in _active_lobbies:
+            raise forbidden("Lobby already runs a game session.", code=ErrorCode.LOBBY_ALREADY_RUNS_GAME_SESSION)
 
         host = get_member(db, lobby_id, user.id)
         if host is None:
@@ -639,18 +646,23 @@ def get_user_ids_in_a_lobby(user: User, lobby_id: int) -> list[int]:
 
         user_ids.append(host.user_id)
 
+        session.allowed_user_list = set(user_ids)
+        _active_lobbies[lobby_id] = session
+        # Nothing was changed: committing only releases the lock
+        db.commit()
         return user_ids
 
 
 async def start_game_session(user: User, lobby_id: int) -> tuple[list[int], GameSession]:
-    user_ids = await asyncio.to_thread(get_user_ids_in_a_lobby, user, lobby_id)
+    game_session = game_session_manager.create(set())
 
-    if lobby_id in _active_lobbies:
-        raise forbidden("Lobby already runs a game session.", code=ErrorCode.LOBBY_ALREADY_RUNS_GAME_SESSION)
-
-    game_session = game_session_manager.create(set(user_ids))
-
-    _active_lobbies[lobby_id] = game_session
+    try:
+        user_ids = await asyncio.to_thread(_register_game_session, user, lobby_id, game_session)
+    except Exception:
+        if _active_lobbies.get(lobby_id) is game_session:
+            del _active_lobbies[lobby_id]
+        await game_session_manager.remove_session(game_session.id)
+        raise
 
     return (user_ids, game_session)
 
