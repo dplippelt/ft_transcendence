@@ -38,15 +38,15 @@ export class MultiGameManagerScene extends Scene {
   init() {
     const gameURL = this.registry.get(RegistryKey.gameURL) as GameURL;
     const sessionId = gameURL.sessionId!;
-    const userId = this.registry.get(RegistryKey.userId) as number;
+    const fetchTicket = this.registry.get(RegistryKey.fetchTicket) as () => Promise<string>;
 
-    this._gameSocket = new GameSocket(userId, sessionId);
-    if (this._gameSocket) {
-      const listeners = this.activateGameSocketListeners(this._gameSocket);
-      this.events.once(Phaser.Scenes.Events.DESTROY, () => {
-        this.removeGameSocket(this._gameSocket!, listeners);
-      });
-    }
+    const socket = new GameSocket(sessionId);
+    this._gameSocket = socket;
+    const listeners = this.activateGameSocketListeners(socket);
+    this.events.once(Phaser.Scenes.Events.DESTROY, () => {
+      this.removeGameSocket(socket, listeners);
+    });
+    void socket.connect(fetchTicket);
   }
 
   private activateGameSocketListeners(socket: GameSocket) {
