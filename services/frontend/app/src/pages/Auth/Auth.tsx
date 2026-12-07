@@ -1,4 +1,4 @@
-import { Navigate, useSearchParams, useNavigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { MenuTitle } from "../../components/PageTitle";
 import styles from "./Auth.module.scss";
@@ -7,56 +7,25 @@ import Page from "../../components/Page";
 import { useAuth } from "../../contexts/AuthContext";
 import ErrorText from "../../components/ErrorText";
 import { buildRoute, RouteParamKey, RouteParamValue, RoutePath } from "../../utils/utils";
-import { ErrorType, isErrorType, mapAuthApiError } from "../../utils/errors";
+import { ErrorType, mapAuthApiError } from "../../utils/errors";
 import { MossButton, TextButton } from "../../components/Buttons";
 import { PasswordInput, TextInput } from "../../components/TextInput";
-import { getValidUsername } from "../../utils/usernameCheck";
-import { getValidEmail } from "../../utils/emailCheck";
-import GoogleCredentialButton from "../../components/GoogleCredentialButton";
+import { emailError, usernameError, passwordError, twoFactorCodeError } from "../../utils/inputValidation";
+import GoogleRedirectButton from "../../components/GoogleRedirectButton";
+
+function LegalNotice({ prefix }: { prefix: string })
+{
+    return (
+        <p className={styles.legalNotice}>
+            {prefix} you agree to our <Link className={styles.legalLink} to={RoutePath.terms}>Terms of Service</Link> and
+            acknowledge our <Link className={styles.legalLink} to={RoutePath.privacy}>Privacy Policy</Link>.
+        </p>
+    );
+}
 
 interface TwoFactorRequiredProps
 {
     onTwoFactorRequired: (challengeToken: string) => void;
-}
-
-interface GoogleAuthButtonProps extends TwoFactorRequiredProps
-{
-    setError: (error: ErrorType) => void;
-}
-
-function GoogleAuthButton({ setError, onTwoFactorRequired }: GoogleAuthButtonProps)
-{
-    const navigate = useNavigate();
-    const { loginWithGoogle } = useAuth();
-
-    async function handleCredential(credential: string)
-    {
-        try
-        {
-            setError(ErrorType.none);
-
-            const result = await loginWithGoogle(credential);
-
-            if (result.requiresTwoFactor)
-            {
-                onTwoFactorRequired(result.challengeToken);
-                return;
-            }
-
-            navigate(RoutePath.mainMenu);
-        }
-        catch (error)
-        {
-            setError(mapAuthApiError(error));
-        }
-    }
-
-    return (
-        <GoogleCredentialButton
-            onCredential={credential => void handleCredential(credential)}
-            onError={() => setError(ErrorType.googleLoginFailed)}
-        />
-    );
 }
 
 function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
@@ -65,6 +34,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 	const [password, setPassword] = useState<string>("");
     const [error, setError] = useState<ErrorType>(ErrorType.none);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+    const [googleBusy, setGoogleBusy] = useState(false);
 
     const navigate = useNavigate();
     const { login } = useAuth();
@@ -73,20 +43,20 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
     {
         event.preventDefault();
 
-        if (isSubmitting)
+        if (isSubmitting || googleBusy)
             return;
 
         setError(ErrorType.none);
 
-        const emailResult = getValidEmail(email);
+        const trimmedEmail = email.trim();
+        const emailValidation = emailError(trimmedEmail);
 
-        if (isErrorType(emailResult))
-            return setError(emailResult);
+        if (emailValidation !== ErrorType.none)
+            return setError(emailValidation);
 
-        if (password.length === 0)
-            return setError(ErrorType.passwordCannotBeEmpty);
-
-        const validEmail = emailResult;
+        const passwordValidation = passwordError(password);
+        if (passwordValidation !== ErrorType.none)
+            return setError(passwordValidation);
 
         setIsSubmitting(true);
 
@@ -94,7 +64,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
         {
             const result =await login(
             {
-                email: validEmail,
+                email: trimmedEmail,
                 password,
                 });
 
@@ -132,6 +102,7 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
                 placeholder="Enter email"
                 setter={setEmail}
                 id="email"
+                autoComplete="username"
             />
 
             <PasswordInput
@@ -145,12 +116,14 @@ function LoginForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
             <MossButton
                 label="Login"
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || googleBusy}
             />
-            <GoogleAuthButton setError={setError} onTwoFactorRequired={onTwoFactorRequired}/>
+            <GoogleRedirectButton purpose="login" onError={setError} disabled={isSubmitting} onBusyChange={setGoogleBusy}/>
+            <LegalNotice prefix="Continuing with Google may create an account. By doing so,"/>
 
             <TextButton
                 label="Don't have an account? Sign-up"
+                disabled={isSubmitting || googleBusy}
                 onClick={() =>
                     navigate(buildRoute(RoutePath.auth, { [RouteParamKey.mode]: RouteParamValue.signup }))
                 }
@@ -163,9 +136,11 @@ interface TwoFactorFormProps
 {
     challengeToken: string;
     onBack: () => void;
+    replaceOnSuccess?: boolean;
+    beforeSession?: () => void;
 }
 
-function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
+export function TwoFactorForm({ challengeToken, onBack, replaceOnSuccess = false, beforeSession }: TwoFactorFormProps)
 {
     const [verificationCode, setVerificationCode] = useState<string>("");
     const [useRecoveryCode, setUseRecoveryCode] = useState<boolean>(false);
@@ -185,13 +160,10 @@ function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
         setError(ErrorType.none);
 
         const code = verificationCode.trim();
-        if (!code)
+        const codeValidation = twoFactorCodeError(code, useRecoveryCode);
+        if (codeValidation !== ErrorType.none)
         {
-            setError(
-                useRecoveryCode
-                    ? ErrorType.twoFactorRecoveryCodeRequired
-                    : ErrorType.twoFactorCodeRequired
-            );
+            setError(codeValidation);
             return;
         }
 
@@ -200,11 +172,11 @@ function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
         try
         {
             if (useRecoveryCode)
-                await loginWithRecoveryCode(challengeToken, code);
+                await loginWithRecoveryCode(challengeToken, code, beforeSession);
             else
-                await loginWithTwoFactor(challengeToken, code);
+                await loginWithTwoFactor(challengeToken, code, beforeSession);
 
-            navigate(RoutePath.mainMenu);
+            navigate(RoutePath.mainMenu, { replace: replaceOnSuccess });
         }
         catch (error)
         {
@@ -254,6 +226,8 @@ function TwoFactorForm({ challengeToken, onBack }: TwoFactorFormProps)
                 placeholder={useRecoveryCode ? "Enter recovery code" : "Enter authentication code"}
                 setter={setVerificationCode}
                 id={useRecoveryCode ? "recoveryCode" : "twoFactorCode"}
+                autoComplete={useRecoveryCode ? "off" : "one-time-code"}
+                maxLength={useRecoveryCode ? 64 : 6}
             />
 
             <MossButton
@@ -283,6 +257,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
     const [confirmPassword, setConfirmPassword] = useState<string>("");
     const [error, setError] = useState<ErrorType>(ErrorType.none);
     const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+    const [googleBusy, setGoogleBusy] = useState(false);
 
     const navigate = useNavigate();
     const { register } = useAuth();
@@ -290,25 +265,25 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
     async function signupCheck(event: React.FormEvent<HTMLFormElement>)
     {
         event.preventDefault();
-        if (isSubmitting)
+        if (isSubmitting || googleBusy)
             return;
         setError(ErrorType.none);
 
-        const emailResult: string | ErrorType = getValidEmail(email);
+        const trimmedEmail = email.trim();
+        const emailValidation = emailError(trimmedEmail);
 
-        if (isErrorType(emailResult))
-            return setError(emailResult);
+        if (emailValidation !== ErrorType.none)
+            return setError(emailValidation);
 
-        const validEmail = emailResult;
-        const usernameResult: string | ErrorType = getValidUsername(username);
+        const trimmedUsername = username.trim();
+        const usernameValidation = usernameError(trimmedUsername);
 
-        if (isErrorType(usernameResult))
-            return setError(usernameResult);
+        if (usernameValidation !== ErrorType.none)
+            return setError(usernameValidation);
 
-        const validUsername = usernameResult;
-
-        if (password.length < 8)
-            return setError(ErrorType.passwordTooShort);
+        const passwordValidation = passwordError(password, true);
+        if (passwordValidation !== ErrorType.none)
+            return setError(passwordValidation);
 
         if (password !== confirmPassword)
             return setError(ErrorType.passwordsDontMatch);
@@ -319,8 +294,8 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
         {
             const result = await register(
             {
-                email: validEmail,
-                username: validUsername,
+                email: trimmedEmail,
+                username: trimmedUsername,
                 password,
             });
 
@@ -358,6 +333,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 				placeholder="Enter email"
 				setter={setEmail}
 				id="newEmail"
+                autoComplete="email"
 			/>
 
             <TextInput
@@ -365,6 +341,7 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 				placeholder="Enter new username"
 				setter={setUsername}
 				id="newUsername"
+                autoComplete="username"
 			/>
 
 			<PasswordInput
@@ -386,13 +363,15 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 			<MossButton
 				label="Sign-up"
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || googleBusy}
 			/>
 
-			<GoogleAuthButton setError={setError} onTwoFactorRequired={onTwoFactorRequired}/>
+			<GoogleRedirectButton purpose="login" onError={setError} disabled={isSubmitting} onBusyChange={setGoogleBusy}/>
+			<LegalNotice prefix="By creating an account,"/>
 
 			<TextButton
 				label="Already have an account? Login"
+                disabled={isSubmitting || googleBusy}
 				onClick={() =>
 					navigate(buildRoute(RoutePath.auth, { [RouteParamKey.mode]: RouteParamValue.login }))
 				}

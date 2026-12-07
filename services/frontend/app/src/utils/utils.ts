@@ -29,6 +29,7 @@ export enum PopupType
     editDisplayName,
     editPassword,
     twoFactor,
+    deleteAccount,
     createLobby,
     operatorSelection,
     friendRequests,
@@ -53,7 +54,8 @@ export enum JoinStatus
 export enum RoutePath
 {
 	landingPage = "/",
-	auth = "/auth",
+    auth = "/auth",
+    googleCallback = "/auth/google/callback",
 	completeProfile = "/complete-profile",
 	mainMenu = "/main-menu",
 	multiplayer = "/multiplayer",
@@ -66,6 +68,8 @@ export enum RoutePath
 	settings = "/settings",
 	game = "/game",
 	gameOver = "/game-over",
+	privacy = "/privacy",
+	terms = "/terms",
 }
 
 export enum RouteParamKey

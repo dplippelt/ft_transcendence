@@ -24,6 +24,8 @@ ensure_env()
 		echo "Created $ENV_FILE from $ENV_EXAMPLE."
 	fi
 
+	# Keep generated secrets and replacement files private.
+	umask 077
 	if [ ! -f "$ENV_SECRET_FILE" ]; then
 		if [ ! -f "$ENV_SECRET_EXAMPLE" ]; then
 			echo "Missing $ENV_SECRET_FILE and $ENV_SECRET_EXAMPLE."
@@ -35,6 +37,19 @@ ensure_env()
 	fi
 
 	touch "$ENV_SECRET_FILE"
+	chmod 600 "$ENV_SECRET_FILE"
+
+	# OAuth secrets come from Google, never from a random local generator.
+	# Existing development environments may predate this configuration key.
+	if ! grep -q '^GOOGLE_CLIENT_SECRET=' "$ENV_SECRET_FILE"; then
+		printf '\nGOOGLE_CLIENT_SECRET=\n' >> "$ENV_SECRET_FILE"
+		echo "Added GOOGLE_CLIENT_SECRET placeholder to $ENV_SECRET_FILE."
+	fi
+
+	GOOGLE_SECRET_VALUE="$(sed -n 's/^GOOGLE_CLIENT_SECRET=//p' "$ENV_SECRET_FILE" | tail -n 1 | tr -d '\r')"
+	if [ -z "${GOOGLE_CLIENT_SECRET:-$GOOGLE_SECRET_VALUE}" ]; then
+		echo "Google sign-in is optional: set GOOGLE_CLIENT_SECRET in $ENV_SECRET_FILE to enable it."
+	fi
 
 	VALUE="$(sed -n 's/^POSTGRES_PASSWORD=//p' "$ENV_SECRET_FILE" | tail -n 1 | tr -d '\r')"
 

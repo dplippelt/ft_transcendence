@@ -1,13 +1,13 @@
 import { useState } from "react";
 import type React from "react";
 import { PopupType, } from "../../utils/utils";
-import { ErrorType, isErrorType, mapAuthApiError } from "../../utils/errors";
+import { ErrorType, mapAuthApiError } from "../../utils/errors";
 import styles from "./EditPopup.module.scss";
 import { PopupButtons } from "../../components/ButtonContainers";
 import ErrorText from "../../components/ErrorText";
 import { MossButton } from "../../components/Buttons";
 import { TextInput, PasswordInput } from "../../components/TextInput";
-import { getValidUsername } from "../../utils/usernameCheck";
+import { avatarFileError, displayNameError, passwordError, usernameError } from "../../utils/inputValidation";
 import { useAuth, useCurrentUser } from "../../contexts/AuthContext";
 
 interface IEditPopup
@@ -40,12 +40,11 @@ function EditAvatarContent( { setPopupType } : IEditContent )
             return;
         }
 
-        const validTypes = ["image/jpeg", "image/png", "image/webp"];
-
-        if (!validTypes.includes(file.type))
+        const validation = avatarFileError(file);
+        if (validation !== ErrorType.none)
         {
             setAvatar(null);
-            setError(ErrorType.avatarBadFileType);
+            setError(validation);
             return;
         }
         setAvatar(file);
@@ -134,17 +133,18 @@ function EditUsernameContent( { setPopupType } : IEditContent )
 
 		setError(ErrorType.none);
 
-		const result = getValidUsername(username);
+		const trimmedUsername = username.trim();
+		const validation = usernameError(trimmedUsername);
 
-		if (isErrorType(result))
-			return setError(result);
+		if (validation !== ErrorType.none)
+			return setError(validation);
 
 		setIsSubmitting(true);
 
 		try
 		{
 			await updateProfile({
-				username: result,
+				username: trimmedUsername,
 			});
 
 			setPopupType(PopupType.none);
@@ -206,11 +206,9 @@ function EditDisplayNameContent({ setPopupType }: IEditContent)
 
         const trimmedDisplayName = displayName.trim();
 
-        if (!trimmedDisplayName)
-        {
-            setError(ErrorType.displayNameCannotBeEmpty);
-            return;
-        }
+        const validation = displayNameError(trimmedDisplayName);
+        if (validation !== ErrorType.none)
+            return setError(validation);
 
         setIsSubmitting(true);
         
@@ -239,7 +237,6 @@ function EditDisplayNameContent({ setPopupType }: IEditContent)
                 placeholder="Enter new display name"
                 setter={setDisplayName}
                 id="newDisplayName"
-                maxLength={50}
             />
             <PopupButtons>
                 <MossButton
@@ -282,17 +279,9 @@ function EditPasswordContent( { setPopupType } : IEditContent )
             return;
         }
 
-        if (!newPassword)
-        {
-            setError(ErrorType.passwordCannotBeEmpty);
-            return;
-        }
-        
-        if (newPassword.length < 8)
-        {
-            setError(ErrorType.passwordTooShort);
-            return;
-        }
+        const validation = passwordError(newPassword, true);
+        if (validation !== ErrorType.none)
+            return setError(validation);
 
         if (newPassword !== confirmPassword)
         {
@@ -331,7 +320,22 @@ function EditPasswordContent( { setPopupType } : IEditContent )
     }
 
     return (
-        <>
+        <form
+            noValidate
+            onSubmit={event =>
+            {
+                event.preventDefault();
+                void passwordCheck();
+            }}
+        >
+            <input
+                type="text"
+                name="username"
+                autoComplete="username"
+                value={user.username ?? ""}
+                readOnly
+                hidden
+            />
             { error !== ErrorType.none && <ErrorText error={error}/> }
 
             {hasPassword &&
@@ -363,7 +367,7 @@ function EditPasswordContent( { setPopupType } : IEditContent )
             <PopupButtons>
                 <MossButton
                     label={ hasPassword ? "Change password" : "Set password" }
-                    onClick={() => void passwordCheck()}
+                    type="submit"
                     disabled={isSubmitting}
                 />
 
@@ -373,7 +377,7 @@ function EditPasswordContent( { setPopupType } : IEditContent )
                     disabled={isSubmitting}
                 />
             </PopupButtons>
-        </>
+        </form>
     );
 }
 

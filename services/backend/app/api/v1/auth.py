@@ -1,18 +1,27 @@
+import secrets
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Annotated
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 import cachecontrol
 import requests
 from fastapi import APIRouter, Depends, Request, Response
-from fastapi.security import OAuth2PasswordRequestForm
+from fastapi.responses import RedirectResponse
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from google.auth import exceptions as google_auth_exceptions
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
+from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import CompletedUser, CurrentUser, DbSession
+from app.api.dependencies import (
+    CompletedUser,
+    CurrentUser,
+    DbSession,
+    get_user_from_token,
+)
 from app.core.exceptions import (
     ErrorCode,
     bad_request,
@@ -38,7 +47,6 @@ from app.models.two_factor_recovery_code import (
 )
 from app.models.user import User
 from app.schemas.user import (
-    GoogleLogin,
     PasswordUpdate,
     Token,
     TwoFactorChallenge,
@@ -54,6 +62,7 @@ from app.schemas.user import (
     UserResponse,
 )
 from app.schemas.websocket import WebSocketTicketResponse
+from app.services import google_oauth_service as google_oauth
 from app.services.two_factor_service import (
     decrypt_two_factor_secret,
     encrypt_two_factor_secret,
@@ -91,6 +100,11 @@ LOGIN_RATE_LIMIT_WINDOW = timedelta(minutes=1)
 LOGIN_RATE_LIMIT_MAX = 10
 _login_rate_limiter = FixedWindowLimiter(LOGIN_RATE_LIMIT_WINDOW, LOGIN_RATE_LIMIT_MAX)
 
+# Google redirects have their own budget so they do not consume password attempts.
+GOOGLE_AUTH_RATE_LIMIT_WINDOW = timedelta(minutes=1)
+GOOGLE_AUTH_RATE_LIMIT_MAX = 10
+_google_auth_rate_limiter = FixedWindowLimiter(GOOGLE_AUTH_RATE_LIMIT_WINDOW, GOOGLE_AUTH_RATE_LIMIT_MAX)
+
 REGISTER_RATE_LIMIT_WINDOW = timedelta(minutes=1)
 REGISTER_RATE_LIMIT_MAX = 5
 _register_rate_limiter = FixedWindowLimiter(REGISTER_RATE_LIMIT_WINDOW, REGISTER_RATE_LIMIT_MAX)
@@ -109,6 +123,14 @@ def _check_login_rate_limit(request: Request) -> None:
         raise too_many_requests(
             "Too many login attempts. Try again shortly.",
             code=ErrorCode.LOGIN_RATE_LIMIT_EXCEEDED,
+        )
+
+
+def _check_google_auth_rate_limit(request: Request) -> None:
+    if not _google_auth_rate_limiter.allow(_client_ip(request)):
+        raise too_many_requests(
+            "Too many Google authentication attempts. Try again shortly.",
+            code=ErrorCode.GOOGLE_AUTH_RATE_LIMIT_EXCEEDED,
         )
 
 
@@ -222,7 +244,7 @@ def find_existing_google_link(db: Session, google_sub: str, current_user: User,)
     return None
 
 
-def verify_google_credential(credential: str,) -> GoogleIdentity:
+def verify_google_credential(credential: str, expected_nonce: str) -> GoogleIdentity:
     if not settings.google_client_id:
         raise service_unavailable(
             "Google login is not configured",
@@ -241,6 +263,13 @@ def verify_google_credential(credential: str,) -> GoogleIdentity:
             "Invalid Google credentials",
             code=ErrorCode.INVALID_GOOGLE_CREDENTIALS,
         )
+
+    nonce = google_user.get("nonce")
+    if (
+        not isinstance(nonce, str)
+        or not secrets.compare_digest(nonce.encode(), expected_nonce.encode())
+    ):
+        raise unauthorized("Invalid Google nonce", code=ErrorCode.INVALID_GOOGLE_CREDENTIALS)
 
     google_sub = google_user.get("sub")
     email = google_user.get("email")
@@ -303,27 +332,24 @@ def get_user_for_two_factor_update(db: Session, user_id: int,) -> User:
     )
 
 
-def reauthenticate_user(db: Session, user: User, current_password: str | None, google_credential: str | None) -> None:
-    if current_password is not None:
-        password_account = get_password_account_for_user(db, user.id,)
-        
-        if (
-            password_account is None
-            or password_account.password_hash is None
-            or not verify_password(
-                current_password,
-                password_account.password_hash,
-            )
-        ):
-            raise unauthorized(
-                "Current password is incorrect",
-                code=ErrorCode.INVALID_CURRENT_PASSWORD,
-            )
-        return
+def reauthenticate_user_with_password(db: Session, user: User, current_password: str) -> None:
+    password_account = get_password_account_for_user(db, user.id,)
 
-    assert google_credential is not None
-    identity = verify_google_credential(google_credential,)
+    if (
+        password_account is None
+        or password_account.password_hash is None
+        or not verify_password(
+            current_password,
+            password_account.password_hash,
+        )
+    ):
+        raise unauthorized(
+            "Current password is incorrect",
+            code=ErrorCode.INVALID_CURRENT_PASSWORD,
+        )
 
+
+def require_matching_google_account(db: Session, user: User, identity: GoogleIdentity) -> None:
     google_account = get_google_account_for_user(db, user.id,)
 
     if (
@@ -642,9 +668,7 @@ def login_for_access_token(form_data: OAuth2Form, db: DbSession, request: Reques
     return complete_login_for_user(user)
 
 
-@router.post("/google", response_model=Token | TwoFactorChallenge,)
-def google_login(user_data: GoogleLogin, db: DbSession):
-    identity = verify_google_credential(user_data.credential,)
+def login_google_identity(db: Session, identity: GoogleIdentity) -> Token | TwoFactorChallenge:
     google_auth_account = get_google_account_by_sub(db, identity.sub)
 
     if google_auth_account:
@@ -692,9 +716,8 @@ def google_login(user_data: GoogleLogin, db: DbSession):
 
     return complete_login_for_user(user)
 
-@router.post("/google/link", response_model=UserResponse)
-def link_google_account(user_data: GoogleLogin,db: DbSession, current_user: CurrentUser):
-    identity = verify_google_credential(user_data.credential)
+
+def link_google_identity(db: Session, current_user: User, identity: GoogleIdentity) -> User:
     existing_link = find_existing_google_link(db, identity.sub, current_user)
 
     if existing_link:
@@ -752,13 +775,16 @@ def update_password(password_data: PasswordUpdate, db: DbSession, current_user: 
 def setup_two_factor(data: TwoFactorSetup, db: DbSession, current_user: CurrentUser, request: Request,):
     _check_login_rate_limit(request)
 
-    reauthenticate_user(
+    reauthenticate_user_with_password(
         db,
         current_user,
         data.current_password,
-        data.google_credential,
     )
 
+    return begin_two_factor_setup(db, current_user)
+
+
+def begin_two_factor_setup(db: Session, current_user: User) -> TwoFactorSetupResponse:
     user = get_user_for_two_factor_update(db, current_user.id,)
 
     if user.two_factor_enabled:
@@ -1074,3 +1100,119 @@ def regenerate_two_factor_recovery_codes(data: TwoFactorCode, db: DbSession, cur
         )
 
     return TwoFactorRecoveryCodesResponse(recovery_codes=recovery_codes,)
+
+
+# Google authentication uses the redirect OAuth flow.
+# Only these JSON POST endpoints accept the browser's OAuth flow cookie.
+OptionalBearer = Annotated[str | None, Depends(OAuth2PasswordBearer(
+    tokenUrl="/auth/token", auto_error=False,
+))]
+
+
+# login: Sign in or register using Google
+# link: Connect Google to an existing local account
+# setup: Reauthenticate with Google before setting up 2FA
+class GoogleRedirectStart(BaseModel):
+    purpose: Literal["login", "link", "setup"]
+
+
+def _check_google_origin(request: Request) -> None:
+    if request.headers.get("origin") != settings.frontend_origin:
+        raise forbidden("Invalid Google authentication origin")
+
+
+def _google_cookie_path() -> str:
+    # Works both directly on port 8000 and behind a /api reverse proxy.
+    return urlsplit(settings.google_redirect_uri).path.rsplit("/", 1)[0]
+
+
+def _google_redirect_response(query: str = "") -> RedirectResponse:
+    return RedirectResponse(
+        f"{settings.frontend_origin}/auth/google/callback{query}",
+        status_code=303,
+        headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
+    )
+
+
+# httponly: Prevent JS from directly reading the cookie
+# secure: Restricts cookie transmission to HTTPS when enable
+# samesite=lax: allows the top-level GET redirect back from google while restricting many cross-site requests
+# max-age=600: expires after 10 mins
+# path:restricts the cookie to OAuth-related endpoints
+# Create the transaction and remember the intended purpose and authenticated user
+@router.post("/google/redirect/start")
+def start_google_redirect(data: GoogleRedirectStart, db: DbSession, request: Request,response: Response, token: OptionalBearer,):
+    _check_google_origin(request)
+    _check_google_auth_rate_limit(request)
+    user = None
+    if data.purpose != "login":
+        user = get_user_from_token(token, db)
+        if user is None or not user.is_active:
+            raise unauthorized("Invalid authentication credentials", code=ErrorCode.INVALID_TOKEN)
+    browser, authorization_url = google_oauth.start_flow(
+        db, data.purpose, user.id if user else None,
+    )
+    # only a temporary identifier for the authentication transaction
+    response.set_cookie(
+        key=google_oauth.FLOW_COOKIE,
+        value=browser,
+        max_age=google_oauth.FLOW_TTL_SECONDS,
+        path=_google_cookie_path(),
+        httponly=True,
+        secure=settings.google_redirect_uri.startswith("https://"),
+        samesite="lax",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return {"authorization_url": authorization_url}
+
+
+# Receive and validate Google's authorization response.
+@router.get("/google/redirect/callback")
+def google_redirect_callback(request: Request, db: DbSession,state: str | None = None, code: str | None = None, error: str | None = None,):
+    accepted = google_oauth.receive_callback(
+        db, request.cookies.get(google_oauth.FLOW_COOKIE), state,
+        code if not error else None,
+    )
+    if not accepted:
+        return _google_redirect_response("?error=1")
+
+    if error or not code or len(code) > 4096:
+        response = _google_redirect_response("?cancelled=1" if error == "access_denied" else "?error=1")
+        response.delete_cookie(google_oauth.FLOW_COOKIE, path=_google_cookie_path())
+        return response
+
+    return _google_redirect_response()
+
+
+# Restore the frontend authentication context and complete the appropriate application operation.
+# Particularly important for account linking and 2FAsetup, where the system must establish which
+# authenticated local user is performing the operation.
+@router.post("/google/redirect/finish")
+def finish_google_redirect(request: Request, db: DbSession, response: Response, token: OptionalBearer,):
+    _check_google_origin(request)
+    user = get_user_from_token(token, db)
+    if user is not None and not user.is_active:
+        user = None
+    flow = google_oauth.consume_flow(
+        db, request.cookies.get(google_oauth.FLOW_COOKIE), user.id if user else None,
+    )
+    if flow is None:
+        raise unauthorized("Google authentication expired or invalid", code=ErrorCode.INVALID_GOOGLE_CREDENTIALS)
+
+    response.delete_cookie(google_oauth.FLOW_COOKIE, path=_google_cookie_path())
+    response.headers["Cache-Control"] = "no-store"
+    credential = google_oauth.exchange_code(flow.authorization_code, flow.code_verifier)
+    identity = verify_google_credential(credential, expected_nonce=flow.nonce)
+
+    if flow.purpose == "login":
+        return {"purpose": "login", "login": login_google_identity(db, identity)}
+    # consume_flow bound protected transactions to this authenticated user.
+    if user is None:
+        raise unauthorized("Invalid authentication credentials", code=ErrorCode.INVALID_TOKEN)
+    if flow.purpose == "link":
+        updated = link_google_identity(db, user, identity)
+        return {"purpose": "link", "user": UserResponse.model_validate(updated)}
+    if flow.purpose == "setup":
+        require_matching_google_account(db, user, identity)
+        return {"purpose": "setup", "setup": begin_two_factor_setup(db, user)}
+    raise unauthorized("Invalid Google authentication purpose", code=ErrorCode.INVALID_GOOGLE_CREDENTIALS)
