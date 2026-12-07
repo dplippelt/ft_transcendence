@@ -162,6 +162,19 @@ function mergeLobbySnapshot(
     return next;
 }
 
+// Mirrors the backend: the remaining member becomes the host,
+// and the lobby is only deleted (null) when nobody is left
+function removeMember(lobby: LobbyData, userID: number): LobbyData | null
+{
+    const leaving = lobby.members.find(member => member.user.id === userID);
+    const remaining = lobby.members.filter(member => member.user.id !== userID);
+    if (remaining.length === 0)
+        return null;
+    if (leaving?.role === "host")
+        remaining[0] = { ...remaining[0], role: "host" };
+    return { ...lobby, members: remaining };
+}
+
 export default function LobbiesProvider({ children }: { children: ReactNode })
 {
     const { auth } = useAuth();
@@ -380,13 +393,11 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
                     if (!member)
                         continue;
 
-                    if (member.role === "host")
+                    const updatedLobby = removeMember(oldLobby, currentUserID);
+                    if (updatedLobby === null)
                         delete next[oldID];
                     else
-                        next[oldID] = {
-                            ...oldLobby,
-                            members: oldLobby.members.filter(item => item.user.id !== currentUserID),
-                        };
+                        next[oldID] = updatedLobby;
                 }
 
                 next[lobbyID] = toLobbyData(lobby, previous[lobbyID]);
@@ -421,21 +432,13 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
             if (session !== sessionRef.current || !lobby || currentUserID === undefined)
                 return previous;
 
-            const leavingMember = lobby.members.find(member => member.user.id === currentUserID);
-            if (leavingMember?.role === "host")
-            {
-                const next = { ...previous };
+            const updatedLobby = removeMember(lobby, currentUserID);
+            const next = { ...previous };
+            if (updatedLobby === null)
                 delete next[lobbyID];
-                return next;
-            }
-
-            return {
-                ...previous,
-                [lobbyID]: {
-                    ...lobby,
-                    members: lobby.members.filter(member => member.user.id !== currentUserID),
-                },
-            };
+            else
+                next[lobbyID] = updatedLobby;
+            return next;
         });
         void refreshLobbies().catch(error => {
             console.warn("Lobby list refresh failed after leaving:", error);
