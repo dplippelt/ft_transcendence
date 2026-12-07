@@ -110,7 +110,7 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         sessionGeneration.current++;
         // Another tab may already have stored a newer token. And expired request
         // from this tab must not erase that newer credential.
-        if (!expired || localStorage.getItem(accessToken) === sessionToken.current)
+        if (!expired || localStorage.getItem(ACCESS_TOKEN_KEY) === sessionToken.current)
             localStorage.removeItem(ACCESS_TOKEN_KEY)
         sessionToken.current = null;
         setSessionExpired(expired);
