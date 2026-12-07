@@ -73,7 +73,7 @@ function Game( { currentActiveScene, gameRef, canStartGame, gameURL, userId, cle
  * in the background. */
 export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGame )
 {
-  const { auth } = useAuth();
+  const { auth, sessionExpired } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -139,7 +139,7 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
       return false;
     if ( gameURLParams === null )
       return false;
-    if ( auth.status === "loading" )
+    if ( sessionExpired || auth.status === "loading" )
       return false;
     if ( requiresLogin && !loggedIn )
       return false;
@@ -199,7 +199,7 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
     if ( gameRef.current && !preserveGame() )
       cleanupGame();
 
-    if ( !isGameURL )
+    if ( !isGameURL || sessionExpired)
       return;
 
     if ( !gameURLParams ) {
@@ -247,7 +247,7 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
   // gameState is in the dependency list because cleanupGame() removes all
   // listeners for these events and resets gameState, so this forces
   // re-registration when a new game starts from the Game Over screen
-  [location.pathname, isGameURL, gameState, gameType, isCoop, loggedIn, auth.status, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef]);
+  [location.pathname, isGameURL, gameState, gameType, isCoop, loggedIn, auth.status, sessionExpired, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef]);
 
   if ( gameState !== GameState.default )
     return <GameOver loggedIn={loggedIn} gameResult={gameState} cleanupGame={cleanupGame} />;
