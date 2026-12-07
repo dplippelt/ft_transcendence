@@ -27,7 +27,7 @@ export default function SessionExpirationHandler()
         // A pending Google login (including its 2FA step) can still succeed
         // even if the previous application's session has expired. Let the
         // callback finish or return to login before consuming this notice.
-        if (location.pathname === "/auth/google/callback")
+        if (location.pathname === RoutePath.googleCallback)
             return;
 
         // Wait for the navigation to commit before clearing the flag.
