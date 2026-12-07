@@ -157,13 +157,10 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         {
             if (generation !== sessionGeneration.current)
                 return;
-            if (error instanceof ApiError && (error.status === 401 || error.status === 403))
-                expireSession();
-            else
-                setStatus("error");
+            setStatus("error");
             throw error;
         }
-    }, [expireSession]);
+    }, []);
 
     const handleLoginResponse = useCallback(async (response: LoginResponse, beforeSession?: () => void): Promise<LoginResult> =>
     {
