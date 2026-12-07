@@ -187,7 +187,10 @@ class GameSession:
                     self.game.tick(FIXED_TIME_STEP)
             if ticks == MAX_TICKS_PER_LOOP:
                 elapsed_time = 0.0
-            if ticks > 0 and self.state == SessionState.RUNNING:
+
+            # Snapshots also act as a heartbeat: keep sending them while waiting for players,
+            # otherwise the clients consider the connection dead
+            if ticks > 0:
                 await self.broadcast()
 
             await asyncio.sleep(delay=max(0, FIXED_TIME_STEP - elapsed_time))
