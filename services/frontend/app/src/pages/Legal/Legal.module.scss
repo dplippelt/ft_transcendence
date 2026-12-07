@@ -1,0 +1,78 @@
+@use '../../mixins' as *;
+@use '../../variables' as *;
+
+.legalWindow
+{
+	@include window;
+	@include menuWindow;
+	padding-right: 1rem;
+	grid-template-rows: minmax(0, 1fr);
+	align-content: stretch;
+
+	@media (max-width: 480px)
+	{
+		max-width: 94%;
+		height: max(420px, 62vh);
+	}
+}
+
+.content
+{
+	@include scrollbar;
+	padding-right: 1rem;
+	font-family: $input-font;
+	font-size: 0.85rem;
+	line-height: 1.55;
+	color: $primary-text-color;
+
+	ul
+	{
+		margin: 0 0 0.6rem 0;
+		padding-left: 1.25rem;
+	}
+
+	li
+	{
+		margin-bottom: 0.3rem;
+	}
+
+	strong
+	{
+		color: $creme-beige-lighter;
+	}
+}
+
+.paragraph
+{
+	margin: 0 0 0.6rem 0;
+}
+
+.link
+{
+	color: $moss-green-light;
+}
+
+.updated
+{
+	margin: 0 0 0.6rem 0;
+	font-size: 0.75rem;
+	color: $profile-label-color;
+}
+
+.intro
+{
+	margin-bottom: 1rem;
+}
+
+.section
+{
+	margin-bottom: 1.2rem;
+}
+
+.sectionTitle
+{
+	font-family: $text-font;
+	font-size: 1rem;
+	font-weight: 800;
+	margin: 0 0 0.5rem 0;
+}

@@ -20,6 +20,7 @@ export interface IRefPhaserGame {
 interface IPhaserGame
 {
   currentActiveScene?: (scene_instance: Phaser.Scene) => void;
+  gameRef: React.RefObject<Phaser.Game | null>;
 }
 
 interface IGame {
@@ -72,7 +73,7 @@ function Game( { currentActiveScene, gameRef, canStartGame, gameURL, fetchTicket
  * whether to destroy the running instance on navigation using an explicit allowlist
  * of routes (Friends, Profile, etc.) where the game should keep running
  * in the background. */
-export default function PhaserGame( { currentActiveScene } : IPhaserGame )
+export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGame )
 {
   const { auth } = useAuth();
   const navigate = useNavigate();
@@ -89,7 +90,6 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
   const [gameMenuVis, setGameMenuVis] = useState<boolean>(false);
   const [inCombat, setInCombat] = useState<boolean>(false);
   const [gameState, setGameState] = useState<GameState>(GameState.default);
-  const gameRef = useRef<Phaser.Game | null>(null!);
   const loggedIn = auth.status === "authenticated";
   const isLoggingOutRef = useRef<boolean>(false);
 
@@ -127,14 +127,14 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
     setInCombat(false);
     setGameState(GameState.default);
     isLoggingOutRef.current = false;
-  }, []);
+  }, [gameRef]);
 
   const redirectToGameUrl = useCallback(( opsMask: string, gameType: GameType, sessionId?: string | null ) => {
     const ops = parseInt(opsMask, 2);
     navigate(getPathToGame(ops, gameType, sessionId), { replace: true });
     if ( gameRef.current )
       cleanupGame();
-  }, [navigate, cleanupGame]);
+  }, [navigate, cleanupGame, gameRef]);
 
   function checkStartGame() : boolean {
     if ( !isGameURL )
@@ -184,6 +184,8 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
             case RoutePath.friends:
             case RoutePath.profile:
             case RoutePath.howToPlay:
+            case RoutePath.terms:
+            case RoutePath.privacy:
                 return true;
             default:
                 return Boolean(matchPath(RoutePath.playerProfile, location.pathname));
@@ -257,7 +259,7 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
   // gameState is in the dependency list because cleanupGame() removes all
   // listeners for these events and resets gameState, so this forces
   // re-registration when a new game starts from the Game Over screen
-  [location.pathname, isGameURL, gameState, gameType, isCoop, loggedIn, auth.status, opsMask, gameURLParams, redirectToGameUrl, cleanupGame]);
+  [location.pathname, isGameURL, gameState, gameType, isCoop, loggedIn, auth.status, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef]);
 
   if ( gameState !== GameState.default )
     return <GameOver loggedIn={loggedIn} gameResult={gameState} cleanupGame={cleanupGame} />;

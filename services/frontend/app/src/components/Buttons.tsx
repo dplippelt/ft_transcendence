@@ -48,6 +48,7 @@ interface ITextButton
 	label: string;
 	onClick: () => void;
 	extraStyling?: string;
+	disabled?: boolean;
 }
 
 interface IFriendButton
@@ -152,9 +153,9 @@ export function EditButton( { popupType, setPopupType } : IEditButton )
 	return <MossButton label="Edit" onClick={ () => setPopupType(popupType) } extraStyling={styles.editButton}/>;
 }
 
-export function TextButton( { label, onClick, extraStyling="" } : ITextButton )
+export function TextButton( { label, onClick, extraStyling="", disabled=false } : ITextButton )
 {
-	return <button className={`${styles.textButton} ${extraStyling}`} type="button" onClick={onClick}>{label}</button>
+	return <button className={`${styles.textButton} ${extraStyling}`} type="button" disabled={disabled} onClick={onClick}>{label}</button>
 }
 
 export function SendButton( { onClick } : ISendButton )
