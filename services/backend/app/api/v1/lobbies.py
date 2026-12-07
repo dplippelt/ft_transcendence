@@ -20,6 +20,7 @@ from app.services.lobby_notification_service import (
     notify_invite,
     notify_lobby_closed,
     notify_lobby_updated,
+    notify_lobby_updated_in_async,
     notify_other_members,
 )
 from app.services.lobby_service import (
@@ -161,7 +162,7 @@ async def start_game(lobby_id: ResourceId, current_user: CompletedUser):
 
     lobby = await asyncio.to_thread(load_lobby, lobby_id)
     if lobby is not None:
-        notify_lobby_updated(lobby)
+        await notify_lobby_updated_in_async(lobby)
 
     return LobbyGameResponse(game_session_id=game_session.id)
 
