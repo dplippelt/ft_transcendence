@@ -12,6 +12,9 @@ import { WebSocketCloseCode } from "./utils";
 
 const MAX_RECONNECT_ATTEMPT: number = 5;
 const RECONNECT_DELAY_MS: number = 3000;
+const STALL_MS: number = 500;
+const DEAD_MS: number = 3000;
+const WATCHDOG_INTERVAL_MS: number = 500;
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => {
     window.setTimeout(resolve, ms);
@@ -38,7 +41,9 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   private status: ConnectionStatus | null = null;
   private connectAttempt: number = 0;
   private nextSequence: number = 1;
+  private watchdog: number | null = null;
   lastSentAt: number = 0;
+  lastMessageAt: number = 0;
 
   constructor(gameId: string, fetchTicket: () => Promise<string>) {
     super();
@@ -116,7 +121,8 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   }
 
   get isOpen() {
-    return this.websocket?.readyState === WebSocket.OPEN;
+    const msgInterval = performance.now() - this.lastMessageAt;
+    return this.websocket?.readyState === WebSocket.OPEN && msgInterval <= STALL_MS;
   }
 
   get isClosed() {
@@ -141,22 +147,20 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   }
 
   close() {
+    this.stopWatchdog();
     this.removeAllListeners();
     if (this.isClosed) {
       return;
     }
     this.status = ConnectionStatus.DISCONNECTED;
-    if (!this.websocket) {
-      return;
-    }
-    this.removeWebSocketListeners(this.websocket);
-    this.websocket.close(WebSocketCloseCode.NORMAL, "client closed");
-    this.websocket = null;
+    this.discardWebSocket();
   }
 
   private onOpen = () => {
     this.connectAttempt = 0;
     this.nextSequence = 1;
+    this.lastMessageAt = performance.now();
+    this.startWatchdog();
     this.setStatus(ConnectionStatus.CONNECTED);
   };
 
@@ -171,13 +175,15 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
     if (typeof message.type !== "string") {
       return;
     }
-    message.receivedAt = performance.now();
+    this.lastMessageAt = performance.now();
+    message.receivedAt = this.lastMessageAt;
     if (message.type === GameWsMessageType.SNAPSHOT) {
       this.emit(GameWsEvent.SNAPSHOT, message);
     }
   };
 
   private onClose = (event: CloseEvent) => {
+    this.stopWatchdog();
     this.removeWebSocketListeners(this.websocket!);
     this.websocket = null;
     if (event.code === WebSocketCloseCode.NORMAL || event.code === WebSocketCloseCode.POLICY_VIOLATION) {
@@ -193,5 +199,33 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
     }
     this.status = status;
     this.emit(STATUS_EVENT[status]);
+  }
+
+  private discardWebSocket() {
+    const websocket = this.websocket;
+    if (!websocket) {
+      return;
+    }
+    this.websocket = null;
+    this.removeWebSocketListeners(websocket);
+    websocket.close(WebSocketCloseCode.NORMAL, "client closed");
+  }
+
+  private startWatchdog() {
+    this.stopWatchdog();
+    this.watchdog = window.setInterval(() => {
+      if (performance.now() - this.lastMessageAt > DEAD_MS) {
+        this.stopWatchdog();
+        this.discardWebSocket();
+        void this.connect();
+      }
+    }, WATCHDOG_INTERVAL_MS);
+  }
+
+  private stopWatchdog() {
+    if (this.watchdog != null) {
+      window.clearInterval(this.watchdog);
+      this.watchdog = null;
+    }
   }
 }
