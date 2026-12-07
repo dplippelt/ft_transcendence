@@ -29,7 +29,6 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
         lobby.id !== invite.lobby_id &&
         lobby.members.some(member => member.user.id === auth.user?.id)
     );
-    const currentRole = currentLobby?.members.find(member => member.user.id === auth.user?.id)?.role;
     const [error, setError] = useState<ErrorType>(ErrorType.none);
     const cannotJoin = error === ErrorType.lobbyDoesNotExist || error === ErrorType.lobbyFull || error === ErrorType.lobbyInvitationInvalid;
 
@@ -92,11 +91,9 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
             {confirming ? (
                 <div className={styles.confirmation} role="alertdialog" aria-label="Confirm lobby switch" aria-describedby="switch-confirmation">
                     <p id="switch-confirmation">
-                        {currentRole === "host"
-                            ? `Joining ${invite.lobby_name} will close your current lobby (${currentLobby?.name}) for everyone.`
-                            : currentRole === "guest"
-                                ? `Joining ${invite.lobby_name} will leave your current lobby (${currentLobby?.name}).`
-                                : `Joining ${invite.lobby_name} will leave or close your existing lobby.`}
+                        {`Joining ${invite.lobby_name} will leave your current lobby ${currentLobby ? `(${currentLobby.name})` : ""}.`}
+                        {currentLobby?.in_game && " You will also leave its running game and won't be able to resume it."}
+                        {!currentLobby && " If a game is running there, you will leave it for good."}
                         {" Continue?"}
                     </p>
                     <div className={styles.actions}>

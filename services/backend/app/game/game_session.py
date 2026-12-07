@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from asyncio.exceptions import CancelledError
+from collections.abc import Awaitable, Callable
 from enum import Enum, StrEnum, auto
 from time import monotonic
 
@@ -42,9 +43,11 @@ class GameSession:
         self.allowed_user_list: set[int] | None = allowed_user_list
         self.game: GameSimulation = GameSimulation(self.id)
         self.state: SessionState = SessionState.INITIALIZE
+        self.has_started: bool = False
         self.task: asyncio.Task[None] | None = None
         self.lock: asyncio.Lock = asyncio.Lock()
         self.time_since_last_action: float = monotonic()
+        self.on_removed: Callable[[], Awaitable[None]] | None = None
 
     def start(self):
         if self.task:
@@ -70,10 +73,13 @@ class GameSession:
 
     # TODO: Support spectators
     async def join(self, user_id: int, socket: WebSocket) -> JoinStatus:
-        if self.allowed_user_list is not None and user_id not in self.allowed_user_list:
-            return JoinStatus.GAME_NOT_JOINED
-
         async with self.lock:
+            if self.is_over():
+                return JoinStatus.GAME_NOT_FOUND
+
+            if self.allowed_user_list is not None and user_id not in self.allowed_user_list:
+                return JoinStatus.GAME_NOT_JOINED
+
             is_connected: bool = await self.connection_manager.accept_connection(user_id, socket)
             if not is_connected:
                 return JoinStatus.GAME_FAILED_TO_CONNECT
@@ -83,9 +89,10 @@ class GameSession:
 
             if (
                 self.state is SessionState.WAITING_FOR_PLAYERS
-                and self.connection_manager.count() == self.required_player_count()
+                and (self.has_started or self.connection_manager.count() == self.required_player_count())
             ):
                 self.state = SessionState.RUNNING
+                self.has_started = True
 
         return JoinStatus.GAME_JOINED
 
@@ -99,6 +106,23 @@ class GameSession:
             if self.connection_manager.is_empty():
                 self.state = SessionState.WAITING_FOR_PLAYERS
 
+    async def remove_player(self, user_id: int) -> None:
+        async with self.lock:
+            if self.allowed_user_list is not None:
+                self.allowed_user_list.discard(user_id)
+            await self.connection_manager.close_connection(user_id, reason="Left the game")
+            self.game.remove_player(user_id)
+
+            if self.connection_manager.is_empty():
+                self.state = SessionState.WAITING_FOR_PLAYERS
+            elif (
+                self.state is SessionState.WAITING_FOR_PLAYERS
+                and not self.has_started
+                and self.connection_manager.count() == self.required_player_count()
+            ):
+                self.state = SessionState.RUNNING
+                self.has_started = True
+
     def websocket_connected(self, user_id: int, websocket: WebSocket) -> bool:
         return self.connection_manager.is_user_connected(user_id, websocket)
 
@@ -108,6 +132,8 @@ class GameSession:
 
         failed_deliveries: list[Connection] = []
         for user in connected_users:
+            if user.user_id not in self.game.players:
+                continue # removed (left the lobby) while broadcasting
             delivered = await user.send_snapshot(self.game.get_snapshot(user.user_id))
             if not delivered:
                 failed_deliveries.append(user)

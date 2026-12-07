@@ -19,6 +19,7 @@ export interface ILobbyResponse
 	name: string;
 	created_at: string;
 	members: ILobbyMemberResponse[];
+    in_game: boolean;
 }
 
 export interface ILobbyMessageResponse
@@ -132,4 +133,11 @@ export function lobbyStartGame(lobbyId: number, accessToken: string): Promise<IL
         },
         accessToken);
 
+}
+
+export function getLobbyGame(lobbyId: number, accessToken: string): Promise<ILobbyGame>
+{
+    return apiRequest<ILobbyGame>(`/lobbies/${lobbyId}/game`,
+        {},
+        accessToken);
 }

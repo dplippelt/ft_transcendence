@@ -145,7 +145,7 @@ def test_leave_lobby_removes_guest(db, user, make_user):
     assert get_member(db, lobby.id, user.id,) is not None # Host should still be present
 
 
-def test_leave_lobby_as_host_closes_lobby(db, user, make_user):
+def test_leave_lobby_as_host_hands_lobby_over_to_guest(db, user, make_user):
     # Arrange
     guest = make_user()
     lobby = create_lobby(db, user, "Test Lobby",)
@@ -156,7 +156,21 @@ def test_leave_lobby_as_host_closes_lobby(db, user, make_user):
     leave_lobby(db, user, lobby_id,)
 
     # Assert
-    assert get_lobby_by_id(db, lobby_id,) is None
+    assert get_lobby_by_id(db, lobby_id,) is not None
+    assert get_member(db, lobby_id, user.id) is None
+    assert get_member(db, lobby_id, guest.id).role == HOST
+
+
+def test_leave_lobby_as_last_member_closes_lobby(db, user):
+    # Arrange
+    lobby = create_lobby(db, user, "Test Lobby")
+    lobby_id = lobby.id
+
+    # Act
+    leave_lobby(db, user, lobby_id)
+
+    # Assert
+    assert get_lobby_by_id(db, lobby_id) is None
 
 
 def test_leave_lobby_rejects_non_member(db, user, make_user):
@@ -336,7 +350,7 @@ def test_switch_lobby_moves_guest_atomically(db, user, make_user):
     assert get_member(db, target.id, guest.id).role == GUEST
 
 
-def test_switch_lobby_closes_hosted_lobby(db, user, make_user):
+def test_switch_lobby_hands_hosted_lobby_over_to_guest(db, user, make_user):
     source = create_lobby(db, user, "Old lobby")
     guest = make_user()
     join_lobby(db, guest, source.id)
@@ -347,10 +361,10 @@ def test_switch_lobby_closes_hosted_lobby(db, user, make_user):
     result = switch_lobby(db, user, target.id, invitation_id=invitation_id, confirmed=True)
 
     assert result.previous_lobby_id == source_id
-    assert get_lobby_by_id(db, source_id) is None
-    assert get_member(db, source_id, guest.id) is None
+    assert get_lobby_by_id(db, source_id) is not None
+    assert get_member(db, source_id, user.id) is None
+    assert get_member(db, source.id, guest.id).role == HOST
     assert get_member(db, target.id, user.id).role == GUEST
-    assert get_member(db, target.id, guest.id) is None
 
 
 def test_switch_lobby_requires_explicit_confirmation(db, user, make_user):

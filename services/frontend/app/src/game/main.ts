@@ -7,7 +7,7 @@ import { MultiGameManagerScene } from "./scenes/MultiGameManagerScene";
 
 export interface StartGameOptions {
   gameURL: GameURL;
-  userId?: number;
+  fetchTicket?: () => Promise<string>;
 }
 
 const gameConfig: Phaser.Types.Core.GameConfig = {
@@ -42,7 +42,7 @@ export default function StartGame(parent: string, opts: StartGameOptions) {
     callbacks: {
       preBoot: (game) => {
         game.registry.set(RegistryKey.gameURL, opts.gameURL);
-        game.registry.set(RegistryKey.userId, opts.userId);
+        game.registry.set(RegistryKey.fetchTicket, opts.fetchTicket);
       },
     },
   });

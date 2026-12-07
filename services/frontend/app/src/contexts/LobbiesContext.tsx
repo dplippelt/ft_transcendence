@@ -20,6 +20,7 @@ import {
     closeLobby as closeLobbyRequest,
     inviteToLobby as inviteToLobbyRequest,
     lobbyStartGame as lobbyStartGameRequest,
+    getLobbyGame as getLobbyGameRequest,
     getLobbyMessages as getLobbyMessagesRequest,
     sendLobbyMessage as sendLobbyMessageRequest,
 } from "../api/lobbyApi";
@@ -75,6 +76,7 @@ interface ILobbiesContext
     leaveLobby: (lobbyID: LobbyID) => Promise<void>;
     closeLobby: (lobbyID: LobbyID) => Promise<void>;
     lobbyStartGame: (lobbyID: LobbyID) => Promise<ILobbyGame>;
+    lobbyResumeGame: (lobbyID: LobbyID) => Promise<void>;
     getChatHistory: (lobbyID: LobbyID) => ILobbyMessageResponse[] | undefined;
     loadLobbyMessages: (lobbyID: LobbyID) => Promise<void>;
     sendLobbyChatMessage: (lobbyID: LobbyID, content: string) => Promise<void>;
@@ -165,6 +167,19 @@ function mergeLobbySnapshot(
     return next;
 }
 
+// Mirrors the backend: the remaining member becomes the host,
+// and the lobby is only deleted (null) when nobody is left
+function removeMember(lobby: LobbyData, userID: number): LobbyData | null
+{
+    const leaving = lobby.members.find(member => member.user.id === userID);
+    const remaining = lobby.members.filter(member => member.user.id !== userID);
+    if (remaining.length === 0)
+        return null;
+    if (leaving?.role === "host")
+        remaining[0] = { ...remaining[0], role: "host" };
+    return { ...lobby, members: remaining };
+}
+
 export default function LobbiesProvider({ children }: { children: ReactNode })
 {
     const { auth } = useAuth();
@@ -197,6 +212,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
     const inviteRevisionsRef = useRef<Record<LobbyID, number>>({});
     const nextRefreshIDRef = useRef(0);
     const lastAppliedRefreshIDRef = useRef(0);
+    const lobbiesRef = useLatestRef(lobbies);
 
     const markLobbyChanged = useCallback((lobbyID: LobbyID) =>
     {
@@ -411,13 +427,11 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
                     if (!member)
                         continue;
 
-                    if (member.role === "host")
+                    const updatedLobby = removeMember(oldLobby, currentUserID);
+                    if (updatedLobby === null)
                         delete next[oldID];
                     else
-                        next[oldID] = {
-                            ...oldLobby,
-                            members: oldLobby.members.filter(item => item.user.id !== currentUserID),
-                        };
+                        next[oldID] = updatedLobby;
                 }
 
                 next[lobbyID] = toLobbyData(lobby, previous[lobbyID]);
@@ -452,21 +466,13 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
             if (session !== sessionRef.current || !lobby || currentUserID === undefined)
                 return previous;
 
-            const leavingMember = lobby.members.find(member => member.user.id === currentUserID);
-            if (leavingMember?.role === "host")
-            {
-                const next = { ...previous };
+            const updatedLobby = removeMember(lobby, currentUserID);
+            const next = { ...previous };
+            if (updatedLobby === null)
                 delete next[lobbyID];
-                return next;
-            }
-
-            return {
-                ...previous,
-                [lobbyID]: {
-                    ...lobby,
-                    members: lobby.members.filter(member => member.user.id !== currentUserID),
-                },
-            };
+            else
+                next[lobbyID] = updatedLobby;
+            return next;
         });
         void refreshLobbies().catch(error => {
             console.warn("Lobby list refresh failed after leaving:", error);
@@ -505,6 +511,31 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         return await lobbyStartGameRequest(Number(lobbyId), accessToken);
 
     }, [auth.accessToken]);
+
+    const lobbyResumeGame = useCallback(async (lobbyId: LobbyID): Promise<void> =>
+    {
+        const accessToken = auth.accessToken;
+        if (!accessToken)
+            throw new Error("No authenticated session");
+
+        const session = sessionRef.current;
+        const startedAt = lobbyVersionRef.current;
+        const lobbyGame = await getLobbyGameRequest(Number(lobbyId), accessToken);
+
+        const isStillMember = lobbiesRef.current[lobbyId]?.members.some(
+            member => member.user.id === auth.user?.id
+        ) ?? false;
+
+        if (session !== sessionRef.current ||
+            startedAt < lastLobbySwitchVersionRef.current ||
+            !isStillMember)
+            return;
+        setStartedMultiGame({
+            lobbyId: lobbyId,
+            gameSessionId: lobbyGame.game_session_id,
+        });
+
+    },[auth.accessToken, auth.user?.id, lobbiesRef]);
 
     const getChatHistory = useCallback((lobbyID: LobbyID): ILobbyMessageResponse[] | undefined =>
     {
@@ -716,6 +747,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         switchToInvitedLobby,
         leaveLobby,
         lobbyStartGame,
+        lobbyResumeGame,
         inviteFriend,
         dismissLobbyInvite,
         getChatHistory,
@@ -737,6 +769,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         switchToInvitedLobby,
         leaveLobby,
         lobbyStartGame,
+        lobbyResumeGame,
         inviteFriend,
         dismissLobbyInvite,
         getChatHistory,
