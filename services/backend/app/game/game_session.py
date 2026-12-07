@@ -71,10 +71,13 @@ class GameSession:
 
     # TODO: Support spectators
     async def join(self, user_id: int, socket: WebSocket) -> JoinStatus:
-        if self.allowed_user_list is not None and user_id not in self.allowed_user_list:
-            return JoinStatus.GAME_NOT_JOINED
-
         async with self.lock:
+            if self.is_over():
+                return JoinStatus.GAME_NOT_FOUND
+
+            if self.allowed_user_list is not None and user_id not in self.allowed_user_list:
+                return JoinStatus.GAME_NOT_JOINED
+
             is_connected: bool = await self.connection_manager.accept_connection(user_id, socket)
             if not is_connected:
                 return JoinStatus.GAME_FAILED_TO_CONNECT
