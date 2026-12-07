@@ -2,7 +2,7 @@ import asyncio
 import logging
 import secrets
 import threading
-import weakref
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -45,7 +45,7 @@ INVITE_RATE_LIMIT_MAX = 5
 _recent_invites: dict[tuple[int, int], datetime] = {}
 _invite_send_times: dict[int, list[datetime]] = {}
 _recent_invites_lock = threading.Lock()
-_active_lobbies = weakref.WeakValueDictionary[int, GameSession]()
+_active_lobbies = dict[int, GameSession]()
 
 logger = logging.getLogger(__name__)
 
@@ -653,7 +653,7 @@ def _register_game_session(user: User, lobby_id: int, session: GameSession) -> l
         return user_ids
 
 
-async def start_game_session(user: User, lobby_id: int) -> tuple[list[int], GameSession]:
+async def start_game_session(user: User, lobby_id: int, on_ended: Callable[[], Awaitable[None]]) -> tuple[list[int], GameSession]:
     game_session = game_session_manager.create(set())
 
     try:
@@ -664,6 +664,12 @@ async def start_game_session(user: User, lobby_id: int) -> tuple[list[int], Game
         await game_session_manager.remove_session(game_session.id)
         raise
 
+    async def on_removed() -> None:
+        if _active_lobbies.get(lobby_id) is game_session:
+            del _active_lobbies[lobby_id]
+        await on_ended()
+
+    game_session.on_removed = on_removed
     return (user_ids, game_session)
 
 

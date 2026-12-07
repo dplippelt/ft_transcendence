@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from sqlalchemy.orm import Session
@@ -12,6 +13,7 @@ from app.services.lobby_service import (
     get_lobby_by_id,
     get_other_member_ids,
     get_user_lobby_membership,
+    load_lobby,
     to_lobby_response,
 )
 
@@ -133,3 +135,9 @@ def notify_lobby_closed(lobby_id: int) -> None:
 
     if payload is not None:
         connection_manager.notify_all(payload)
+
+
+async def notify_lobby_game_state(lobby_id: int) -> None:
+    lobby = await asyncio.to_thread(load_lobby, lobby_id)
+    if lobby is not None:
+        await notify_lobby_updated_in_async(lobby)

@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from asyncio.exceptions import CancelledError
+from collections.abc import Awaitable, Callable
 from enum import Enum, StrEnum, auto
 from time import monotonic
 
@@ -46,6 +47,7 @@ class GameSession:
         self.task: asyncio.Task[None] | None = None
         self.lock: asyncio.Lock = asyncio.Lock()
         self.time_since_last_action: float = monotonic()
+        self.on_removed: Callable[[], Awaitable[None]] | None = None
 
     def start(self):
         if self.task:
