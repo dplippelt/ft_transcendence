@@ -195,13 +195,14 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         userID: number | undefined;
         status: "ready" | "error";
     } | null>(null);
-    // if all conditions are satisfied, we use the stored status. otherwise return "laoding"
-    const lobbyListStatus: LobbyListStatus = lobbySnapshot && lobbySnapshot.token === auth.accessToken &&
-        lobbySnapshot.userID === auth.user?.id ? lobbySnapshot.status : "loading";
+    // Never use a snapshot belonging to a different authentication session.
+    const lobbyListStatus: LobbyListStatus = canUseLobbies && lobbySnapshot &&
+        lobbySnapshot.token === auth.accessToken && lobbySnapshot.userID === auth.user?.id
+        ? lobbySnapshot.status : "loading";
     // whenever lobbies changes, currentLobby is derived again during rendering instead of using useState
-    const currentLobby = Object.values(lobbies).find(lobby =>
+    const currentLobby = canUseLobbies ? Object.values(lobbies).find(lobby =>
         lobby.members.some(member => member.user.id === auth.user?.id)
-    );
+    ) : undefined;
     const lobbyVersionRef = useRef(0);
     const lastLobbySwitchVersionRef = useRef(0);
     const lobbyRevisionsRef = useRef<Record<LobbyID, number>>({});
@@ -244,6 +245,10 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         const startedAt = lobbyVersionRef.current;
         const inviteVersionAtStart = inviteVersionRef.current;
         const refreshID = ++nextRefreshIDRef.current;
+        const isCurrentRefresh = () => session === sessionRef.current &&
+            accessTokenRef.current === accessToken &&
+            startedAt >= lastLobbySwitchVersionRef.current &&
+            refreshID >= lastAppliedRefreshIDRef.current;
         let lobbyList: ILobbyResponse[];
         try
         {
@@ -251,18 +256,14 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         }
         catch (error)
         {
-            if (session !== sessionRef.current ||
-                startedAt < lastLobbySwitchVersionRef.current ||
-                refreshID < lastAppliedRefreshIDRef.current)
+            if (isCurrentRefresh())
             {
                 lastAppliedRefreshIDRef.current = refreshID;
                 setLobbySnapshot({ token: accessToken, userID: auth.user?.id, status: "error" });
             }
             throw error;
         }
-        if (session !== sessionRef.current ||
-            startedAt < lastLobbySwitchVersionRef.current ||
-            refreshID < lastAppliedRefreshIDRef.current)
+        if (!isCurrentRefresh())
             return;
 
         lastAppliedRefreshIDRef.current = refreshID;
@@ -279,9 +280,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         );
         setLobbyInvites(previous =>
         {
-            if (session !== sessionRef.current ||
-                startedAt < lastLobbySwitchVersionRef.current ||
-                refreshID < lastAppliedRefreshIDRef.current)
+            if (!isCurrentRefresh())
                 return previous;
 
             return previous.filter(invite =>
@@ -291,9 +290,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         });
         setLobbies(previous =>
         {
-            if (session !== sessionRef.current ||
-                startedAt < lastLobbySwitchVersionRef.current ||
-                refreshID < lastAppliedRefreshIDRef.current)
+            if (!isCurrentRefresh())
                 return previous;
 
             return mergeLobbySnapshot(
@@ -303,7 +300,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
                 startedAt,
             );
         });
-    }, [canUseLobbies, auth.accessToken, auth.user?.id]);
+    }, [canUseLobbies, auth.accessToken, auth.user?.id, accessTokenRef]);
 
     const loadLobby = useCallback(async (lobbyID: LobbyID): Promise<LobbyData> =>
     {
