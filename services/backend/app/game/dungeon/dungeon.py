@@ -3,8 +3,8 @@ import random
 from app.game.dungeon.dungeon_models import DungeonConfig, RoomType, Tile
 from app.game.dungeon.map_builder import Map, MapBuilder
 from app.game.dungeon.room_setup import RoomSetup
+from app.game.game_scene.physics_world import Body, Box, PhysicsWorld
 from app.game.math_utils.vector2 import Vector2
-from app.game.physics.physics_world import Body, Box, PhysicsWorld
 
 
 class Dungeon:
