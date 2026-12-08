@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { useAuth } from "../contexts/AuthContext";
+import { ActiveGameContext } from "../contexts/ActiveGameContext";
 import { useLobbies, type LobbyInvite } from "../contexts/LobbiesContext";
 import { ErrorType, mapLobbyApiError } from "../utils/errors";
-import { RoutePath } from "../utils/utils";
+import { GameType, RoutePath } from "../utils/utils";
 import { MossButton } from "./Buttons";
 import ErrorText from "./ErrorText";
 import styles from "./LobbyInviteNotifications.module.scss";
@@ -19,29 +20,42 @@ interface IInviteNotificationCard
 // When A disappears and B becomes first, B starts with a clean state.
 function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificationCard)
 {
-    const { lobbies, switchToInvitedLobby, dismissLobbyInvite } = useLobbies();
+    const { currentLobby: membership, switchToInvitedLobby, dismissLobbyInvite } = useLobbies();
     const navigate = useNavigate();
-    const { auth } = useAuth();
+    const hasActiveGame = useContext(ActiveGameContext);
     const [joining, setJoining] = useState(false);
-    const [confirming, setConfirming] = useState(false);
+    const [confirmation, setConfirmation] = useState<{
+        leaveLobby: boolean;
+        gameType: GameType | null;
+    } | null>(null);
 
-    const currentLobby = Object.values(lobbies).find(lobby =>
-        lobby.id !== invite.lobby_id &&
-        lobby.members.some(member => member.user.id === auth.user?.id)
-    );
+    const currentLobby = membership?.id !== invite.lobby_id ? membership : undefined;
     const [error, setError] = useState<ErrorType>(ErrorType.none);
     const cannotJoin = error === ErrorType.lobbyDoesNotExist || error === ErrorType.lobbyFull || error === ErrorType.lobbyInvitationInvalid;
 
-    async function accept(confirmed = false)
+    function getActiveGameType(): GameType | null
+    {
+        // Read the live game at click time, including games hidden behind
+        // profile/friends pages.
+        return [GameType.SinglePlayer, GameType.LocalCoop, GameType.OnlineCoop]
+            .find(type => hasActiveGame(type)) ?? null;
+    }
+
+    async function accept()
     {
         if (joining)
             return;
 
-        // Give the user a chance to cancel before any destructive request.
-        // The backend also enforces this when our lobby cache is stale.
-        if (!confirmed && currentLobby)
+        const gameType = getActiveGameType();
+        const leaveLobby = Boolean(currentLobby || confirmation?.leaveLobby);
+
+        // A new game or newly discovered membership also needs consent.
+        // No API request is made just by opening the confirmation.
+        if ((leaveLobby && !confirmation?.leaveLobby) ||
+            (gameType !== null && confirmation?.gameType !== gameType))
         {
-            setConfirming(true);
+            setConfirmation({ leaveLobby, gameType });
+            setError(ErrorType.none);
             return;
         }
 
@@ -50,7 +64,9 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
 
         try
         {
-            await switchToInvitedLobby(String(invite.lobby_id), invite.invitation_id, confirmed);
+            // Confirming closure of a local game is not consent to leave an
+            // unknown server-side lobby. Let the server request that separately.
+            await switchToInvitedLobby(String(invite.lobby_id), invite.invitation_id, confirmation?.leaveLobby ?? false);
             navigate(`${RoutePath.mpLobby}/${invite.lobby_id}`);
         }
         catch (cause)
@@ -59,12 +75,13 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
             if (mapped === ErrorType.lobbySwitchConfirmationRequired)
             {
                 // The server found an old membership unknown to this tab.
-                setConfirming(true);
+                setConfirmation({ leaveLobby: true, gameType: getActiveGameType() });
+                setError(ErrorType.none);
                 return;
             }
 
             // Keep failed invitations visible so the error can be read.
-            setConfirming(false);
+            setConfirmation(null);
             setError(mapped);
         }
         finally
@@ -76,9 +93,12 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
     function dismiss()
     {
         dismissLobbyInvite(invite.lobby_id);
-        setConfirming(false);
+        setConfirmation(null);
         setError(ErrorType.none);
     }
+
+    const gameLabel = confirmation?.gameType === GameType.SinglePlayer ? "single-player"
+        : confirmation?.gameType === GameType.LocalCoop ? "local co-op" : "multiplayer";
 
     return (
         <aside className={styles.notification} role="status" aria-label="Lobby invitation">
@@ -88,17 +108,26 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
                 {" invited you to "}
                 <strong>{invite.lobby_name}</strong>
             </p>
-            {confirming ? (
+            {confirmation ? (
                 <div className={styles.confirmation} role="alertdialog" aria-label="Confirm lobby switch" aria-describedby="switch-confirmation">
                     <p id="switch-confirmation">
-                        {`Joining ${invite.lobby_name} will leave your current lobby ${currentLobby ? `(${currentLobby.name})` : ""}.`}
-                        {currentLobby?.in_game && " You will also leave its running game and won't be able to resume it."}
-                        {!currentLobby && " If a game is running there, you will leave it for good."}
+                        {confirmation.leaveLobby ? (
+                            <>
+                                {`Joining ${invite.lobby_name} will leave your current lobby${currentLobby ? ` (${currentLobby.name})` : ""}.`}
+                                {currentLobby?.in_game && " You will also leave its running game and won't be able to resume it."}
+                                {!currentLobby && " If a game is running there, you will leave it for good."}
+                                {confirmation.gameType && (confirmation.gameType !== GameType.OnlineCoop || !currentLobby?.in_game) &&
+                                    ` Your current ${gameLabel} game will also be closed.`}
+                            </>
+                        ) : (
+                            `Joining ${invite.lobby_name} will close your current ${gameLabel} game.`
+                        )}
+                        {confirmation.gameType && confirmation.gameType !== GameType.OnlineCoop && " Your progress will be lost."}
                         {" Continue?"}
                     </p>
                     <div className={styles.actions}>
-                        <MossButton label={joining ? "Switching..." : "Leave & join"} disabled={joining} onClick={() => void accept(true)} />
-                        <MossButton label="Cancel" disabled={joining} onClick={() => setConfirming(false)} />
+                        <MossButton label={joining ? "Switching..." : "Leave & join"} disabled={joining} onClick={() => void accept()} />
+                        <MossButton label="Cancel" disabled={joining} onClick={() => setConfirmation(null)} />
                     </div>
                 </div>
             ) : (
