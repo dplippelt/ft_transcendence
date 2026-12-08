@@ -91,8 +91,8 @@ const sections: ILegalSection[] = [
 					and expires after 10 minutes. It is not used for tracking, advertising or keeping you logged in.
 				</div>
 				<div className={styles.paragraph}>
-					We use your browser's local storage for your login token (valid for 30 minutes),
-					unsent chat drafts (cleared when you log out) and your game settings, such as the operators you selected.
+					We use your browser's local storage for your login token (valid for three hours by default),
+					unsent chat drafts (cleared when you log out or your session expires) and your game settings, such as the operators you selected.
 					This data stays on your device.
 				</div>
 			</>

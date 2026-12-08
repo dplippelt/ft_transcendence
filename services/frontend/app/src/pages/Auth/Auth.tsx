@@ -388,12 +388,12 @@ function Login({ onTwoFactorRequired }: TwoFactorRequiredProps)
             <Background/>
             <Page>
                 <MenuTitle title="Login" />
-                // display the reason for arriving at the login page
+                {/* Display the reason for arriving at the login page. */}
                 {location.state?.sessionExpired === true &&
                     <p role="status">
                         Your session has expired. Please log in again.
                     </p>
-}
+                }
                 <LoginForm onTwoFactorRequired={onTwoFactorRequired}/>
             </Page>
         </>

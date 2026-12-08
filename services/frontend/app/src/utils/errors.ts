@@ -526,8 +526,6 @@ export function mapLobbyApiError(error: unknown): ErrorType
             return ErrorType.friendshipNotFound;
         case "LOBBY_NOT_IN_GAME":
             return ErrorType.lobbyNotInGame;
-        default:
-            return ErrorType.unknown;
     }
     if (error.status === 422)
     {

@@ -21,6 +21,7 @@ const authMock = vi.hoisted(() => ({
 
 const apiMock = vi.hoisted(() => ({
     getLobbies: vi.fn(),
+    getLobbyGame: vi.fn(),
     getLobbyMessages: vi.fn(),
     sendLobbyMessage: vi.fn(),
 }));
@@ -37,6 +38,7 @@ vi.mock("../../src/contexts/AuthContext", () => ({
 vi.mock("../../src/api/lobbyApi", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../src/api/lobbyApi")>(),
     getLobbies: apiMock.getLobbies,
+    getLobbyGame: apiMock.getLobbyGame,
     getLobbyMessages: apiMock.getLobbyMessages,
     sendLobbyMessage: apiMock.sendLobbyMessage,
 }));
@@ -65,6 +67,7 @@ vi.mock("../../src/contexts/WebSocketContext", () => ({
 const lobby: ILobbyResponse = {
     id: 7,
     name: "Test lobby",
+    in_game: false,
     created_at: "2026-11-23T10:00:00Z",
     members: [
         {
@@ -308,6 +311,37 @@ describe("Lobby chat integration", () =>
 
         expect(sendError).toBeInstanceOf(Error);
         expect(context.getChatHistory("7")).toEqual([]);
+    });
+
+    it("does not launch a game from a resume response belonging to an expired session", async () =>
+    {
+        const pending = deferred<{ game_session_id: string }>();
+        apiMock.getLobbies.mockResolvedValueOnce([{ ...lobby, in_game: true }]);
+        apiMock.getLobbyGame.mockReturnValueOnce(pending.promise);
+        await render();
+
+        let resuming!: Promise<void>;
+        await act(async () => { resuming = context.lobbyResumeGame("7"); });
+
+        authMock.current.auth.status = "unauthenticated";
+        authMock.current.auth.accessToken = null;
+        await render();
+        await act(async () =>
+        {
+            pending.resolve({ game_session_id: "old-game" });
+            await resuming;
+        });
+        expect(context.startedMultiGame).toBeNull();
+        expect(context.lobbies).toEqual({});
+
+        // A subsequent login fetches server membership again and can resume.
+        authMock.current.auth.status = "authenticated";
+        authMock.current.auth.accessToken = "new-token";
+        apiMock.getLobbies.mockResolvedValueOnce([{ ...lobby, in_game: true }]);
+        apiMock.getLobbyGame.mockResolvedValueOnce({ game_session_id: "old-game" });
+        await render();
+        await act(async () => { await context.lobbyResumeGame("7"); });
+        expect(context.startedMultiGame).toEqual({ lobbyId: "7", gameSessionId: "old-game" });
     });
 
     it("drops an in-flight history response after logout", async () =>

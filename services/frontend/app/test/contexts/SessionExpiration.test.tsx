@@ -3,10 +3,32 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "../../src/api/http";
+import { getWebSocketTicket } from "../../src/api/authApi";
+import { getLobbyGame } from "../../src/api/lobbyApi";
 import AuthProvider, { useAuth } from "../../src/contexts/AuthContext";
 import ProtectedRoute from "../../src/components/ProtectedRoute";
 import SessionExpirationHandler from "../../src/components/SessionExpirationHandler";
 import Auth from "../../src/pages/Auth/Auth";
+import PhaserGame from "../../src/pages/PhaserGame/PhaserGame";
+import { DEFAULT_OPS_MASK, GameType, getPathToGame } from "../../src/utils/utils";
+
+const gameMocks = vi.hoisted(() => ({
+    start: vi.fn(),
+    destroy: vi.fn(),
+}));
+vi.mock("../../src/game/main", () => ({ default: gameMocks.start }));
+vi.mock("../../src/game/EventBus", () => ({
+    EventBus: {
+        emit: vi.fn(),
+        on: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+    },
+}));
+vi.mock("../../src/components/Game/GameUI", () => ({ default: () => null }));
+vi.mock("../../src/components/Game/CombatUI", () => ({ default: () => null }));
+vi.mock("../../src/components/Game/GameBackground", () => ({ default: () => null }));
+vi.mock("../../src/components/Game/GameOver", () => ({ default: () => null }));
 
 const cleanup = vi.hoisted(() => vi.fn());
 vi.mock("../../src/hooks/useSessionCleanup", () => ({ default: () => cleanup }));
@@ -32,6 +54,7 @@ describe("Central session expiration", () =>
     let container: HTMLDivElement;
     let root: Root;
     let path: string;
+    let gameRef: React.RefObject<Phaser.Game | null>;
 
     function Capture()
     {
@@ -49,13 +72,14 @@ describe("Central session expiration", () =>
     const errorResponse = (status: number, code: string) =>
         json({ detail: { code, message: code } }, status);
 
-    async function render(initialPath = "/profile")
+    async function render(initialPath = "/profile", withGame = false)
     {
         await act(async () => root.render(
             <StrictMode>
                 <AuthProvider>
                     <MemoryRouter initialEntries={[initialPath]}>
                         <Capture />
+                        {withGame && <PhaserGame gameRef={gameRef} />}
                         <Routes>
                             <Route element={<ProtectedRoute />}>
                                 <Route path="/profile" element={<p>Profile</p>} />
@@ -81,6 +105,8 @@ describe("Central session expiration", () =>
     beforeEach(() =>
     {
         vi.resetAllMocks();
+        gameRef = { current: null };
+        gameMocks.start.mockReturnValue({ destroy: gameMocks.destroy });
         globalThis.IS_REACT_ACT_ENVIRONMENT = true;
         vi.stubGlobal("fetch", fetchMock);
         localStorage.setItem("accessToken", "session-a");
@@ -115,9 +141,26 @@ describe("Central session expiration", () =>
             expect(localStorage.getItem("accessToken")).toBeNull();
             expect(path).toBe("/auth?mode=login");
             expect(container.textContent).toContain(message);
+            expect(container.textContent).not.toContain("display the reason for arriving");
             expect(cleanup).toHaveBeenCalledTimes(1);
         },
     );
+
+    it("destroys the running multiplayer game when its session expires", async () =>
+    {
+        await render(getPathToGame(parseInt(DEFAULT_OPS_MASK, 2), GameType.OnlineCoop, "123"), true);
+        expect(gameMocks.start).toHaveBeenCalledTimes(1);
+        expect(gameRef.current).not.toBeNull();
+
+        fetchMock.mockResolvedValueOnce(errorResponse(401, "INVALID_TOKEN"));
+        await request();
+
+        expect(gameMocks.destroy).toHaveBeenCalledExactlyOnceWith(true);
+        expect(gameRef.current).toBeNull();
+        expect(gameMocks.start).toHaveBeenCalledTimes(1);
+        expect(path).toBe("/auth?mode=login");
+        expect(container.textContent).toContain(message);
+    });
 
     it("also ends a session for an inactive account", async () =>
     {
@@ -186,6 +229,149 @@ describe("Central session expiration", () =>
         expect(current.auth.accessToken).toBe("session-b");
         expect(localStorage.getItem("accessToken")).toBe("session-b");
         expect(cleanup).not.toHaveBeenCalled();
+    });
+
+    it("ignores an old token rejection while the new login is still loading", async () =>
+    {
+        await render();
+        let rejectOldRequest!: (response: Response) => void;
+        fetchMock.mockImplementationOnce(() => new Promise(resolve => { rejectOldRequest = resolve; }));
+        const oldRequest = apiRequest("/users/me", {}, "session-a").catch(error => error);
+
+        let resolveNewUser!: (response: Response) => void;
+        let newUserRequested!: () => void;
+        const requested = new Promise<void>(resolve => { newUserRequested = resolve; });
+        fetchMock.mockResolvedValueOnce(json({ access_token: "session-b", token_type: "bearer" }));
+        fetchMock.mockImplementationOnce(() => new Promise(resolve => {
+            resolveNewUser = resolve;
+            newUserRequested();
+        }));
+
+        let login!: ReturnType<typeof current.login>;
+        await act(async () => {
+            login = current.login({ email: "b@example.com", password: "password" });
+            void login.catch(() => {});
+            await requested;
+        });
+        expect(current.auth.status).toBe("loading");
+
+        await act(async () => {
+            rejectOldRequest(errorResponse(401, "INVALID_TOKEN"));
+            await oldRequest;
+        });
+        expect(current.auth.status).toBe("loading");
+        expect(localStorage.getItem("accessToken")).toBe("session-b");
+
+        await act(async () => {
+            resolveNewUser(json(nextUser));
+            await expect(login).resolves.toEqual({ requiresTwoFactor: false });
+        });
+        expect(current.auth.user).toEqual(nextUser);
+        expect(current.auth.status).toBe("authenticated");
+        expect(cleanup).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [401, "INVALID_TOKEN"],
+        [403, "ACCOUNT_INACTIVE"],
+    ] as const)("rejects login when the new token receives %s %s", async (status, code) =>
+    {
+        await render();
+        fetchMock.mockResolvedValueOnce(json({ access_token: "session-b", token_type: "bearer" }));
+        fetchMock.mockResolvedValueOnce(errorResponse(status, code));
+        await act(async () => {
+            await expect(current.login({ email: "b@example.com", password: "password" })).rejects.toThrow();
+        });
+        expect(current.auth.status).toBe("unauthenticated");
+        expect(current.auth.accessToken).toBeNull();
+        expect(current.auth.user).toBeNull();
+        expect(localStorage.getItem("accessToken")).toBeNull();
+        expect(container.textContent).toContain(message);
+        expect(cleanup).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+        { name: "profile update", run: () => current.updateProfile({ display_name: "New name" }), response: user },
+        { name: "avatar update", run: () => current.updateAvatar(new File(["image"], "avatar.png")), response: user },
+        { name: "password update", run: () => current.updatePassword({ new_password: "new-password" }), response: user },
+        { name: "2FA confirmation", run: () => current.confirmTwoFactor("123456"), response: { user, recovery_codes: ["code"] } },
+        { name: "2FA disable", run: () => current.disableTwoFactor("123456"), response: user },
+        { name: "Google unlink", run: () => current.unlinkGoogle(), response: user },
+        { name: "Google link", run: () => current.finishGoogleRedirect(), response: { purpose: "link", user } },
+        { name: "2FA setup", run: () => current.setupTwoFactor({ current_password: "password" }), response: { provisioning_uri: "otpauth://test" } },
+        { name: "recovery codes", run: () => current.regenerateTwoFactorRecoveryCodes("123456"), response: { recovery_codes: ["code"] } },
+    ])("rejects a stale $name response after expiry", async ({ run, response }) =>
+    {
+        await render();
+        let resolveMutation!: (response: Response) => void;
+        fetchMock.mockImplementationOnce(() => new Promise(resolve => { resolveMutation = resolve; }));
+        const mutation = run().catch(error => error);
+
+        fetchMock.mockResolvedValueOnce(errorResponse(401, "INVALID_TOKEN"));
+        await request();
+
+        await act(async () => {
+            resolveMutation(json(response));
+            expect(await mutation).toBeInstanceOf(Error);
+        });
+        expect(current.auth.user).toBeNull();
+        expect(current.auth.status).toBe("unauthenticated");
+        expect(localStorage.getItem("accessToken")).toBeNull();
+    });
+
+    it("does not overwrite a new user's profile with an older update response", async () =>
+    {
+        await render();
+        let resolveMutation!: (response: Response) => void;
+        fetchMock.mockImplementationOnce(() => new Promise(resolve => { resolveMutation = resolve; }));
+        const mutation = current.updateProfile({ display_name: "Old session" }).catch(error => error);
+
+        fetchMock.mockResolvedValueOnce(json({ access_token: "session-b", token_type: "bearer" }));
+        await act(async () => {
+            await current.login({ email: "b@example.com", password: "password" });
+        });
+        await act(async () => {
+            resolveMutation(json(user));
+            expect(await mutation).toBeInstanceOf(Error);
+        });
+        expect(current.auth.user).toEqual(nextUser);
+        expect(current.auth.accessToken).toBe("session-b");
+    });
+
+    it("allows a pending Google login to finish after the old session expires", async () =>
+    {
+        await render("/auth/google/callback");
+        let resolveGoogle!: (response: Response) => void;
+        fetchMock.mockImplementationOnce(() => new Promise(resolve => { resolveGoogle = resolve; }));
+        const pending = current.finishGoogleRedirect();
+
+        fetchMock.mockResolvedValueOnce(errorResponse(401, "INVALID_TOKEN"));
+        await request();
+        expect(path).toBe("/auth/google/callback");
+
+        await act(async () => {
+            resolveGoogle(json({ purpose: "login", login: { access_token: "session-b", token_type: "bearer" } }));
+            await expect(pending).resolves.toEqual({ purpose: "login", result: { requiresTwoFactor: false } });
+        });
+        expect(current.auth.user).toEqual(nextUser);
+        expect(current.auth.status).toBe("authenticated");
+        expect(current.sessionExpired).toBe(false);
+    });
+
+    it.each([
+        { name: "WebSocket ticket", run: () => getWebSocketTicket("session-a") },
+        { name: "lobby game resume", run: () => getLobbyGame(7, "session-a") },
+    ])("expires the session on a rejected $name request", async ({ run }) =>
+    {
+        await render();
+        fetchMock.mockResolvedValueOnce(errorResponse(401, "INVALID_TOKEN"));
+        await act(async () => {
+            await expect(run()).rejects.toThrow();
+        });
+        expect(current.auth.status).toBe("unauthenticated");
+        expect(current.auth.accessToken).toBeNull();
+        expect(container.textContent).toContain(message);
+        expect(cleanup).toHaveBeenCalledTimes(1);
     });
 
     it("handles concurrent expired requests only once", async () =>
