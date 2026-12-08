@@ -529,8 +529,6 @@ export function mapLobbyApiError(error: unknown): ErrorType
             return ErrorType.lobbyNotInGame;
         case "LOBBY_IN_GAME":
             return ErrorType.lobbyInGame;
-        default:
-            return ErrorType.unknown;
     }
     if (error.status === 422)
     {
