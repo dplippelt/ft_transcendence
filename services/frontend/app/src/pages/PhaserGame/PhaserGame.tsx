@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import StartGame from "../../game/main";
 import { EventBus } from "../../game/EventBus";
 import { matchPath, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { CombatEvent, DEFAULT_OPS_MASK, GameEvent, GameState, GameType, getPathToGame, isValidGameType, isValidOpsMaskStr, parseGameURL as parseGameURLParams, RouteParamKey, RouteParamValue, RoutePath, type GameURL } from "../../utils/utils";
+import { CombatEvent, DEFAULT_OPS_MASK, GameEvent, GameState, GameType, getPathToGame, isValidGameType, isValidOpsMaskStr, parseGameURL as parseGameURLParams, RegistryKey, RouteParamKey, RouteParamValue, RoutePath, type GameURL } from "../../utils/utils";
 import styles from "./PhaserGame.module.scss";
 import { useAuth } from "../../contexts/AuthContext";
 import GameUI from "../../components/Game/GameUI";
@@ -11,6 +11,9 @@ import GameBackground from "../../components/Game/GameBackground";
 import GameOver from "../../components/Game/GameOver";
 import useLatestRef from "../../hooks/useLatestRef";
 import { getWebSocketTicket } from "../../api/authApi";
+import { useError } from "../../contexts/ErrorContext";
+import { ErrorType } from "../../utils/errors";
+import useGameStartRestriction from "../../hooks/useGameStartRestriction";
 
 export interface IRefPhaserGame {
   game: Phaser.Game | null;
@@ -76,6 +79,8 @@ function Game( { currentActiveScene, gameRef, canStartGame, gameURL, fetchTicket
 export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGame )
 {
   const { auth } = useAuth();
+  const { setError } = useError();
+  const { getSinglePlayerRestriction } = useGameStartRestriction();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -87,6 +92,19 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
   const isOnline = gameType === RouteParamValue.onlineCoop;
   const requiresLogin = isCoop || isOnline;
   const gameURLParams = useMemo(() => parseGameURLParams(opsMask, gameType, sessionId), [opsMask, gameType, sessionId]);
+  // This is a start restriction, not a reason to interrupt the game that
+  // is already running. A lobby update may arrive before an invitation's
+  // successful navigation; that navigation will run the usual cleanup.
+  const activeGameURL = isGameURL && gameURLParams?.gameType === GameType.SinglePlayer
+    ? gameRef.current?.registry.get(RegistryKey.gameURL) as GameURL | undefined
+    : undefined;
+  const continuingSinglePlayer = activeGameURL?.gameType === GameType.SinglePlayer &&
+    activeGameURL.opsMask === gameURLParams?.opsMask;
+
+  // Unknown game types are normalized to single-player below, so apply the
+  // same restriction before either starting or normalizing their URLs.
+  const singlePlayerRestriction = isGameURL && !requiresLogin && !continuingSinglePlayer
+    ? getSinglePlayerRestriction() : ErrorType.none;
   const [gameMenuVis, setGameMenuVis] = useState<boolean>(false);
   const [inCombat, setInCombat] = useState<boolean>(false);
   const [gameState, setGameState] = useState<GameState>(GameState.default);
@@ -142,6 +160,8 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
     if ( gameURLParams === null )
       return false;
     if ( auth.status === "loading" )
+      return false;
+    if ( singlePlayerRestriction !== ErrorType.none )
       return false;
     if ( requiresLogin && !loggedIn )
       return false;
@@ -214,16 +234,39 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
     if ( !isGameURL )
       return;
 
-    if ( !gameURLParams ) {
-      navToValidGameUrl();
-      return;
-    }
-
     if ( auth.status === "loading" )
       return;
 
     if ( isLoggingOutRef.current )
       return;
+
+    if ( singlePlayerRestriction !== ErrorType.none ) {
+      // Do not start a game until the initial lobby snapshot confirms that
+      // the authenticated user is not in a lobby.
+      if ( singlePlayerRestriction === ErrorType.gameStartCheckingLobby )
+        return;
+
+      // Back/forward or a manually edited URL must not destroy an active
+      // online game. Restore its URL without calling cleanupGame().
+      const activeGameURL = gameRef.current?.registry.get(RegistryKey.gameURL) as GameURL | undefined;
+      if ( loggedIn && activeGameURL?.gameType === GameType.OnlineCoop && activeGameURL.sessionId ) {
+        navigate(getPathToGame(parseInt(activeGameURL.opsMask, 2), activeGameURL.gameType, activeGameURL.sessionId), { replace: true });
+        return;
+      }
+
+      if ( loggedIn || auth.status === "error" ) {
+        setError(singlePlayerRestriction);
+        navigate(RoutePath.mainMenu, { replace: true });
+      } else {
+        navigate(RoutePath.landingPage, { replace: true });
+      }
+      return;
+    }
+
+    if ( !gameURLParams ) {
+      navToValidGameUrl();
+      return;
+    }
 
     if ( requiresLogin && !loggedIn ) {
       redirectToGameUrl(DEFAULT_OPS_MASK, GameType.SinglePlayer);
@@ -259,7 +302,7 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
   // gameState is in the dependency list because cleanupGame() removes all
   // listeners for these events and resets gameState, so this forces
   // re-registration when a new game starts from the Game Over screen
-  [location.pathname, isGameURL, gameState, gameType, isCoop, loggedIn, auth.status, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef]);
+  [location.pathname, isGameURL, gameState, gameType, isCoop, loggedIn, auth.status, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef, singlePlayerRestriction, setError, navigate, isOnline, sessionId, requiresLogin]);
 
   if ( gameState !== GameState.default )
     return <GameOver loggedIn={loggedIn} gameResult={gameState} cleanupGame={cleanupGame} />;

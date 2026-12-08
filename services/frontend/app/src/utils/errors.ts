@@ -100,6 +100,11 @@ export enum ErrorType
     clipboardCopyFailed,
 
     noOperatorsSelected,
+    singlePlayerBlockedByMultiplayer,
+    gameStartCheckingSession,
+    gameStartSessionUnavailable,
+    gameStartCheckingLobby,
+    gameStartLobbyUnavailable,
 
     unknown,
 }
@@ -313,6 +318,16 @@ export function errorMsg(error: ErrorType): string
             return "Could not copy to clipboard.";
         case ErrorType.noOperatorsSelected:
             return "You must select at least 1 operator";
+        case ErrorType.singlePlayerBlockedByMultiplayer:
+            return "Leave your current multiplayer lobby or game before starting a single-player game.";
+        case ErrorType.gameStartCheckingSession:
+            return "Checking your login session. Please wait.";
+        case ErrorType.gameStartSessionUnavailable:
+            return "Could not restore your login session. Please refresh and try again.";
+        case ErrorType.gameStartCheckingLobby:
+            return "Checking your multiplayer lobby membership. Please wait.";
+        case ErrorType.gameStartLobbyUnavailable:
+            return "Could not check your lobby membership. Please try starting again.";
         case ErrorType.unknown:
             return "Something went wrong!";
         default:
@@ -526,8 +541,6 @@ export function mapLobbyApiError(error: unknown): ErrorType
             return ErrorType.friendshipNotFound;
         case "LOBBY_NOT_IN_GAME":
             return ErrorType.lobbyNotInGame;
-        default:
-            return ErrorType.unknown;
     }
     if (error.status === 422)
     {
