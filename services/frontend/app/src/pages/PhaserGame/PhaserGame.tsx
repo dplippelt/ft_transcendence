@@ -102,9 +102,7 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
     EventBus.removeListener(GameEvent.chatFocus);
     EventBus.removeListener(GameEvent.gameMenu);
     EventBus.removeListener(GameEvent.blur);
-    EventBus.removeListener(GameEvent.inCombat);
     EventBus.removeListener(GameEvent.gameState);
-    EventBus.removeListener(GameEvent.connection);
     EventBus.removeListener(CombatEvent.initPlayerHP);
     EventBus.removeListener(CombatEvent.updatePlayerHP);
     EventBus.removeListener(CombatEvent.initEnemyHP);
@@ -245,21 +243,13 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
     function blur() { setGameMenuVis(true); }
     EventBus.addListener(GameEvent.blur, blur);
 
-    function updateInCombat( inCombat: boolean ) { setInCombat(inCombat); }
-    EventBus.addListener(GameEvent.inCombat, updateInCombat);
-
     function updateGameState( state: GameState ) { setGameState(state); }
     EventBus.addListener(GameEvent.gameState, updateGameState);
 
-    function updateConnectionStatus( status: GameConnectionStatus ) { setConnectionStatus(status); }
-    EventBus.addListener(GameEvent.connection, updateConnectionStatus);
-
     function cleanup() {
       EventBus.removeListener(GameEvent.gameMenu, toggleGameMenu);
-      EventBus.removeListener(GameEvent.inCombat, updateInCombat);
       EventBus.removeListener(GameEvent.gameState, updateGameState);
       EventBus.removeListener(GameEvent.blur, blur);
-      EventBus.removeListener(GameEvent.connection, updateConnectionStatus);
     }
 
     return () => cleanup();
@@ -268,6 +258,20 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
   // listeners for these events and resets gameState, so this forces
   // re-registration when a new game starts from the Game Over screen
   [location.pathname, isGameURL, gameState, gameType, isCoop, loggedIn, auth.status, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef]);
+
+  useEffect(() => {
+    function updateInCombat( inCombat: boolean ) { setInCombat(inCombat); }
+    EventBus.addListener(GameEvent.inCombat, updateInCombat);
+
+    function updateConnectionStatus( status: GameConnectionStatus ) { setConnectionStatus(status); }
+    EventBus.addListener(GameEvent.connection, updateConnectionStatus);
+
+    function cleanup() {
+      EventBus.removeListener(GameEvent.inCombat, updateInCombat);
+      EventBus.removeListener(GameEvent.connection, updateConnectionStatus);
+    }
+    return () => cleanup();
+  }, [])
 
   if ( gameState !== GameState.default )
     return <GameOver loggedIn={loggedIn} gameResult={gameState} cleanupGame={cleanupGame} />;
