@@ -271,10 +271,10 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
       EventBus.removeListener(GameEvent.connection, updateConnectionStatus);
     }
     return () => cleanup();
-  }, [])
+  }, []);
 
   if ( gameState !== GameState.default )
-    return <GameOver loggedIn={loggedIn} gameResult={gameState} cleanupGame={cleanupGame} />;
+    return <GameOver loggedIn={loggedIn} isOnline={isOnline} gameResult={gameState} cleanupGame={cleanupGame} />;
 
   return (
     <>
