@@ -15,12 +15,13 @@ const RECONNECT_DELAY_MS: number = 3000;
 const STALL_MS: number = 500;
 const DEAD_MS: number = 3000;
 const WATCHDOG_INTERVAL_MS: number = 500;
+const STABLE_CONNECTION_MS: number = 10000;
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => {
     window.setTimeout(resolve, ms);
   });
 
-export enum ConnectionStatus {
+enum ConnectionStatus {
   CONNECTING = "connecting",
   CONNECTED = "connected",
   DISCONNECTED = "disconnected",
@@ -42,6 +43,7 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   private connectAttempt: number = 0;
   private nextSequence: number = 1;
   private watchdog: number | null = null;
+  private openAt: number | null = null;
   private lastMessageAt: number = 0;
 
   constructor(gameId: string, fetchTicket: () => Promise<string>) {
@@ -51,6 +53,7 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   }
 
   async connect() {
+    this.resetAttemptsIfStable();
     while (!this.isClosed) {
       if (this.connectAttempt >= MAX_RECONNECT_ATTEMPT) {
         this.setStatus(ConnectionStatus.DISCONNECTED);
@@ -80,6 +83,13 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
       this.websocket = websocket;
       return;
     }
+  }
+
+  private resetAttemptsIfStable() {
+    if (this.openAt !== null && performance.now() - this.openAt >= STABLE_CONNECTION_MS) {
+      this.connectAttempt = 0;
+    }
+    this.openAt = null;
   }
 
   private async getWebSocketTicket() {
@@ -155,9 +165,10 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
   }
 
   private onOpen = () => {
-    this.connectAttempt = 0;
+    const time = performance.now();
+    this.openAt = time;
+    this.lastMessageAt = time;
     this.nextSequence = 1;
-    this.lastMessageAt = performance.now();
     this.startWatchdog();
     this.setStatus(ConnectionStatus.CONNECTED);
   };
