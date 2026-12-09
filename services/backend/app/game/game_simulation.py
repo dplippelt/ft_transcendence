@@ -42,12 +42,12 @@ class GameSimulation:
             if not queue:
                 continue
             player_action = queue.popleft()
-            self._apply_action(user_id, player_action.action, delta_time)
+            self._apply_action(user_id, player_action.action)
             player.sequence = player_action.sequence
 
+        # 2. TODO (Jose: movement, enemies, collisions -> start combats)
         self.game_scene.update(delta_time)
         self._game_player_update()
-        # 2. TODO (Jose: movement, enemies, collisions -> start combats)
 
         # 3. time-driven
         for combat in self.combats.values():
@@ -117,11 +117,11 @@ class GameSimulation:
 
     def _game_player_update(self):
         for user_id, player in self.players.items():
-            if player.state is not PlayerState.ALIVE:
+            if not (player.state & PlayerState.ALIVE):
                 continue
 
             game_player = self.game_scene.get_player_state(player.player_id)
-            if game_player is None or not game_player.is_alive:
+            if game_player is None or game_player.is_alive == False:
                 player.state &= ~PlayerState.ALIVE
                 continue
 
@@ -135,8 +135,11 @@ class GameSimulation:
                 self._start_combat(user_id, game_player.in_combat_with)
 
     def create_player(self) -> Player:
+        game_player = self.game_scene.create_player()
         return Player(
-            player_id=self.game_scene.create_player(),
+            x=game_player.x,
+            y=game_player.y,
+            player_id=game_player.id,
             state=PlayerState.ALIVE | PlayerState.CONNECTED,
             sequence=0,
             hp=10,
@@ -197,6 +200,6 @@ class GameSimulation:
             state=self.game_state,
             user_player_id=self.players[user_id].player_id,
             players=list(self.players.values()),
-            game=self.game_scene.get_state(),
+            game_scene=self.game_scene.get_state(),
             combat=[combat.get_state() for combat in self.combats.values()],
         )

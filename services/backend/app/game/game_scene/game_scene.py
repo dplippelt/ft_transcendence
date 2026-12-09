@@ -47,6 +47,7 @@ class Entity:
 
 @dataclass(frozen=True)
 class PlayerState:
+    id: int
     x: float
     y: float
     is_alive: bool
@@ -72,7 +73,7 @@ class GameScene:
         self.entities: dict[int, Entity] = {}
         self.player_inputs: dict[int, Vector2] = {}
 
-    def create_player(self) -> int:
+    def create_player(self) -> PlayerState:
         spawn_point = self.dungeon.get_player_spawn_point()
         min = Vector2.sub(spawn_point, Vector2(0.5, 0.5))
         max = Vector2.add(spawn_point, Vector2(0.5, 0.5))
@@ -89,15 +90,23 @@ class GameScene:
         self.physics_world.add_body(player.body)
         self.entities[player.id] = player
 
-        return player.id
+        return PlayerState(
+            id=player.id,
+            x=player.body.position.x,
+            y=player.body.position.y,
+            is_alive=player.state != EntityState.DEAD,
+            in_combat_with=player.combat_entity_id
+            if player.combat_entity_id != -1
+            else None,
+        )
 
     def set_player_input(self, player_id: int, direction: Direction) -> None:
         player_entity = self.entities.get(player_id)
         if player_entity is None or player_entity.type != EntityType.PLAYER:
             return
 
-        dx = int(direction == Direction.RIGHT) - int(direction == Direction.LEFT)
-        dy = int(direction == Direction.DOWN) - int(direction == Direction.UP)
+        dx = int(direction & Direction.RIGHT != 0) - int(direction & Direction.LEFT != 0)
+        dy = int(direction & Direction.DOWN != 0) - int(direction & Direction.UP != 0)
 
         self.player_inputs[player_id] = Vector2(dx, dy)
 
@@ -126,6 +135,7 @@ class GameScene:
             return None
 
         return PlayerState(
+            id=player.id,
             x=player.body.position.x,
             y=player.body.position.y,
             is_alive=player.state != EntityState.DEAD,

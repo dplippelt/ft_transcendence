@@ -84,8 +84,11 @@ class Vector2:
 
     def normalize(self) -> Self:
         magnitude = self.magnitude()
-        self.x /= magnitude
-        self.y /= magnitude
+        if magnitude != 0.0:
+            magnitude = 1.0 / magnitude
+
+        self.x *= magnitude
+        self.y *= magnitude
 
         return self
 
