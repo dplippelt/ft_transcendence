@@ -2,10 +2,17 @@ import Phaser, { Scene } from "phaser";
 import GameSocket, { type SocketListener } from "../network/GameSocket";
 import MultiGameScene from "./MultiGameScene";
 import { GameConnectionStatus, GameEvent, GameState, RegistryKey, type GameURL } from "../../utils/utils";
-import { ActionType, Direction, GameWsEvent, type Action, type GameSnapshot } from "../network/IGameSocket";
+import {
+  ActionType,
+  Direction,
+  GameWsEvent,
+  PlayerState,
+  type Action,
+  type GameSnapshot,
+} from "../network/IGameSocket";
 import MultiCombatScene from "./MultiCombatScene";
 import { EventBus } from "../EventBus";
-import { CombatResult, type CombatState } from "../network/CombatTypes";
+import { type CombatState } from "../network/CombatTypes";
 
 const NONE_ACTION: Action = {
   type: ActionType.NONE,
@@ -23,6 +30,7 @@ export class MultiGameManagerScene extends Scene {
   private _combatId: string | null = null;
   private _fixedTimeStep: number | null = null;
   private _elapsedTime: number = 0;
+  private _isGameOver: boolean = false;
 
   constructor() {
     super("multi-game-manager");
@@ -117,6 +125,11 @@ export class MultiGameManagerScene extends Scene {
     }
     const me = snapshot.players.find((p) => p.player_id === snapshot.user_player_id);
     const ackSequence = me?.sequence ?? 0;
+    const state = snapshot.combat.find((combat) => combat.player_id === snapshot.user_player_id);
+    if (me && (me.state & PlayerState.ALIVE) === 0 && !state) {
+      this.gameOver();
+      return;
+    }
 
     // MultiGameScene starts with the first snapshot
     if (!this._gameScene) {
@@ -127,8 +140,6 @@ export class MultiGameManagerScene extends Scene {
     }
 
     // Open the combat scene the first the our combat shows up.
-    // TODO: (Closing it / switching back to the dungeon comes with MultiGameScene.)
-    const state = snapshot.combat.find((combat) => combat.player_id === snapshot.user_player_id);
     if (!state) {
       // The server removed the combat, then go back to the dungeon
       if (this._combatId !== null) {
@@ -162,15 +173,10 @@ export class MultiGameManagerScene extends Scene {
   }
 
   private endCombatScene() {
-    const result = this._combatScene?.state?.result;
     this._combatId = null;
     this.scene.stop(this._combatScene!);
     this.scene.wake(this._gameScene!);
     EventBus.emit(GameEvent.inCombat, false);
-    if (result === CombatResult.LOSE) {
-      // TODO: it needs to check if the game is over only when every player loses instead of only one player.
-      EventBus.emit(GameEvent.gameState, GameState.lost);
-    }
   }
 
   private onOpen() {
@@ -185,6 +191,14 @@ export class MultiGameManagerScene extends Scene {
   private onSocketDisconnected() {
     this.resetGame();
     EventBus.emit(GameEvent.connection, GameConnectionStatus.disconnected);
+  }
+
+  private gameOver() {
+    if (this._isGameOver) {
+      return;
+    }
+    this._isGameOver = true;
+    EventBus.emit(GameEvent.gameState, GameState.lost);
   }
 
   private resetGame() {
@@ -202,6 +216,7 @@ export class MultiGameManagerScene extends Scene {
     this._combatId = null;
     this._fixedTimeStep = null;
     this._elapsedTime = 0;
+    this._isGameOver = false;
     EventBus.emit(GameEvent.inCombat, false);
   }
 }

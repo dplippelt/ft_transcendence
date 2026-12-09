@@ -55,12 +55,21 @@ export enum ServerGameState {
   GAME_OVER = 4,
 }
 
+export enum PlayerState {
+  NONE = 0,
+  WAITING = 1 << 0,
+  ALIVE = 1 << 1,
+  IN_COMBAT = 1 << 2,
+  CONNECTED = 1 << 3,
+  LEAVE = 1 << 4,
+}
+
 export interface SnapshotPlayer {
   player_id: number;
   x: number;
   y: number;
   sequence: number;
-  state: number;
+  state: PlayerState;
   hp: number;
   mp: number;
 }
