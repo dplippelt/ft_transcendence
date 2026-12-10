@@ -11,6 +11,8 @@ interface IConnectionOverlay
 
 export default function ConnectionOverlay({ status }: IConnectionOverlay)
 {
+    const backToLobby = useBackToLobby();
+
     if ( status === GameConnectionStatus.connected )
         return null;
 
@@ -18,8 +20,6 @@ export default function ConnectionOverlay({ status }: IConnectionOverlay)
         ? "Connecting to the game..."
         : "Disconnected from the game.";
     
-    const backToLobby = useBackToLobby();
-
     return (
         <Popup>
             <div style={{ textAlign: "center" }}>{message}</div>
