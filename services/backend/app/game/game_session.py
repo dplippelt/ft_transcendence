@@ -43,7 +43,6 @@ class GameSession:
         self.allowed_user_list: set[int] | None = allowed_user_list
         self.game: GameSimulation = GameSimulation(self.id)
         self.state: SessionState = SessionState.INITIALIZE
-        self.has_started: bool = False
         self.task: asyncio.Task[None] | None = None
         self.lock: asyncio.Lock = asyncio.Lock()
         self.time_since_last_action: float = monotonic()
@@ -87,12 +86,8 @@ class GameSession:
             self.game.connect_player(user_id)
             self.update_time_since_action(user_id)
 
-            if (
-                self.state is SessionState.WAITING_FOR_PLAYERS
-                and (self.has_started or self.connection_manager.count() == self.required_player_count())
-            ):
+            if self.state is SessionState.WAITING_FOR_PLAYERS:
                 self.state = SessionState.RUNNING
-                self.has_started = True
 
         return JoinStatus.GAME_JOINED
 
@@ -115,13 +110,6 @@ class GameSession:
 
             if self.connection_manager.is_empty():
                 self.state = SessionState.WAITING_FOR_PLAYERS
-            elif (
-                self.state is SessionState.WAITING_FOR_PLAYERS
-                and not self.has_started
-                and self.connection_manager.count() == self.required_player_count()
-            ):
-                self.state = SessionState.RUNNING
-                self.has_started = True
 
     def websocket_connected(self, user_id: int, websocket: WebSocket) -> bool:
         return self.connection_manager.is_user_connected(user_id, websocket)
