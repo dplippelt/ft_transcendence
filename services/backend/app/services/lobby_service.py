@@ -325,7 +325,12 @@ def get_lobby_or_404(db: Session, lobby_id: int) -> Lobby:
 
 
 def close_lobby(db: Session, user: User, lobby_id: int) -> None:
-    lobby = get_lobby_or_404(db, lobby_id)
+    lobby = (
+        db.query(Lobby).filter(Lobby.id == lobby_id).with_for_update().first()
+    )
+
+    if lobby is None:
+        raise not_found("Lobby not found.", code=ErrorCode.LOBBY_NOT_FOUND)
 
     member = get_member(db, lobby_id, user.id)
 
