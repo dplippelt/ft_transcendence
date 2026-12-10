@@ -45,7 +45,7 @@ Beyond developing a complete web application, the project focuses on teamwork, p
 - Interact with other users through profiles, friendships, chat, multiplayer lobbies and invitations.
 
 ### Target Audience
-- Ages 12+ who enjoy dungeon crawlers and light strategy.
+- Ages 13+ who enjoy dungeon crawlers and light strategy.
 - Players interested in practicing arithmetic through fast, repeatable challenges.
 
 ### Platform
@@ -176,7 +176,7 @@ The OAuth client ID is public; the client secret must never be exposed in fronte
   | | Game server: Dungeon | jboon | tmitsuya |
   | | Game server: Combat | tmitsuya | jboon |
 | | User management | bewong | spyun |
-| | Infrastructure: Docker, env config and deployment | bewong | dlippelt | spyun |
+| | Infrastructure: Docker, env config and deployment | bewong | dlippelt, spyun |
 - **Sub-teams.** Each feature was handled by a sub-team of at least two members: the lead of that part, and the others who supported the work and reviewed the code. As a result, every piece of code was reviewed and discussed in detail by someone who knew the context.
 
 - **Task management.** The features defined in the PRD were turned into Linear tickets, so the whole team could follow the progress of the project in one place. When a lead found that their part needed a new feature or change, they created the ticket themselves. Each ticket was implemented on its own branch and merged through a GitHub pull request after code review.
