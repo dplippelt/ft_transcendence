@@ -67,9 +67,6 @@ class GameSession:
         async with self.lock:
             await self.connection_manager.drop_connections("Game session has stopped")
 
-    def required_player_count(self):
-        return 1 if self.allowed_user_list is None else len(self.allowed_user_list)
-
     # TODO: Support spectators
     async def join(self, user_id: int, socket: WebSocket) -> JoinStatus:
         async with self.lock:
