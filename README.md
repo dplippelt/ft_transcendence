@@ -163,6 +163,7 @@ The OAuth client ID is public; the client secret must never be exposed in fronte
 ### Work organization
 
 - **Product requirements first.** Before implementation, the team discussed the product concept and created a Product Requirements Document (PRD) covering the game, its features and the selected modules. This served as a shared reference throughout development.
+
 - **Division by layer.** Responsibilities were divided into technical areas, each with a lead and supporting members:
 
   | Layer | Part | Lead | Support |
@@ -170,13 +171,14 @@ The OAuth client ID is public; the client secret must never be exposed in fronte
   | Frontend UI | Pages, menus, user interface | dlippelt | bewong |
   | Game and rendering | Dungeon (exploration, map generation) | jboon | tmitsuya |
   | | Combat (card selection, attacks, turn switching, animations)| tmitsuya | jboon |
- | Communication | HTTP and API integration | bewong | spyun |
+  | Communication | HTTP and API integration | bewong | spyun |
   | | Real-time communication (WebSockets) | tmitsuya | bewong |
   | Backend | API and database access | spyun | bewong |
   | | Game server: Dungeon | jboon | tmitsuya |
   | | Game server: Combat | tmitsuya | jboon |
-| | User management | bewong | spyun |
-| | Infrastructure: Docker, env config and deployment | bewong | dlippelt, spyun |
+  | | User management | bewong | spyun |
+  | | Infrastructure: Docker, env config and deployment | bewong | dlippelt, spyun |
+
 - **Sub-teams.** Each feature was handled by a sub-team of at least two members: the lead of that part, and the others who supported the work and reviewed the code. As a result, every piece of code was reviewed and discussed in detail by someone who knew the context.
 
 - **Task management.** The features defined in the PRD were turned into Linear tickets, so the whole team could follow the progress of the project in one place. When a lead found that their part needed a new feature or change, they created the ticket themselves. Each ticket was implemented on its own branch and merged through a GitHub pull request after code review.
