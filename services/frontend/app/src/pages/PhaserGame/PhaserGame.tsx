@@ -102,7 +102,6 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
     EventBus.removeListener(GameEvent.chatFocus);
     EventBus.removeListener(GameEvent.gameMenu);
     EventBus.removeListener(GameEvent.blur);
-    EventBus.removeListener(GameEvent.gameState);
     EventBus.removeListener(CombatEvent.initPlayerHP);
     EventBus.removeListener(CombatEvent.updatePlayerHP);
     EventBus.removeListener(CombatEvent.initEnemyHP);
@@ -243,12 +242,8 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
     function blur() { setGameMenuVis(true); }
     EventBus.addListener(GameEvent.blur, blur);
 
-    function updateGameState( state: GameState ) { setGameState(state); }
-    EventBus.addListener(GameEvent.gameState, updateGameState);
-
     function cleanup() {
       EventBus.removeListener(GameEvent.gameMenu, toggleGameMenu);
-      EventBus.removeListener(GameEvent.gameState, updateGameState);
       EventBus.removeListener(GameEvent.blur, blur);
     }
 
@@ -266,14 +261,18 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
     function updateConnectionStatus( status: GameConnectionStatus ) { setConnectionStatus(status); }
     EventBus.addListener(GameEvent.connection, updateConnectionStatus);
 
+    function updateGameState( state: GameState ) { setGameState(state); }
+    EventBus.addListener(GameEvent.gameState, updateGameState);
+
     function cleanup() {
       EventBus.removeListener(GameEvent.inCombat, updateInCombat);
       EventBus.removeListener(GameEvent.connection, updateConnectionStatus);
+      EventBus.removeListener(GameEvent.gameState, updateGameState);
     }
     return () => cleanup();
   }, []);
 
-  if ( gameState !== GameState.default )
+  if ( isGameURL && gameState !== GameState.default )
     return <GameOver loggedIn={loggedIn} isOnline={isOnline} gameResult={gameState} cleanupGame={cleanupGame} />;
 
   return (
