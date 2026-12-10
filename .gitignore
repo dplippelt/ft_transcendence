@@ -1,3 +1,5 @@
 .claude/
 
 .env.secrets
+
+__pycache__/
