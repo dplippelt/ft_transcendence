@@ -178,8 +178,6 @@ class GameSession:
             if ticks == MAX_TICKS_PER_LOOP:
                 elapsed_time = 0.0
 
-            # Snapshots also act as a heartbeat: keep sending them while waiting for players,
-            # otherwise the clients consider the connection dead
             if ticks > 0:
                 await self.broadcast()
 
