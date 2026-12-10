@@ -104,6 +104,7 @@ export enum GameEvent
   logout = "logout",
 	pause = "pause",
 	blur = "blur",
+    connection = "game-connection",
 }
 
 export enum CombatEvent
@@ -144,6 +145,12 @@ export enum GameType {
   SinglePlayer = "sp",
   LocalCoop = "coop",
   OnlineCoop = "online",
+}
+
+export enum GameConnectionStatus {
+    connected = "connected",
+    connecting = "connecting",
+    disconnected = "disconnected",
 }
 
 export enum RegistryKey {
