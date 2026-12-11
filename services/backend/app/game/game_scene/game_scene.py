@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass, field
 from enum import IntEnum, auto
 from random import getrandbits
@@ -15,6 +16,8 @@ from app.schemas.game import (
     EnemyFSMState,
     GameSceneState,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class EntityType(IntEnum):
@@ -69,14 +72,17 @@ class GameScene:
             self.dungeon_seed, self.dungeon_config, self.physics_world
         )
 
+        logger.debug(f"{self.dungeon_seed}\nMAP\n{self.dungeon.map}")
+
         self.last_entity_id = 0
         self.entities: dict[int, Entity] = {}
         self.player_inputs: dict[int, Vector2] = {}
 
     def create_player(self) -> PlayerState:
         spawn_point = self.dungeon.get_player_spawn_point()
-        min = Vector2.sub(spawn_point, Vector2(0.5, 0.5))
-        max = Vector2.add(spawn_point, Vector2(0.5, 0.5))
+        logger.debug(f"PLAYER SPAWN: {spawn_point}")
+        min = spawn_point.clone()
+        max = Vector2.add(spawn_point, Vector2(1, 1))
 
         player = Entity(
             type=EntityType.PLAYER,
@@ -192,22 +198,10 @@ class GameScene:
 
     def _get_dungeon_config_state(self) -> DungeonConfigState:
         return DungeonConfigState(
-            room_count=(
-                self.dungeon_config.room_count.min,
-                self.dungeon_config.room_count.max,
-            ),
-            room_width=(
-                self.dungeon_config.room_width.min,
-                self.dungeon_config.room_width.max,
-            ),
-            room_height=(
-                self.dungeon_config.room_height.min,
-                self.dungeon_config.room_height.max,
-            ),
-            door_count=(
-                self.dungeon_config.door_count.min,
-                self.dungeon_config.door_count.max,
-            ),
+            room_count=self.dungeon_config.room_count,
+            room_width=self.dungeon_config.room_width,
+            room_height=self.dungeon_config.room_height,
+            door_count=self.dungeon_config.door_count,
         )
 
     # TODO: Apply a Skin-width to prevent the body from entering the collider

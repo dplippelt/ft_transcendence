@@ -24,20 +24,17 @@ class Dungeon:
         self.__door_passage(physics_world)
 
     def get_player_spawn_point(self) -> Vector2:
-        if self.map is None or self.map.entrance is None:
+        if self.map is None or self.map.entrance is None or self.map.entrance.tile_node is None:
             raise RuntimeError("Unable to retrieve player spawn point")
 
-        min = self.map.entrance.aabb.min.to_vector2()
-        size = self.map.entrance.aabb.size.to_vector2()
-
-        return min.add(size.scale(0.5))
+        return self.map.entrance.tile_node.position.to_vector2()
 
     def get_enemy_spawn_points(self) -> list[Vector2]:
         if self.map is None:
             return []
 
         return [
-            room.aabb.min.to_vector2().add(room.aabb.size.to_vector2().scale(0.5))
+            room.aabb.min.to_vector2()
             for room in self.map.rooms
             if room.type is RoomType.STANDARD
         ]

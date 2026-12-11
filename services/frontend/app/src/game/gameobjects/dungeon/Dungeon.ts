@@ -12,7 +12,7 @@ import { EnemyFactory, PassageFactory, PlayerFactory } from "./factories";
 import { DungeonDecorator } from "./DungeonDecorator";
 import { type Map, MapBuilder } from "../../map/MapBuilder";
 import { TileMapper } from "../../map/TileMapper";
-import type { DungeonConfig, Room } from "../../map/DungeonModels";
+import { RoomType, type DungeonConfig, type Room } from "../../map/DungeonModels";
 import type { GameType } from "../../../utils/utils";
 
 type Vector2Like = Types.Math.Vector2Like;
@@ -101,6 +101,14 @@ export class Dungeon extends Tilemaps.Tilemap {
     return this.tileSet;
   }
 
+  spawnPoint(): Vector2 {
+    const room = this.map.rooms.find(x => x.type == RoomType.Entrance);
+    if (room === undefined) {
+      return new Vector2(0, 0);
+    }
+    return room.tileNode?.position ?? new Vector2(0, 0);
+  }
+
   build(dungeonConfig: DungeonConfig, tileSetMap: TileSetMap, scale: number = 1.0) {
     this.clear();
 
@@ -130,6 +138,7 @@ export class Dungeon extends Tilemaps.Tilemap {
   private constructMap(dungeonConfig: DungeonConfig) {
     this.map = this.mapBuilder.create(dungeonConfig);
     if (this.map.rooms.length < 3) {
+      console.log(this.map);
       throw new Error("Invalid Dungeon layout. Not Enough rooms");
     }
   }

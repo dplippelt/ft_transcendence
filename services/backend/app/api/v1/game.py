@@ -48,7 +48,7 @@ async def game_websocket(
                 player_action = PlayerAction.model_validate_json(message["text"])
                 game_session.enqueue_player_action(current_user_id, player_action)
 
-                logger.debug(f"player {current_user_id} action: {player_action}")
+                # logger.debug(f"player {current_user_id} action: {player_action}")
             except ValidationError:
                 logger.warning(f"Invalid player action received! {message}")
     finally:
