@@ -82,7 +82,7 @@ class SessionConnectionManager:
 
         if websocket is not None and websocket is not connection.websocket:
             return
-        
+
         # Remove first: while close() is awaited, the connection must no longer look connected
         del self.connections[user_id]
 

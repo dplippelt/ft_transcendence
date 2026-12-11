@@ -1,3 +1,4 @@
+import logging
 from collections import deque
 from uuid import uuid4
 
@@ -18,6 +19,9 @@ from app.schemas.game import (
 )
 
 FINISHED_COMBAT_TICKS = 1 * TICKS_PER_SECOND
+
+logger = logging.getLogger(__name__)
+
 
 # TODO: player disconnect must kill the player off
 class GameSimulation:

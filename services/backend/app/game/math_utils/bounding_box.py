@@ -1,9 +1,12 @@
-from typing import NamedTuple, Self
+from typing import Self
+
+from pydantic.dataclasses import dataclass
 
 from .vector2 import Vector2Int
 
 
-class Bound2D(NamedTuple):
+@dataclass(frozen=True)
+class Bound2D:
     min: int
     max: int
 
@@ -56,4 +59,4 @@ class BoundingBox:
         return type(self)(self.min.clone(), self.size.clone())
 
     def __str__(self) -> str:
-        return f'min {self.min}, max {self.max}, size {self.size}'
+        return f"min {self.min}, max {self.max}, size {self.size}"
