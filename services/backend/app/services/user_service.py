@@ -1,3 +1,5 @@
+from sqlalchemy import delete
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ErrorCode, bad_request
@@ -109,6 +111,20 @@ def deactivate_user(db: Session, user: User) -> None:
     ).delete(synchronize_session=False)
 
     commit_or_bad_request(db, "Account could not be deactivated",)
+
+
+# Permanently remove a user and their cascading database records.
+def hard_delete_user(db: Session, user: User) -> None:
+    avatar_url = user.avatar_url
+    try:
+        db.execute(delete(user).where(User.id == user.id))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise bad_request("Account could not be deleted")
+
+    # Only remove the file after the database transaction has succeeded.
+    delete_local_avatar(avatar_url)
 
 
 def update_user_avatar(db: Session, user: User, avatar_url: str) -> User:
