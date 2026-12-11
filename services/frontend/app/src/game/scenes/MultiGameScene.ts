@@ -112,7 +112,6 @@ export default class MultiGameScene extends Scene implements INetworkScene {
   }
 
   private buildDungeon(seed: number, config: DungeonConfig) {
-    console.log(`DUNGEON SEED: ${seed}`);
     this.dungeonSeed = seed;
     gRandom.init_seed(seed);
     this.dungeon.build(config, tileSetMap, 1.5);

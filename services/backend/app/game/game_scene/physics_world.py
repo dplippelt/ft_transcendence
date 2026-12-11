@@ -1,8 +1,10 @@
 from dataclasses import dataclass, field
 from math import inf
+from typing import Self
 
 from app.game.math_utils.vector2 import Vector2
 
+SHELL_WIDTH: float = 0.01
 
 @dataclass
 class Box:
@@ -12,6 +14,12 @@ class Box:
     def move(self, delta: Vector2) -> None:
         self.min.add(delta)
         self.max.add(delta)
+
+    def inflate(self, amount: float) -> Self:
+        return type(self)(
+            Vector2(self.min.x - amount, self.min.y - amount),
+            Vector2(self.max.x + amount, self.max.y + amount)
+        )
 
 @dataclass
 class Body:
@@ -46,11 +54,13 @@ class PhysicsWorld:
 
     def sweep(self, body: Body, velocity: Vector2) -> CollisionData:
         nearest = CollisionData(Vector2.zero(), 1.0)
+        box = body.box.inflate(SHELL_WIDTH)
+
         for other in self.bodies:
             if other.is_static == False:
                 continue
 
-            data = self.__sweep_box(body.box, velocity, other.box)
+            data = self.__sweep_box(box, velocity, other.box)
             if data.time_ratio < nearest.time_ratio:
                 nearest = data
 
@@ -58,58 +68,58 @@ class PhysicsWorld:
 
     def circle_overlap(self, point: Vector2, radius: float) -> list[Body]:
         overlaps: list[Body] = []
+
         for body in self.bodies:
             if self.__overlap_circle(point, radius, body.box):
                 overlaps.append(body)
 
         return overlaps
 
-    def __sweep_box(self, box_a: Box, velocity: Vector2, box_b: Box) -> CollisionData:
-        inv_entry = Vector2.zero()
-        inv_exit = Vector2.zero()
+    def __sweep_box(self, a: Box, velocity: Vector2, b: Box) -> CollisionData:
+        miss = CollisionData(Vector2.zero(), 1.0)
+
+        # Stationary axis: must already overlap strictly, otherwise no hit
+        if velocity.x == 0.0 and (a.max.x <= b.min.x or a.min.x >= b.max.x):
+            return miss
+        if velocity.y == 0.0 and (a.max.y <= b.min.y or a.min.y >= b.max.y):
+            return miss
+
         if velocity.x > 0.0:
-            inv_entry.x = box_b.min.x - box_a.max.x
-            inv_exit.x = box_b.max.x - box_a.min.x
+            inv_entry_x = b.min.x - a.max.x
+            inv_exit_x = b.max.x - a.min.x
         else:
-            inv_entry.x = box_b.max.x - box_a.min.x
-            inv_exit.x = box_b.min.x - box_a.max.x
+            inv_entry_x = b.max.x - a.min.x
+            inv_exit_x = b.min.x - a.max.x
 
         if velocity.y > 0.0:
-            inv_entry.y = box_b.min.y - box_a.max.y
-            inv_exit.y = box_b.max.y - box_a.min.y
+            inv_entry_y = b.min.y - a.max.y
+            inv_exit_y = b.max.y - a.min.y
         else:
-            inv_entry.y = box_b.max.y - box_a.min.y
-            inv_exit.y = box_b.min.y - box_a.max.y
+            inv_entry_y = b.max.y - a.min.y
+            inv_exit_y = b.min.y - a.max.y
 
-        entry = Vector2.zero()
-        exit = Vector2.zero()
         if velocity.x == 0.0:
-            entry.x = -inf
-            exit.x = inf
+            entry_x, exit_x = -inf, inf
         else:
-            entry.x = inv_entry.x / velocity.x
-            exit.x = inv_exit.x / velocity.x
+            entry_x, exit_x = inv_entry_x / velocity.x, inv_exit_x / velocity.x
 
         if velocity.y == 0.0:
-            entry.y = -inf
-            exit.y = inf
+            entry_y, exit_y = -inf, inf
         else:
-            entry.y = inv_entry.y / velocity.y
-            exit.y = inv_exit.y / velocity.y
+            entry_y, exit_y = inv_entry_y / velocity.y, inv_exit_y / velocity.y
 
-        entry_time = max(entry.x, entry.y)
-        exit_time = min(exit.x, exit.y)
+        entry_time = max(entry_x, entry_y)
+        exit_time = min(exit_x, exit_y)
 
-        if entry_time > exit_time or (entry.x < 0.0 and entry.y < 0.0) or entry.x > 1.0 or entry.y > 1.0:
-            return CollisionData(Vector2.zero(), 1.0)
+        if entry_time >= exit_time or entry_time > 1.0 or (entry_x < 0.0 and entry_y < 0.0):
+            return miss
 
-        if entry.x > entry.y:
-            normal = Vector2(1.0) if inv_entry.x < 0.0 else Vector2(-1, 0)
+        if entry_x > entry_y:
+            normal = Vector2(-1.0 if velocity.x > 0.0 else 1.0, 0.0)
         else:
-            normal = Vector2(0, 1) if inv_entry.y < 0.0 else Vector2(0, -1)
+            normal = Vector2(0.0, -1.0 if velocity.y > 0.0 else 1.0)
 
-
-        return CollisionData(normal, entry_time)
+        return CollisionData(normal, max(entry_time, 0.0))
 
     def __overlap_circle(self, point: Vector2, radius: float, box: Box) -> bool:
         nearest_point = Vector2.clamp(point, box.min, box.max)

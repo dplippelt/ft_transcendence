@@ -19,6 +19,8 @@ from app.schemas.game import (
 
 logger = logging.getLogger(__name__)
 
+MIN_SPEED: float = 1e-6
+SPEED: float = 7.0
 
 class EntityType(IntEnum):
     PLAYER = auto()
@@ -80,8 +82,8 @@ class GameScene:
 
     def create_player(self) -> PlayerState:
         spawn_point = self.dungeon.get_player_spawn_point()
-        min = spawn_point.clone()
-        max = Vector2.addition(spawn_point, Vector2(1, 1))
+        min = Vector2.addition(spawn_point, Vector2(.20, .65))
+        max = Vector2.addition(spawn_point, Vector2(.80, .90))
 
         player = Entity(
             type=EntityType.PLAYER,
@@ -90,7 +92,7 @@ class GameScene:
                 position=spawn_point,
                 box=Box(min=min, max=max),
             ),
-            speed=5,
+            speed=SPEED,
         )
         self.physics_world.add_body(player.body)
         self.entities[player.id] = player
@@ -166,7 +168,7 @@ class GameScene:
             if player is None or player.state != EntityState.ALIVE:
                 continue
 
-            self.__move_and_slide(player, input, delta_time)
+            self.__move_and_slide(player, input.clone(), delta_time)
 
         self.player_inputs.clear()
 
@@ -203,27 +205,29 @@ class GameScene:
             door_count=self.dungeon_config.door_count,
         )
 
-    # TODO: Apply a Skin-width to prevent the body from entering the collider
-    def __move_and_slide(
-        self, entity: Entity, direction: Vector2, delta_time: float
-    ) -> None:
-        velocity: Vector2 = direction.normalize().scale(entity.speed * delta_time)
+    def __move_and_slide(self, entity: Entity, direction: Vector2, delta_time: float):
+        if direction.magnitude_squared() == 0:
+            return
 
+        velocity = direction.normalize().scale(entity.speed * delta_time)
         for _ in range(4):
-            result: CollisionData = self.physics_world.sweep(entity.body, velocity)
-            step = Vector2.scaled_from(velocity, result.time_ratio)
+            speed = velocity.magnitude_squared()
+            if speed < MIN_SPEED:
+                break
+
+            result = self.physics_world.sweep(entity.body, velocity)
+            if result.time_ratio >= 1.0:
+                entity.body.move(velocity)
+                break
+
+            # Distance to travel, minus the skin gap
+            travel = max(0.0, speed * result.time_ratio)
+            step = Vector2.scaled_from(velocity, travel / speed)
             entity.body.move(step)
 
-            remaining_time = 1.0 - result.time_ratio
-            if remaining_time < 0.01:
-                break
+            remaining =  Vector2.scaled_from(velocity, 1.0 - result.time_ratio)
 
-            dot_product = (
-                velocity.x * result.normal.y + velocity.y * result.normal.x
-            ) * remaining_time
-            velocity = Vector2(
-                result.normal.y * dot_product, result.normal.x * dot_product
-            )
-
-            if result.time_ratio == 1.0:
-                break
+            # Remove the component going into the surface
+            n = result.normal
+            into = remaining.x * n.x + remaining.y * n.y
+            velocity = Vector2(remaining.x - into * n.x, remaining.y - into * n.y)
