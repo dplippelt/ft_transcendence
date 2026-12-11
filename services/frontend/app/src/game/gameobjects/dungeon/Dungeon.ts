@@ -101,14 +101,6 @@ export class Dungeon extends Tilemaps.Tilemap {
     return this.tileSet;
   }
 
-  spawnPoint(): Vector2 {
-    const room = this.map.rooms.find(x => x.type == RoomType.Entrance);
-    if (room === undefined) {
-      return new Vector2(0, 0);
-    }
-    return room.tileNode?.position ?? new Vector2(0, 0);
-  }
-
   build(dungeonConfig: DungeonConfig, tileSetMap: TileSetMap, scale: number = 1.0) {
     this.clear();
 
