@@ -1,6 +1,8 @@
 import logging
+from contextlib import nullcontext
 
 from sqlalchemy import or_
+from sqlalchemy.orm import Session
 
 from app.core.websocket_manager import connection_manager
 from app.db.database import SessionLocal
@@ -28,10 +30,10 @@ def notify_friend_requests_changed(user_ids: set[int]) -> None:
     _notify_users(user_ids, "friend_requests_changed")
 
 
-def get_pending_request_user_ids(user_id: int) -> set[int]:
-    with SessionLocal() as db:
+def get_pending_request_user_ids(user_id: int, *, db: Session | None = None) -> set[int]:
+    with (nullcontext(db) if db is not None else SessionLocal()) as session:
         requests = (
-            db.query(FriendRequest.requester_id, FriendRequest.recipient_id)
+            session.query(FriendRequest.requester_id, FriendRequest.recipient_id)
             .filter(
                 FriendRequest.status == FriendRequestStatus.pending.value,
                 or_(

@@ -11,6 +11,12 @@ from app.models.two_factor_recovery_code import (
 from app.models.user import User
 from app.schemas.user import UserUpdate
 from app.services.avatar_service import delete_local_avatar
+from app.services.friend_notification_service import (
+    get_pending_request_user_ids,
+    notify_friend_requests_changed,
+    notify_friendship_changed,
+)
+from app.services.presence_service import get_friend_ids
 
 
 def get_active_user_by_id(db: Session, user_id: int) -> User | None:
@@ -114,16 +120,31 @@ def deactivate_user(db: Session, user: User) -> None:
 
 
 # Permanently remove a user and their cascading database records.
-def hard_delete_user(db: Session, user: User) -> None:
-    avatar_url = user.avatar_url
+def hard_delete_user(db: Session, user_id: int) -> None:
     try:
-        db.execute(delete(User).where(User.id == user.id))
+        db.execute(delete(User).where(User.id == user_id))
         db.commit()
     except IntegrityError:
         db.rollback()
         raise bad_request("Account could not be deleted")
 
-    # Only remove the file after the database transaction has succeeded.
+
+# Coordinate the account deletion workflow.
+def delete_account(db: Session, user: User) -> None:
+    avatar_url = user.avatar_url
+    user_id = user.id
+
+    # Capture affected users before cascade deletion.
+    friend_ids = get_friend_ids(user_id, db=db)
+    request_user_ids = get_pending_request_user_ids(user_id, db=db)
+
+    hard_delete_user(db, user_id)
+
+    # Notify affected users after the deletion has committed.
+    notify_friendship_changed(friend_ids)
+    notify_friend_requests_changed(request_user_ids - friend_ids)
+
+    # Remove the avatar after the database transaction has succeeded.
     delete_local_avatar(avatar_url)
 
 

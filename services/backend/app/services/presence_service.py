@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import nullcontext
 from typing import TYPE_CHECKING
 
 import anyio
 from sqlalchemy import or_
+from sqlalchemy.orm import Session
 
 from app.db.database import SessionLocal
 from app.models.friendship import Friendship
@@ -13,12 +15,12 @@ if TYPE_CHECKING:
     from app.core.websocket_manager import ConnectionManager
 
 
-def get_friend_ids(user_id: int) -> set[int]:
+def get_friend_ids(user_id: int, *, db: Session | None = None) -> set[int]:
     # Use a fresh, short-lived session per transition. A WebSocket should
     # never keep a database session open for its entire lifetime.
-    with SessionLocal() as db:
+    with (nullcontext(db) if db is not None else SessionLocal()) as session:
         friendships = (
-            db.query(Friendship.user_a_id, Friendship.user_b_id)
+            session.query(Friendship.user_a_id, Friendship.user_b_id)
             .filter(
                 or_(
                     Friendship.user_a_id == user_id,

@@ -6,7 +6,7 @@ from app.models.two_factor_recovery_code import TwoFactorRecoveryCode
 from app.models.user import User
 from app.models.websocket_ticket import WebSocketTicket
 from app.services import avatar_service
-from app.services.user_service import hard_delete_user
+from app.services.user_service import delete_account
 from app.services.websocket_ticket_service import (
     consume_websocket_ticket,
     create_websocket_ticket,
@@ -58,7 +58,7 @@ def test_hard_delete_removes_profile_and_auth_records(db, two_factor_enabled_use
     other_ticket = create_websocket_ticket(db, other_id)
     assert user.linked_providers == ["google", "password"]
 
-    hard_delete_user(db, user)
+    delete_account(db, user)
 
     assert db.get(User, user_id) is None
     assert db.query(AuthAccount).filter_by(user_id=user_id).count() == 0
