@@ -117,7 +117,7 @@ def deactivate_user(db: Session, user: User) -> None:
 def hard_delete_user(db: Session, user: User) -> None:
     avatar_url = user.avatar_url
     try:
-        db.execute(delete(user).where(User.id == user.id))
+        db.execute(delete(User).where(User.id == user.id))
         db.commit()
     except IntegrityError:
         db.rollback()
