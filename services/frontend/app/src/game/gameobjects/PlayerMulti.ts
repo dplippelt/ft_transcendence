@@ -13,8 +13,6 @@ export default class PlayerMulti extends Phaser.GameObjects.Sprite {
 
   constructor(scene: Scene, state: SnapshotPlayer, config: IPlayerConfig, dungeon: Dungeon) {
     const worldPoint = dungeon.transformPointToWorld(new Vector2(state.x + 0.5, state.y + 0.5));
-    const dungeonSpawnpoint = dungeon.spawnPoint();
-    console.log(`Initial position: <${state.x}, ${state.y}> | ${dungeonSpawnpoint}`);
 
     super(scene, worldPoint.x, worldPoint.y, config.texture);
     this.id = state.player_id;
@@ -27,9 +25,6 @@ export default class PlayerMulti extends Phaser.GameObjects.Sprite {
 
   applyState(state: SnapshotPlayer) {
     const worldPoint = this.dungeon.transformPointToWorld(new Vector2(state.x + 0.5, state.y + 0.5));
-    // if (state.player_id == 1) {
-    //   console.log(`${this.id} move to <${state.x}, ${state.y}> => ${worldPoint}`)
-    // }
     this.movement.setTarget(worldPoint.x, worldPoint.y);
   }
 }

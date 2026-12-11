@@ -1,4 +1,3 @@
-import logging
 from dataclasses import dataclass, field
 from enum import IntEnum, auto
 from random import getrandbits
@@ -16,8 +15,6 @@ from app.schemas.game import (
     EnemyFSMState,
     GameSceneState,
 )
-
-logger = logging.getLogger(__name__)
 
 MIN_SPEED: float = 1e-6
 SPEED: float = 7.0
@@ -73,8 +70,6 @@ class GameScene:
         self.dungeon.generate(
             self.dungeon_seed, self.dungeon_config, self.physics_world
         )
-
-        logger.debug(f"{self.dungeon_seed}\nMAP\n{self.dungeon.map}")
 
         self.last_entity_id = 0
         self.entities: dict[int, Entity] = {}
@@ -215,7 +210,7 @@ class GameScene:
             if speed < MIN_SPEED:
                 break
 
-            result = self.physics_world.sweep(entity.body, velocity)
+            result: CollisionData = self.physics_world.sweep(entity.body, velocity)
             if result.time_ratio >= 1.0:
                 entity.body.move(velocity)
                 break
