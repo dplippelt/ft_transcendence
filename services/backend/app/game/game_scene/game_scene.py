@@ -80,9 +80,8 @@ class GameScene:
 
     def create_player(self) -> PlayerState:
         spawn_point = self.dungeon.get_player_spawn_point()
-        logger.debug(f"PLAYER SPAWN: {spawn_point}")
         min = spawn_point.clone()
-        max = Vector2.add(spawn_point, Vector2(1, 1))
+        max = Vector2.addition(spawn_point, Vector2(1, 1))
 
         player = Entity(
             type=EntityType.PLAYER,

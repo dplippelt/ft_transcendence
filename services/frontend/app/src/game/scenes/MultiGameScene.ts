@@ -105,10 +105,6 @@ export default class MultiGameScene extends Scene implements INetworkScene {
         doorCount: snapshot.game_scene.dungeon_config.door_count
       }
 
-      console.log(snapshot.game_scene.dungeon_config);
-      console.log(config);
-      console.log(config.doorCount.max);
-
       this.buildDungeon(snapshot.game_scene.dungeon_seed, config);
     }
     this.syncPlayers(snapshot.players);
