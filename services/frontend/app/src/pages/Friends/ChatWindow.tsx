@@ -11,7 +11,7 @@ export default function ChatWindow()
 
 	return (
 		<div className={styles.chatWindow}>
-			<ChatTitle activeFriendID={activeFriendID} activeFriend={activeFriend} />
+			<ChatTitle activeFriend={activeFriend} />
 			{ activeFriend && <ChatHistory /> }
 			{ activeFriend && <ChatBox /> }
 		</div>

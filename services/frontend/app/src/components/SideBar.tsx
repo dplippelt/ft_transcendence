@@ -72,10 +72,10 @@ function SidePanel( { setPopupType } : ISidePanel )
 
 	return (
 		<div className={styles.friendsPanel}>
-			{ !(activeFriend && activeFriendID) && <FriendsListTitle setPopupType={setPopupType} /> }
-			{ activeFriend && activeFriendID
+			{ !activeFriend && <FriendsListTitle setPopupType={setPopupType} /> }
+			{ activeFriend
 				? <>
-					<ChatTitleSideBar activeFriendID={activeFriendID} activeFriend={activeFriend} />
+					<ChatTitleSideBar activeFriend={activeFriend} />
 					<ChatHistory />
 					<ChatBox />
 				  </>
