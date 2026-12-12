@@ -29,15 +29,10 @@ export enum PopupType
     editDisplayName,
     editPassword,
     twoFactor,
+    deleteAccount,
     createLobby,
-    localCoop,
     operatorSelection,
-}
-
-export enum Tab
-{
-	account,
-	stats,
+    friendRequests,
 }
 
 export enum SortBy
@@ -59,7 +54,8 @@ export enum JoinStatus
 export enum RoutePath
 {
 	landingPage = "/",
-	auth = "/auth",
+    auth = "/auth",
+    googleCallback = "/auth/google/callback",
 	completeProfile = "/complete-profile",
 	mainMenu = "/main-menu",
 	multiplayer = "/multiplayer",
@@ -67,11 +63,13 @@ export enum RoutePath
 	mpBrowser = "/multiplayer/browser",
 	friends = "/friends",
 	profile = "/profile",
-	leaderboard = "/leaderboard",
+	playerProfile = "/profile/:userID",
 	howToPlay = "/how-to-play",
 	settings = "/settings",
 	game = "/game",
 	gameOver = "/game-over",
+	privacy = "/privacy",
+	terms = "/terms",
 }
 
 export enum RouteParamKey
@@ -109,6 +107,7 @@ export enum GameEvent
 	blur = "blur",
 	levelInfo = "level-info",
 	getLevelInfo = "get-level-info",
+	connection = "game-connection",
 }
 
 export enum CombatEvent
@@ -151,9 +150,15 @@ export enum GameType {
   OnlineCoop = "online",
 }
 
+export enum GameConnectionStatus {
+    connected = "connected",
+    connecting = "connecting",
+    disconnected = "disconnected",
+}
+
 export enum RegistryKey {
   gameURL = "gameURL",
-  userId = "userId",
+  fetchTicket = "fetchTicket",
 }
 
 export const DRAFT_STORAGE_PREFIX = "draft:";

@@ -3,6 +3,7 @@
 *.pyo
 *.pyd
 .Python
+.pytest_cache/
 
 # virtual environments
 .venv/

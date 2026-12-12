@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { SendButton } from "../Buttons";
@@ -9,19 +9,42 @@ import styles from "./ChatBox.module.scss";
 import { useChatHistory } from "../../contexts/ChatHistoryContext";
 import { useFriends } from "../../contexts/FriendsContext";
 import { useLobbies } from "../../contexts/LobbiesContext";
-import { useCurrentUser } from "../../contexts/AuthContext";
+import { useAuth, useCurrentUser } from "../../contexts/AuthContext";
 
 import { getFriendDraftKey, getLobbyDraftKey, } from "../../utils/utils";
-import { ErrorType, mapChatApiError } from "../../utils/errors";
+import { ErrorType, mapChatApiError, mapLobbyApiError } from "../../utils/errors";
 import { CHAT_MESSAGE_MAX_LENGTH } from "../../api/chatApi";
+import { LOBBY_MESSAGE_MAX_LENGTH } from "../../api/lobbyApi";
+import { chatMessageError } from "../../utils/inputValidation";
 import useLatestRef from "../../hooks/useLatestRef";
 
+
+// A failed send may restore a draft only in the session that sent it.
+// Clearing the identity on unmount also prevents writes after logout.
+function useChatSessionRevision()
+{
+	const { auth } = useAuth();
+	const sessionRevisionRef = useRef<symbol | null>(null);
+
+	useLayoutEffect(() =>
+	{
+		sessionRevisionRef.current = auth.status === "authenticated" && auth.accessToken ? Symbol() : null;
+
+		return () =>
+		{
+			sessionRevisionRef.current = null;
+		};
+	}, [auth.status, auth.accessToken, auth.user?.id]);
+
+	return sessionRevisionRef;
+}
 
 export default function ChatBox()
 {
 	const { addChatHistory } = useChatHistory();
 	const { activeFriendID } = useFriends();
 	const user = useCurrentUser();
+	const sessionRevisionRef = useChatSessionRevision();
 
 	const [msg, setMsg] = useState<string>("");
 	const [error, setError] = useState<ErrorType>(ErrorType.none);
@@ -55,9 +78,13 @@ export default function ChatBox()
 			return;
 
 		const friendID = activeFriendID;
+		const sessionRevision = sessionRevisionRef.current;
 
 		function persistDraft()
 		{
+			if ( !sessionRevision || sessionRevisionRef.current !== sessionRevision )
+				return;
+
 			if (msg.trim().length === 0)
 			{
 				localStorage.removeItem(
@@ -79,15 +106,20 @@ export default function ChatBox()
 		{
 			clearTimeout(timeoutIDRef.current);
 		};
-	}, [msg, userID, activeFriendID]);
+	}, [msg, userID, activeFriendID, sessionRevisionRef]);
 
 	if (!activeFriendID)
 		return null;
 
 	function handleSend()
 	{
-		if (msg.trim().length === 0)
+		const sessionRevision = sessionRevisionRef.current;
+		if ( !sessionRevision || msg.trim().length === 0 )
 			return;
+
+		const validation = chatMessageError(msg, CHAT_MESSAGE_MAX_LENGTH);
+		if (validation !== ErrorType.none)
+			return setError(validation);
 
 		const content = msg;
 		const sentFriendID = activeFriendID!;
@@ -107,6 +139,9 @@ export default function ChatBox()
 		addChatHistory(activeFriendID!, content)
 			.catch((err) =>
 			{
+				if ( sessionRevisionRef.current !== sessionRevision )
+					return;
+
 				// Only surface an error for this send if the user is still
 				// looking at the chat it failed on -- otherwise it'd show
 				// up attached to whatever friend they've since switched to.
@@ -126,23 +161,9 @@ export default function ChatBox()
 					return;
 				}
 
-				// Still on the same chat: only restore the failed content
-				// (to both the visible input and the draft) if the box is
-				// still empty. If the user already typed something new,
-				// leave both alone -- writing the old failed content to
-				// localStorage here would clobber the newer draft the
-				// existing debounced autosave effect is about to persist.
-				setMsg(currentMsg =>
-				{
-					if (currentMsg.length > 0)
-						return currentMsg;
-
-					localStorage.setItem(
-						getFriendDraftKey(userID, sentFriendID),
-						content,
-					);
-					return content;
-				});
+				// Only restore the failed content if the input is still empty.
+				// The existing debounced draft effect persists the restored text.
+				setMsg(current => current.length > 0 ? current : content);
 			});
 	}
 
@@ -167,21 +188,19 @@ export default function ChatBox()
 	);
 }
 
-
 export function LobbyChatBox()
 {
 	const { lobbyID } = useParams();
-	const { addChatHistory } = useLobbies();
+	const { sendLobbyChatMessage } = useLobbies();
 	const user = useCurrentUser();
+	const sessionRevisionRef = useChatSessionRevision();
 
 	const [msg, setMsg] = useState<string>("");
+	const [error, setError] = useState<ErrorType>(ErrorType.none);
 	const timeoutIDRef = useRef<number | undefined>(undefined);
+	const currentLobbyIDRef = useLatestRef(lobbyID);
 
 	const userID = String(user.id);
-	const username =
-		user.username ??
-		user.display_name ??
-		"Unknown";
 
 	useEffect(() =>
 	{
@@ -194,6 +213,7 @@ export function LobbyChatBox()
 			) ?? "";
 
 		setMsg(draft);
+		setError(ErrorType.none);
 	}, [userID, lobbyID]);
 
 	useEffect(() =>
@@ -202,9 +222,13 @@ export function LobbyChatBox()
 			return;
 
 		const currentLobbyID = lobbyID;
+		const sessionRevision = sessionRevisionRef.current;
 
 		function persistDraft()
 		{
+			if ( !sessionRevision || sessionRevisionRef.current !== sessionRevision )
+				return;
+
 			if (msg.trim().length === 0)
 			{
 				localStorage.removeItem(
@@ -232,41 +256,67 @@ export function LobbyChatBox()
 		{
 			clearTimeout(timeoutIDRef.current);
 		};
-	}, [msg, userID, lobbyID]);
+	}, [msg, userID, lobbyID, sessionRevisionRef]);
 
 	if (!lobbyID)
 		return null;
 
 	function handleSend()
 	{
-		if (msg.trim().length === 0)
+		const sessionRevision = sessionRevisionRef.current;
+		if ( !sessionRevision || msg.trim().length === 0 )
 			return;
 
-		addChatHistory(
-			lobbyID!,
-			username,
-			msg,
-		);
+		const validation = chatMessageError(msg.trim(), LOBBY_MESSAGE_MAX_LENGTH);
+		if (validation !== ErrorType.none)
+			return setError(validation);
+
+		const content = msg;
+		const sentLobbyID = lobbyID!;
 
 		clearTimeout(timeoutIDRef.current);
-
-		localStorage.removeItem(
-			getLobbyDraftKey(
-				userID,
-				lobbyID!,
-			),
-		);
-
+		localStorage.removeItem(getLobbyDraftKey(userID, sentLobbyID));
 		setMsg("");
+		setError(ErrorType.none);
+
+		sendLobbyChatMessage(sentLobbyID, content).catch(err =>
+		{
+			if ( sessionRevisionRef.current !== sessionRevision )
+				return;
+
+			if (currentLobbyIDRef.current === sentLobbyID)
+			{
+				const chatError = mapChatApiError(err);
+				setError(chatError !== ErrorType.unknown ? chatError : mapLobbyApiError(err));
+			}
+
+			// Preserve a failed send as a draft, but never overwrite text
+			// that was typed after the request started.
+			if (currentLobbyIDRef.current !== sentLobbyID)
+			{
+				localStorage.setItem(getLobbyDraftKey(userID, sentLobbyID), content);
+				return;
+			}
+
+			// The existing debounced draft effect persists the restored text.
+			// Keep state updaters pure; don't write to localStorage inside one.
+			setMsg(current => current.length > 0 ? current : content);
+		});
 	}
 
 	return (
 		<div className={styles.chatBox}>
+			{ error !== ErrorType.none &&
+				<div className={styles.chatError}>
+					<ErrorText error={error}/>
+				</div>
+			}
 			<ChatInput
 				placeholder="Type here..."
 				onSend={handleSend}
 				msg={msg}
 				setMsg={setMsg}
+				maxLength={LOBBY_MESSAGE_MAX_LENGTH}
 			/>
 
 			<SendButton onClick={handleSend}/>

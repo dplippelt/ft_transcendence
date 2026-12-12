@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import type React from "react";
 import styles from "./Buttons.module.scss";
 import { PopupType, AvatarSize, MobilePosition, RoutePath, SortBy } from "../utils/utils";
-import { ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ChevronLeft, Dot, Menu, MessageCircle, MessageCircleWarning, RefreshCcw, SendHorizontal, Swords, UserMinus } from "lucide-react";
+import { ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ChevronLeft, Dot, Menu, MessageCircle, MessageCircleWarning, RefreshCcw, SendHorizontal, UserMinus } from "lucide-react";
 import Avatar from "./Avatar";
 import { useChatHistory } from "../contexts/ChatHistoryContext";
 import { useLobbies } from "../contexts/LobbiesContext";
@@ -48,13 +48,7 @@ interface ITextButton
 	label: string;
 	onClick: () => void;
 	extraStyling?: string;
-}
-
-interface ITabButton
-{
-	label: string;
-	isSelected: boolean;
-	onClick: () => void;
+	disabled?: boolean;
 }
 
 interface IFriendButton
@@ -62,6 +56,7 @@ interface IFriendButton
 	username: string;
 	friendID: string;
 	avatar: string;
+	isOnline: boolean;
 	panel: boolean;
 	onClick: () => void;
 }
@@ -79,6 +74,7 @@ interface IActionButton
 interface IOpenSideBarButton
 {
 	hasNewMsg: boolean;
+	requestCount: number;
 	onClick: () => void;
 }
 
@@ -157,14 +153,9 @@ export function EditButton( { popupType, setPopupType } : IEditButton )
 	return <MossButton label="Edit" onClick={ () => setPopupType(popupType) } extraStyling={styles.editButton}/>;
 }
 
-export function TextButton( { label, onClick, extraStyling="" } : ITextButton )
+export function TextButton( { label, onClick, extraStyling="", disabled=false } : ITextButton )
 {
-	return <button className={`${styles.textButton} ${extraStyling}`} type="button" onClick={onClick}>{label}</button>
-}
-
-export function TabButton( { label, isSelected, onClick } : ITabButton )
-{
-	return <button className={ isSelected ? styles.tabSelected : styles.tabNotSelected } type="button" onClick={onClick}>{label}</button>
+	return <button className={`${styles.textButton} ${extraStyling}`} type="button" disabled={disabled} onClick={onClick}>{label}</button>
 }
 
 export function SendButton( { onClick } : ISendButton )
@@ -176,7 +167,7 @@ export function SendButton( { onClick } : ISendButton )
 	);
 }
 
-export function FriendButton( { username, friendID, avatar, panel, onClick } : IFriendButton )
+export function FriendButton( { username, friendID, avatar, isOnline, panel, onClick } : IFriendButton )
 {
 	const { countUnreadMsg } = useChatHistory();
 	const numUnreadMsg = countUnreadMsg(friendID);
@@ -194,6 +185,7 @@ export function FriendButton( { username, friendID, avatar, panel, onClick } : I
 	return (
 		<button className={styles.friendButton} type="button" onClick={onClick}>
 			<Avatar src={avatar} alt={`${username}'s avatar`} size={AvatarSize.smaller} />
+			<span className={`${styles.presenceIndicator} ${isOnline ? styles.online : styles.offline}`} aria-label={isOnline ? "Online" : "Offline"} title={isOnline ? "Online" : "Offline"} />
 			<div className={usernameStyle()}>{username}</div>
 			{ !panel && numUnreadMsg !== 0 && <div className={usernameStyle()}>{"(" + (numUnreadMsg > 99 ? "99+" : numUnreadMsg) + ")"}</div> }
 			{ panel && numUnreadMsg !== 0 && <Dot size={24} /> }
@@ -201,11 +193,11 @@ export function FriendButton( { username, friendID, avatar, panel, onClick } : I
 	)
 }
 
-export function InviteToPlayButton( { onClick } : IActionButton )
+export function ChatButton( { onClick } : IActionButton )
 {
 	return (
-		<button className={styles.actionButton} type="button" aria-label="Invite user to co-op game" title="Invite to co-op" onClick={onClick}>
-			<Swords size={20} />
+		<button className={styles.actionButton} type="button" aria-label="Open chat" title="Open chat" onClick={onClick}>
+			<MessageCircle size={20} />
 		</button>
 	);
 }
@@ -219,18 +211,17 @@ export function RemoveFriendButton( { onClick } : IActionButton )
 	);
 }
 
-export function OpenSideBarButton( { hasNewMsg, onClick } : IOpenSideBarButton )
+export function OpenSideBarButton( { hasNewMsg, requestCount, onClick } : IOpenSideBarButton )
 {
-	if ( hasNewMsg )
-		return (
-			<button className={styles.sideBarButton} type="button" aria-label="Toggle chat side bar" title="Toggle chat" onClick={onClick}>
-				<MessageCircleWarning size={30} className={styles.newMsgGlow} />
-			</button>
-		);
+	const label = "Toggle chat side bar" + (hasNewMsg ? ", unread chat messages" : "") +
+		(requestCount > 0 ? `, ${requestCount} pending friend requests` : "");
 
 	return (
-		<button className={styles.sideBarButton} type="button" aria-label="Toggle chat side bar" title="Toggle chat" onClick={onClick}>
-			<MessageCircle size={30} />
+		<button className={styles.sideBarButton} type="button" aria-label={label} title={label} onClick={onClick}>
+			{ hasNewMsg
+				? <MessageCircleWarning size={30} className={styles.newMsgGlow} />
+				: <MessageCircle size={30} /> }
+			{ requestCount > 0 && <span className={styles.sideBarRequestCount}>{requestCount > 99 ? "99+" : requestCount}</span> }
 		</button>
 	);
 }
@@ -251,8 +242,8 @@ export function JoinButton( { lobbyID } : IJoinButton )
     const user = useCurrentUser();
     const lobby = lobbies[lobbyID];
     const isMember = lobby?.members.some(member => member.user.id === user.id) ?? false;
-
-    const disabled = !lobby ||  (lobby.members.length >= 2 && !isMember);
+    const inGame = lobby?.in_game ?? false;
+    const disabled = !lobby || (!isMember && (lobby.members.length >= 2 || inGame));
 
 	function onClick()
 	{
@@ -261,7 +252,7 @@ export function JoinButton( { lobbyID } : IJoinButton )
 
 	return (
         <MossButton
-            label={isMember ? "Return" : "Join"}
+            label={isMember ? "Return" : inGame ? "In game" : "Join"}
             onClick={onClick}
             extraStyling={styles.joinButton}
             disabled={disabled}

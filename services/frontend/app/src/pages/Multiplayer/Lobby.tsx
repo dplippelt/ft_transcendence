@@ -4,6 +4,7 @@ import React, {
 } from "react";
 import {
 	Navigate,
+	Link,
 	useLocation,
 	useNavigate,
 	useParams,
@@ -28,7 +29,7 @@ import noAvatar from "../../assets/no_avatar.png";
 import { LobbyChatHistory, } from "../../components/Chat/ChatHistory";
 import { LobbyChatBox, } from "../../components/Chat/ChatBox";
 import useIsMobile from "../../hooks/useIsMobile";
-import InviteFriendPopup from "./LobbyInviteFriendPopup";
+import InviteFriendPopup, { type IInvitePopup } from "./LobbyInviteFriendPopup";
 import Popup from "../../components/Popup";
 import ErrorPopup from "../../components/ErrorPopup";
 import {
@@ -59,6 +60,7 @@ interface IGuestButtons
 
 interface IPlayer
 {
+	userID?: number;
 	username: string;
 	avatar: string;
 	alt: string;
@@ -74,25 +76,27 @@ interface ILobbyWindow
 	lobbyID: string;
 }
 
-function Player( { username, avatar, alt }: IPlayer,)
+function Player( { userID, username, avatar, alt }: IPlayer,)
 {
 	const isMobile = useIsMobile(480);
 
 	const avatarSize = isMobile ? AvatarSize.medium : AvatarSize.large;
+	const playerInfo = <>
+		<Avatar
+			src={avatar}
+			alt={alt}
+			size={avatarSize}
+		/>
 
-	return (
-		<div className={styles.player}>
-			<Avatar
-				src={avatar}
-				alt={alt}
-				size={avatarSize}
-			/>
-
-			<div className={styles.username}>
-				{username}
-			</div>
+		<div className={styles.username}>
+			{username}
 		</div>
-	);
+	</>;
+
+	if ( userID )
+		return <Link to={`${RoutePath.profile}/${userID}`} className={`${styles.player} ${styles.playerLink}`}>{playerInfo}</Link>;
+
+	return <div className={styles.player}>{playerInfo}</div>;
 }
 
 function getHost( lobby: LobbyData,)
@@ -126,12 +130,14 @@ function Players({ lobbyID }: IPlayers,)
 	return (
 		<div className={styles.players}>
 			<Player
+				userID={host?.user.id}
 				username={ username(host, "Host",) }
 				avatar={ host?.user.avatar_url ?? noAvatar }
 				alt="Host avatar"
 			/>
 
 			<Player
+				userID={secondPlayer?.user.id}
 				username={ username(secondPlayer,"Waiting...",) }
 				avatar={ secondPlayer ?.user.avatar_url ?? noAvatar }
 				alt="Player 2 avatar"
@@ -160,41 +166,13 @@ function LobbyWindow({ lobbyID }: ILobbyWindow,)
 	);
 }
 
-
-function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
+function StartGameButton({ lobbyID }: ILobbyWindow) 
 {
-	const navigate = useNavigate();
-	const { setError } = useError();
-	const { lobbies, closeLobby, lobbyStartGame} = useLobbies();
-	const user = useCurrentUser();
-	const numPlayers = lobbies[lobbyID] ?.members.length ?? 0;
+    const { setError } = useError();
+    const { lobbies, lobbyStartGame} = useLobbies();
+    const numPlayers = lobbies[lobbyID] ?.members.length ?? 0;
     const [startPending, setStartPending] = useState(false);
     const startDisabled = numPlayers !== 2 || startPending;
-    const inviteDisabled = numPlayers >= 2;
-
-	async function onCloseLobby()
-	{
-		setIsExiting(true);
-
-		try
-		{
-			await closeLobby(lobbyID);
-
-			localStorage.removeItem(
-				getLobbyDraftKey(
-					String(user.id),
-					lobbyID,
-				),
-			);
-
-			navigate(RoutePath.mpBrowser, { replace: true, },);
-		}
-		catch (error)
-		{
-			setIsExiting(false);
-			setError(mapLobbyApiError(error),);
-		}
-	}
 
 
 	async function onStartGame()
@@ -217,34 +195,46 @@ function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
         }
 	}
 
-
-	return (
-		<BottomButtons>
-			<BottomButton
-				label="Close lobby"
-				onClick={onCloseLobby}
-				mobilePosition={ MobilePosition.bottom }
-			/>
-
-			<BottomButton
-				label="Invite friend"
-				onClick={ () => setPopupType(PopupType.inviteFriend,) }
-				disabled={inviteDisabled}
-			/>
-
-			<BottomButton
-				label="Start game"
-				onClick={onStartGame}
-				disabled={startDisabled}
-				mobilePosition={ MobilePosition.top }
-			/>
-		</BottomButtons>
-	);
+    return (
+        <BottomButton
+            label="Start game"
+            onClick={onStartGame}
+            disabled={startDisabled}
+            mobilePosition={ MobilePosition.top }
+        />        
+    );
 }
 
-function GuestButtons({ lobbyID, setIsExiting  }: IGuestButtons,)
+function ResumeButton({ lobbyID }: ILobbyWindow )
 {
-	const navigate = useNavigate();
+    const { setError } = useError();
+    const { lobbyResumeGame } = useLobbies();
+    const [resumePending, setResumePending] = useState(false);
+
+    async function onResume () {
+        if (resumePending)
+            return;
+
+        setResumePending(true);
+        try
+        {
+            await lobbyResumeGame(lobbyID);
+        }
+        catch(error)
+        {
+            setError(mapLobbyApiError(error));
+        }
+        finally
+        {
+            setResumePending(false);
+        }
+    }
+    return <BottomButton label="Resume game" onClick={onResume} disabled={resumePending}/>
+}
+
+function LeaveButton({ lobbyID, setIsExiting }: IGuestButtons)
+{
+    const navigate = useNavigate();
 	const user = useCurrentUser();
 	const { setError } = useError();
 	const { leaveLobby } = useLobbies();
@@ -273,12 +263,104 @@ function GuestButtons({ lobbyID, setIsExiting  }: IGuestButtons,)
 	}
 
 	return (
+        <BottomButton
+            label="Leave lobby"
+            onClick={onLeaveLobby}
+            mobilePosition={ MobilePosition.bottom }
+        />
+	);
+}
+
+function InviteButton({ lobbyID, setPopupType}: IInvitePopup)
+{
+	const { lobbies } = useLobbies();
+	const numPlayers = lobbies[lobbyID] ?.members.length ?? 0;
+    const inviteDisabled = numPlayers >= 2;
+    const inGame = lobbies[lobbyID]?.in_game ?? false;
+
+    return (
+        <BottomButton
+            label="Invite friend"
+            onClick={ () => setPopupType(PopupType.inviteFriend,) }
+            disabled={inviteDisabled || inGame}
+        />
+    );
+}
+
+function CloseButton({ lobbyID, setIsExiting }: IGuestButtons)
+{
+	const navigate = useNavigate();
+	const { setError } = useError();
+	const user = useCurrentUser();
+	const { lobbies, closeLobby } = useLobbies();
+	const numPlayers = lobbies[lobbyID] ?.members.length ?? 0;
+    const inGame = lobbies[lobbyID]?.in_game ?? false;
+    const closeDisabled = inGame && numPlayers > 1;
+
+	async function onCloseLobby()
+	{
+        if (closeDisabled)
+            return;
+
+		setIsExiting(true);
+
+		try
+		{
+			await closeLobby(lobbyID);
+
+			localStorage.removeItem(
+				getLobbyDraftKey(
+					String(user.id),
+					lobbyID,
+				),
+			);
+
+			navigate(RoutePath.mpBrowser, { replace: true, },);
+		}
+		catch (error)
+		{
+			setIsExiting(false);
+			setError(mapLobbyApiError(error),);
+		}
+	}
+
+    return (
+        <BottomButton
+            label="Close lobby"
+            onClick={onCloseLobby}
+            disabled={closeDisabled}
+            mobilePosition={ MobilePosition.bottom }
+        />
+    );
+}
+
+function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
+{
+    const { lobbies } = useLobbies();
+    const inGame = lobbies[lobbyID]?.in_game ?? false;
+
+	return (
 		<BottomButtons>
-			<BottomButton
-				label="Leave lobby"
-				onClick={onLeaveLobby}
-				mobilePosition={ MobilePosition.bottom }
-			/>
+            <CloseButton lobbyID={lobbyID} setIsExiting={setIsExiting} />
+            <LeaveButton lobbyID={lobbyID} setIsExiting={setIsExiting} />
+            <InviteButton lobbyID={lobbyID} setPopupType={setPopupType} />
+            {inGame
+                ? <ResumeButton lobbyID={lobbyID}/>
+                : <StartGameButton lobbyID={lobbyID} />
+            }
+		</BottomButtons>
+	);
+}
+
+function GuestButtons({ lobbyID, setIsExiting  }: IGuestButtons,)
+{
+	const { lobbies } = useLobbies();
+    const inGame = lobbies[lobbyID]?.in_game ?? false;
+
+	return (
+		<BottomButtons>
+			<LeaveButton lobbyID={lobbyID} setIsExiting={setIsExiting} />
+            {inGame && <ResumeButton lobbyID={lobbyID} />}
 		</BottomButtons>
 	);
 }

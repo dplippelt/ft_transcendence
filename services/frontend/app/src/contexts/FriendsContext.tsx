@@ -1,9 +1,9 @@
-import { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useState, useCallback, useRef } from "react";
 import type { ReactNode } from "react";
-import guestAvatar from "../assets/guest_avatar_test.jpg";
+import noAvatar from "../assets/no_avatar.png";
 import { useAuth } from "./AuthContext";
 import { useChatHistory } from "./ChatHistoryContext";
-import useLatestRef from "../hooks/useLatestRef";
+import { useWebSocket } from "./WebSocketContext";
 import { getDisplayName } from "../utils/utils";
 import
 {
@@ -22,6 +22,7 @@ export interface IFriendData
 {
 	username: string;
 	avatar: string;
+	isOnline: boolean;
 }
 
 export interface IFriendRequestData
@@ -35,11 +36,12 @@ export interface IFriendRequestData
 type userID = string;
 type Friends = Record<userID, IFriendData>;
 
-function toFriendData( user: PublicUser ): IFriendData
+function toFriendData( user: PublicUser, isOnline = false ): IFriendData
 {
 	return {
 		username: getDisplayName(user),
-		avatar: user.avatar_url ?? guestAvatar,
+		avatar: user.avatar_url ?? noAvatar,
+		isOnline,
 	};
 }
 
@@ -48,7 +50,8 @@ function toFriendRequestData( requestId: number, user: PublicUser ): IFriendRequ
 	return {
 		requestId,
 		userID: String(user.id),
-		...toFriendData(user),
+		username: getDisplayName(user),
+		avatar: user.avatar_url ?? noAvatar,
 	};
 }
 
@@ -72,9 +75,14 @@ interface IFriendsContext
 
 const FriendsContext = createContext<IFriendsContext | null>(null);
 
+const FRIENDS_RETRY_DELAY_MS = 3000;
+const FRIENDS_MAX_RETRIES = 2;
+
 export default function FriendsProvider( { children } : {children: ReactNode} )
 {
 	const { auth } = useAuth();
+	const canUseFriends = auth.status === "authenticated" && !!auth.accessToken && !!auth.user?.username;
+	const { subscribe, subscribeOpen } = useWebSocket();
 	const { addChatHistoryEntry, removeChatHistoryEntry } = useChatHistory();
 	const [friends, setFriends] = useState<Friends>({});
 	const [incomingRequests, setIncomingRequests] = useState<IFriendRequestData[]>([]);
@@ -82,131 +90,310 @@ export default function FriendsProvider( { children } : {children: ReactNode} )
 	const [selectedFriendID, setSelectedFriendID] = useState<string | undefined>(undefined);
 	const [activeFriendID, setActiveFriendID] = useState<string | undefined>(undefined);
 
-	// Tracks the access token a refreshFriends() call was made under, so a
-	// response that resolves after logout/relogin (a different or null
-	// token by then) can be discarded instead of overwriting the new
-	// session's state with stale data.
-	const accessTokenRef = useLatestRef(auth.accessToken);
+	// Session changes invalidate snapshots, retries and mutations, even
+	// if the user logs out and then receives the same token again.
+	const accessTokenRef = useRef<string | null>(null);
+    const sessionRevisionRef = useRef(0);
+
+	// Each snapshot has its own revision so a presence event cannot
+	// invalidate a pending-request fetch.
+	const friendListRevisionRef = useRef(0);
+	const friendRequestsRevisionRef = useRef(0);
+
+	// Track the IDs of the last applied friendships outside React's state
+	// updaters so overlapping refreshes can reconcile chat entries.
+	const knownFriendshipsRef = useRef<Map<string, number>>(new Map());
 
 	const resetFriends = useCallback(() =>
-	{
+    {
+        sessionRevisionRef.current += 1;
+		friendListRevisionRef.current += 1;
+		friendRequestsRevisionRef.current += 1;
+		knownFriendshipsRef.current.clear();
 		setSelectedFriendID(undefined);
 		setActiveFriendID(undefined);
 		setFriends({});
 		setIncomingRequests([]);
 		setOutgoingRequests([]);
-	}, []);
+    }, []);
+    
+    // Reset before effects for a new session start fetch data.
+    useLayoutEffect(() => {
+        resetFriends();
+        accessTokenRef.current = canUseFriends ? auth.accessToken : null;
 
-	// Fetches friends + pending requests fresh from the backend. Called on
-	// login and after every mutation (send/accept/reject/cancel/remove)
-	// rather than optimistically patching local state, since a request can
-	// be accepted/removed from the other side at any time too.
-	const refreshFriends = useCallback(async () =>
+        return () => {
+            accessTokenRef.current = null;
+            sessionRevisionRef.current += 1;
+            friendListRevisionRef.current += 1;
+            friendRequestsRevisionRef.current += 1;
+        }
+    }, [canUseFriends, auth.accessToken, auth.user?.id, resetFriends]);
+
+	// Fetch the authoritative friends list, including current presence.
+	// Both presence events and full refreshes use this same revision guard.
+	const refreshFriendList = useCallback(async () =>
 	{
 		const requestToken = auth.accessToken;
 
-		if ( !requestToken )
+		if ( !canUseFriends || !requestToken || accessTokenRef.current !== requestToken )
 			return;
 
-		const [friendList, incoming, outgoing] = await Promise.all(
+		const revision = ++friendListRevisionRef.current;
+		const friendList = await getFriends(requestToken);
+
+		// Ignore stale responses and responses from previous login sessions.
+		if ( accessTokenRef.current !== requestToken || friendListRevisionRef.current !== revision )
+			return;
+
+		const newFriends: Friends = Object.fromEntries(friendList.friends.map(entry => [String(entry.friend.id), toFriendData(entry.friend, entry.is_online)]) );
+		const newFriendships = new Map(friendList.friends.map(entry => [String(entry.friend.id), entry.id]));
+        const changedFriendIDs = new Set<string>();
+
+		// A removed friendship may even have been re-created between two
+		// snapshots. Its new database ID identifies a new conversation entry.
+		for (const [friendID, friendshipID] of knownFriendshipsRef.current)
+		{
+            if (newFriendships.get(friendID) !== friendshipID)
+            {
+                changedFriendIDs.add(friendID);
+				removeChatHistoryEntry(friendID);
+            }
+		}
+		knownFriendshipsRef.current = newFriendships;
+
+		setFriends(newFriends);
+		setActiveFriendID(prev => prev && (newFriends[prev] === undefined || changedFriendIDs.has(prev)) ? undefined : prev);
+		setSelectedFriendID(prev => prev && (newFriends[prev] === undefined || changedFriendIDs.has(prev)) ? undefined : prev);
+
+		// addChatHistoryEntry also retries previous failed chat backfills.
+		for (const friendID of newFriendships.keys())
+			addChatHistoryEntry(friendID);
+	}, [canUseFriends, auth.accessToken, accessTokenRef, addChatHistoryEntry, removeChatHistoryEntry]);
+
+	const refreshFriendRequests = useCallback(async () =>
+	{
+		const requestToken = auth.accessToken;
+
+		if ( !canUseFriends || !requestToken || accessTokenRef.current !== requestToken )
+			return;
+
+		const revision = ++friendRequestsRevisionRef.current;
+		const [incoming, outgoing] = await Promise.all(
 		[
-			getFriends(requestToken),
 			getIncomingFriendRequests(requestToken),
 			getOutgoingFriendRequests(requestToken),
 		]);
 
-		// The session changed while this request was in flight (logout, or
-		// a different user logged in) -- this response no longer belongs
-		// to the active session, so don't let it clobber current state.
-		if ( accessTokenRef.current !== requestToken )
+		if ( accessTokenRef.current !== requestToken || friendRequestsRevisionRef.current !== revision )
 			return;
 
-		const newFriends: Friends = Object.fromEntries(
-			friendList.friends.map(entry => [String(entry.friend.id), toFriendData(entry.friend)])
-		);
-
-		setFriends(newFriends);
 		setIncomingRequests(incoming.map(request => toFriendRequestData(request.id, request.requester)));
 		setOutgoingRequests(outgoing.map(request => toFriendRequestData(request.id, request.recipient)));
+	}, [canUseFriends, auth.accessToken, accessTokenRef]);
 
-		// addChatHistoryEntry no-ops if an entry already exists, so this is
-		// safe to call on every refresh regardless of who accepted the request.
-		for ( const friendID of Object.keys(newFriends) )
-			addChatHistoryEntry(friendID);
-	}, [auth.accessToken, addChatHistoryEntry]);
+	// Full refresh on login, reconnect and after friend mutations.
+	const refreshFriends = useCallback(async () =>
+	{
+		await Promise.all([refreshFriendList(), refreshFriendRequests()]);
+	}, [refreshFriendList, refreshFriendRequests]);
 
+	// Each snapshot has its own refresh handler and retry timer.
 	useEffect(() =>
 	{
-		if ( auth.status === "authenticated" )
+		const requestToken = auth.accessToken;
+		const sessionRevision = sessionRevisionRef.current;
+
+		if ( !canUseFriends || !requestToken )
+			return;
+
+		let cancelled = false;
+
+		function isCurrentSession()
 		{
-			void refreshFriends().catch(() => {
-				// A background refresh failure just leaves the previous
-				// state in place; explicit actions (addFriend, etc.) surface
-				// their own errors to the user separately.
-			});
+			return !cancelled && accessTokenRef.current === requestToken &&
+				sessionRevisionRef.current === sessionRevision;
 		}
-		else if ( auth.status === "unauthenticated" )
-			resetFriends();
-	}, [auth.status, refreshFriends, resetFriends]);
+
+		function createRefreshHandler( refresh: () => Promise<void>, revisionRef: { current: number } )
+		{
+			let retryTimeoutID: number | undefined;
+
+			function clearRetry()
+			{
+				window.clearTimeout(retryTimeoutID);
+				retryTimeoutID = undefined;
+			}
+
+			async function run( retriesLeft: number )
+			{
+				if ( !isCurrentSession() )
+					return;
+
+				clearRetry();
+
+				const request = refresh();
+				const revision = revisionRef.current;
+
+				try
+				{
+					await request;
+				}
+				catch (error)
+				{
+					if ( !isCurrentSession() || revisionRef.current !== revision )
+						return;
+
+					if ( retriesLeft === 0 )
+					{
+						console.warn("Failed to refresh friends", error);
+						return;
+					}
+
+					retryTimeoutID = window.setTimeout(() =>
+					{
+						retryTimeoutID = undefined;
+
+						if ( isCurrentSession() && revisionRef.current === revision )
+							void run(retriesLeft - 1);
+					}, FRIENDS_RETRY_DELAY_MS);
+				}
+			}
+
+			return {
+				refresh: () => run(FRIENDS_MAX_RETRIES),
+				clearRetry,
+			};
+		}
+
+		const listHandler = createRefreshHandler(refreshFriendList, friendListRevisionRef);
+		const requestsHandler = createRefreshHandler(refreshFriendRequests, friendRequestsRevisionRef);
+
+		const refreshAll = async () =>
+		{
+			await Promise.all([listHandler.refresh(), requestsHandler.refresh()]);
+		};
+
+		const unsubscribePresence = subscribe("friend_presence_changed", listHandler.refresh);
+		const unsubscribeProfile = subscribe("friend_profile_changed", listHandler.refresh);
+		const unsubscribeRequest = subscribe("friend_requests_changed", requestsHandler.refresh);
+		const unsubscribeFriendship = subscribe("friendship_changed", refreshAll);
+		const unsubscribeOpen = subscribeOpen(refreshAll);
+
+		// Load initial snapshots and recover missed events on reconnect.
+		// No periodic polling.
+		void refreshAll();
+
+		return () =>
+		{
+			cancelled = true;
+			listHandler.clearRetry();
+			requestsHandler.clearRetry();
+			unsubscribePresence();
+			unsubscribeProfile();
+			unsubscribeRequest();
+			unsubscribeFriendship();
+			unsubscribeOpen();
+		};
+	}, [canUseFriends, auth.accessToken, auth.user?.id, refreshFriendList, refreshFriendRequests, subscribe, subscribeOpen]);
+
+    // A mutation's HTTP result is independent of websocket delivery. Keep a targeted REST fallback
+    // for the initiating tab, but never report an already-committed mutation as failed just because its refresh fails.
+    async function refreshAfterMutation(requestToken: string, sessionRevision: number, refresh: () => Promise<void>)
+    {
+        if (accessTokenRef.current !== requestToken || sessionRevisionRef.current !== sessionRevision)
+            return;
+        await refresh().catch(error =>
+        {
+            console.warn("Failed to refresh friends after mutation", error);
+        });
+    }
 
 	async function addFriend( username: string )
 	{
-		if ( !auth.accessToken )
-			return;
+        const requestToken = auth.accessToken;
+        const sessionRevision = sessionRevisionRef.current;
 
-		await sendFriendRequest(username, auth.accessToken);
-		await refreshFriends();
+        if (!canUseFriends || !requestToken || accessTokenRef.current !== requestToken)
+            return;
+        const request = await sendFriendRequest(username, requestToken);
+        // Sending a reverse request automatically accepts the existing one.
+        await refreshAfterMutation(
+            requestToken,
+            sessionRevision,
+            request.status === "accepted" ? refreshFriends : refreshFriendRequests
+        );
 	}
 
 	async function removeFriend( friendID: string )
 	{
-		if ( !auth.accessToken )
+        const requestToken = auth.accessToken;
+        const sessionRevision = sessionRevisionRef.current;
+        const friendshipID = knownFriendshipsRef.current.get(friendID);
+
+		if (!canUseFriends || !requestToken || accessTokenRef.current !== requestToken)
 			return;
 
-		await removeFriendRequest(Number(friendID), auth.accessToken);
+		await removeFriendRequest(Number(friendID), requestToken);
 
-		setFriends(prev => {
-			if ( prev[friendID] === undefined )
-				return prev;
+		if (accessTokenRef.current !== requestToken || sessionRevisionRef.current !== sessionRevision)
+			return;
 
-			const newFriends = { ...prev };
-			delete newFriends[friendID];
-			return newFriends;
-		});
+        // Don't overwrite a newer snapshot (the friend could have been re-added while the DELETE response was in flight)
+        if (knownFriendshipsRef.current.get(friendID) === friendshipID)
+        {
+            setFriends(prev => {
+                if (prev[friendID] === undefined)
+                    return prev;
+                const newFriends = { ...prev };
+                delete newFriends[friendID];
+                return newFriends;
+            });
 
-		if ( friendID === activeFriendID )
-			setActiveFriendID(undefined);
-		if ( friendID === selectedFriendID )
-			setSelectedFriendID(undefined);
+            setActiveFriendID(prev => prev === friendID ? undefined : prev);
+            setSelectedFriendID(prev => prev === friendID ? undefined : prev);
 
-		removeChatHistoryEntry(friendID);
+            if (knownFriendshipsRef.current.delete(friendID))
+                removeChatHistoryEntry(friendID);
+        }
+
+        await refreshAfterMutation(requestToken, sessionRevision, refreshFriends);
 	}
 
 	async function acceptRequest( requestId: number )
 	{
-		if ( !auth.accessToken )
+		const requestToken = auth.accessToken;
+		const sessionRevision = sessionRevisionRef.current;
+
+		if (!canUseFriends || !requestToken || accessTokenRef.current !== requestToken)
 			return;
 
-		await acceptFriendRequest(requestId, auth.accessToken);
-		await refreshFriends();
+		await acceptFriendRequest(requestId, requestToken);
+		await refreshAfterMutation(requestToken, sessionRevision, refreshFriends);
 	}
 
 	async function rejectRequest( requestId: number )
 	{
-		if ( !auth.accessToken )
+		const requestToken = auth.accessToken;
+		const sessionRevision = sessionRevisionRef.current;
+
+		if (!canUseFriends || !requestToken || accessTokenRef.current !== requestToken)
 			return;
 
-		await rejectFriendRequest(requestId, auth.accessToken);
-		await refreshFriends();
+		await rejectFriendRequest(requestId, requestToken);
+		await refreshAfterMutation(requestToken, sessionRevision, refreshFriendRequests);
 	}
 
 	async function cancelRequest( requestId: number )
 	{
-		if ( !auth.accessToken )
+		const requestToken = auth.accessToken;
+		const sessionRevision = sessionRevisionRef.current;
+
+		if (!canUseFriends || !requestToken || accessTokenRef.current !== requestToken)
 			return;
 
-		await cancelFriendRequest(requestId, auth.accessToken);
-		await refreshFriends();
+		await cancelFriendRequest(requestId, requestToken);
+		await refreshAfterMutation(requestToken, sessionRevision, refreshFriendRequests);
 	}
 
 	return (

@@ -1,17 +1,18 @@
 import Phaser, { Geom, Scene } from "phaser";
-import CardManager from "./cards/CardManager";
 import CombatPlayer from "./CombatPlayer";
 import CombatEnemy from "./CombatEnemy";
-import { CardActionEvents } from "./cards/CardManager";
+import { CardActionEvents } from "./cards/CardManagerBase";
 import CardBase from "./cards/CardBase";
 import { CardEvents } from "./cards/CardBase";
 import CardSlot from "./cards/CardSlot";
 import { AssetsKey } from "../Assets";
-import CombatManager, { CombatEvents } from "./CombatManager";
+import { CombatEvents } from "./CombatManager";
 import type CombatLayoutManager from "./CombatLayoutManager";
 import { TransformInLayout, LayoutEvents } from "./CombatLayoutManager";
 import type CombatTurnManager from "./CombatTurnManager";
 import { ExecuteCombo } from "./CombatExecuteManager";
+import type { ICombatView } from "./ICombatView";
+import type { ICardView } from "./cards/ICardView";
 
 enum PlayerAnimation {
   IDLE = "idle",
@@ -111,9 +112,9 @@ const enemyAnimationFrame: Record<EnemyAnimation, SpriteSheetFrame> = {
 export default class CombatAnimation {
   private readonly combatLayoutManager: CombatLayoutManager;
   private readonly scene: Scene;
-  private readonly combatManager: CombatManager;
-  private readonly cardManager: CardManager;
-  private readonly turnManger: CombatTurnManager;
+  private readonly combatManager: ICombatView;
+  private readonly cardManager: ICardView;
+  private readonly turnManger: CombatTurnManager | undefined;
   private readonly player: CombatPlayer;
   private readonly enemy: CombatEnemy;
 
@@ -210,6 +211,7 @@ export default class CombatAnimation {
   }
 
   draw(card: CardBase) {
+    this.combatLayoutManager.placeAtDeck(card);
     card.on(CardEvents.FOCUSON, this.HoverUp, this);
     card.on(CardEvents.FOCUSOFF, this.HoverDown, this);
     this.combatLayoutManager.updateCardHand(false);
@@ -247,10 +249,9 @@ export default class CombatAnimation {
     });
   }
 
-  playerAttack() {
-    this.turnManger.pausePlayerTurn();
-    const execute = this.combatManager.executeManager;
-    switch (execute.getCombo()) {
+  playerAttack(combo?: ExecuteCombo) {
+    this.turnManger?.pausePlayerTurn();
+    switch (combo ?? this.combatManager.executeManager?.getCombo()) {
       case ExecuteCombo.ONE:
         this.player.play(PlayerAnimation.ATTACK_A);
         break;
@@ -263,7 +264,7 @@ export default class CombatAnimation {
       default:
         throw Error("Execution combo animation is not implemented.");
     }
-    this.player.once("animationcomplete", () => {
+    this.player.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
       this.enemyTakeDamage();
     });
   }
@@ -271,7 +272,7 @@ export default class CombatAnimation {
   playerGuard() {
     this.player.play(PlayerAnimation.GUARD_START);
     this.player.playAfterRepeat(PlayerAnimation.GUARD);
-    this.player.once("animationcomplete", () => {
+    this.player.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => {
       this.enemyAttackBefore(() => {
         this.player.play(PlayerAnimation.GUARD_END);
         this.player.playAfterRepeat(PlayerAnimation.IDLE);
@@ -331,6 +332,19 @@ export default class CombatAnimation {
         this.combatManager.events.emit(CombatEvents.TAKEDAMAGE, this.player);
       },
     });
+  }
+
+  // Stop any running combat animation and put both combatants back to their idle pose.
+  resetToIdle() {
+    this.scene.tweens.killTweensOf([this.player, this.enemy]);
+    this.player.removeAllListeners(Phaser.Animations.Events.ANIMATION_COMPLETE);
+    this.player.clearTint();
+    this.enemy.clearTint();
+    this.player.play(PlayerAnimation.IDLE);
+    this.enemy.play(EnemyAnimation.WALK);
+    // Killed yoyo tweens may leave them off their place
+    this.combatLayoutManager.updatePlayer();
+    this.combatLayoutManager.updateEnemy();
   }
 
   registerPlayerAnimation() {

@@ -4,6 +4,7 @@ from sqlalchemy.orm import joinedload
 
 from app.api.dependencies import CompletedUser, DbSession
 from app.core.exceptions import ErrorCode, not_found
+from app.core.websocket_manager import connection_manager
 from app.models.friend_request import FriendRequest
 from app.models.friendship import Friendship
 from app.models.user import User
@@ -14,6 +15,7 @@ from app.schemas.friend import (
     FriendResponse,
     FriendUserResponse,
 )
+from app.schemas.identifiers import ResourceId
 from app.services.friend_service import (
     PENDING,
     send_friend_request,
@@ -40,8 +42,8 @@ def build_friend_response(friendship: Friendship, friend: User) -> FriendRespons
         id=friendship.id,
         friend=FriendUserResponse.model_validate(friend),
         created_at=friendship.created_at,
+        is_online=connection_manager.is_online(friend.id),
     )
-
 
 @router.get("", response_model=FriendListResponse)
 def get_friends(current_user: CompletedUser, db: DbSession):
@@ -116,11 +118,13 @@ def create_friend_request(request_data: FriendRequestCreate, current_user: Compl
     if recipient is None:
         raise not_found("User not found.", code=ErrorCode.USER_NOT_FOUND)
 
-    return send_friend_request(
+    friend_request = send_friend_request(
         db=db,
         current_user=current_user,
         recipient=recipient,
     )
+
+    return friend_request
 
 
 @router.get("/requests/incoming", response_model=list[FriendRequestResponse])
@@ -156,17 +160,19 @@ def get_outgoing_friend_requests(current_user: CompletedUser, db: DbSession):
 
 
 @router.post("/requests/{request_id}/accept", response_model=FriendRequestResponse)
-def accept_friend_request(request_id: int, current_user: CompletedUser, db: DbSession):
+def accept_friend_request(request_id: ResourceId, current_user: CompletedUser, db: DbSession):
 
-    return accept_friend_request_service(
+    friend_request = accept_friend_request_service(
         db=db,
         request_id=request_id,
         current_user=current_user,
     )
 
+    return friend_request
+
 
 @router.post("/requests/{request_id}/reject", response_model=FriendRequestResponse)
-def reject_friend_request(request_id: int, current_user: CompletedUser, db: DbSession,):
+def reject_friend_request(request_id: ResourceId, current_user: CompletedUser, db: DbSession,):
 
     return reject_friend_request_service(
         db=db,
@@ -176,7 +182,7 @@ def reject_friend_request(request_id: int, current_user: CompletedUser, db: DbSe
 
 
 @router.delete("/{friend_id}", status_code=status.HTTP_204_NO_CONTENT)
-def remove_friend(friend_id: int, current_user: CompletedUser, db: DbSession,):
+def remove_friend(friend_id: ResourceId, current_user: CompletedUser, db: DbSession,):
     remove_friend_service(
         db=db,
         current_user=current_user,
@@ -186,10 +192,9 @@ def remove_friend(friend_id: int, current_user: CompletedUser, db: DbSession,):
 
 
 @router.delete("/requests/{request_id}", status_code=status.HTTP_204_NO_CONTENT)
-def cancel_friend_request(request_id: int, current_user: CompletedUser, db: DbSession,):
+def cancel_friend_request(request_id: ResourceId, current_user: CompletedUser, db: DbSession,):
     cancel_friend_request_service(
         db=db,
         request_id=request_id,
         current_user=current_user,
     )
-

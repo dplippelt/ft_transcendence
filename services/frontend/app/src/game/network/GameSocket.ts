@@ -1,139 +1,240 @@
 import Phaser from "phaser";
-import { getWsUrl } from "../../api/http";
+import { ApiError, HTTPStatus, getWsUrl } from "../../api/http";
+import {
+  GameWsEvent,
+  GameWsMessageType,
+  WsEvent,
+  type Action,
+  type GameSnapshot,
+  type IGameSocket,
+} from "./IGameSocket";
+import { WebSocketCloseCode } from "./utils";
 
-/* ---- Must match backend/app/schemas/game.py ---- */
+const MAX_RECONNECT_ATTEMPT: number = 5;
+const RECONNECT_DELAY_MS: number = 3000;
+const STALL_MS: number = 500;
+const DEAD_MS: number = 3000;
+const WATCHDOG_INTERVAL_MS: number = 500;
+const STABLE_CONNECTION_MS: number = 10000;
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
 
-export enum ActionType {
-  NONE = 0,
-  MOVE = 1,
-  PICK_CARD = 2,
-  DRAW_CARD = 3,
-  PLAY_CARDS = 4,
-  LEAVE = 5,
+enum ConnectionStatus {
+  CONNECTING = "connecting",
+  CONNECTED = "connected",
+  DISCONNECTED = "disconnected",
 }
 
-// Python IntFlag + auto() -> 1, 2, 4, 8 (bit flags, so diagonals can be combined)
-export enum Direction {
-  NONE = 0,
-  UP = 1 << 0,
-  RIGHT = 1 << 1,
-  DOWN = 1 << 2,
-  LEFT = 1 << 3,
-}
-
-// interface Action {
-//   type: ActionType;
-//   direction: Direction;
-//   card: number;
-// }
-
-type GameSnapshot = {
-  type: string;
-  game_id: string;
-  tick_id: number;
-  state: string;
-  dungeon_seed: number;
-  user_player_id: number;
-  players: [unknown];
-  enemies: [unknown];
-  combat: [unknown];
+const STATUS_EVENT: Record<ConnectionStatus, GameWsEvent> = {
+  [ConnectionStatus.CONNECTING]: GameWsEvent.CONNECTING,
+  [ConnectionStatus.CONNECTED]: GameWsEvent.OPEN,
+  [ConnectionStatus.DISCONNECTED]: GameWsEvent.DISCONNECTED,
 };
 
-export default class GameSocket extends Phaser.Events.EventEmitter {
-  private websocket: WebSocket;
-  private gameId: string;
-  private userId: number;
-  private nextSequence: number;
+export type SocketListener = [GameWsEvent, (...args: never[]) => void];
 
-  constructor(userId: number, gameId: string) {
+export default class GameSocket extends Phaser.Events.EventEmitter implements IGameSocket {
+  private readonly gameId: string;
+  private readonly fetchTicket: () => Promise<string>;
+  private websocket: WebSocket | null = null;
+  private status: ConnectionStatus | null = null;
+  private connectAttempt: number = 0;
+  private nextSequence: number = 1;
+  private watchdog: number | null = null;
+  private openAt: number | null = null;
+  private lastMessageAt: number = 0;
+
+  constructor(gameId: string, fetchTicket: () => Promise<string>) {
     super();
     this.gameId = gameId;
-    this.userId = userId;
-    this.websocket = new WebSocket(getWsUrl(`/game/ws/join/${gameId}/${userId}`));
-    this.websocket.addEventListener("message", this.get_game_state, { once: true });
-    this.websocket.addEventListener("open", this.ping_back_and_close, { once: true });
-    this.nextSequence = 1;
-    // this.websocket.onmessage = (e) => {
-    //     const msg = JSON.parse(e.data);
-    //     msg.receiveAt = performance.now(); // needed for interpolation
-    //     this.emit(msg.type, msg);
-    // }; // "game.snapshot", "game.level", ...
-    // this.websocket.onclose = () => this.emit("disconnected");
+    this.fetchTicket = fetchTicket;
   }
 
-  //   sendAction(action: Action) {
-  //     const seq = this.nextSequence++;
-  //     this.websocket.send(JSON.stringify({
-  //         type: "game.player.action", game_id: this.game_id, sequence: seq, action: action
-  //     }));
-  //     return seq;
-  //   }
+  async connect() {
+    this.resetAttemptsIfStable();
+    while (!this.isClosed) {
+      if (this.connectAttempt >= MAX_RECONNECT_ATTEMPT) {
+        this.setStatus(ConnectionStatus.DISCONNECTED);
+        return;
+      }
+      if (this.connectAttempt > 0) {
+        await sleep(RECONNECT_DELAY_MS);
+        if (this.isClosed) {
+          return;
+        }
+      }
+      this.connectAttempt++;
+      this.setStatus(ConnectionStatus.CONNECTING);
 
-  private get_game_state = (event: MessageEvent) => {
-    const message = JSON.parse(event.data) as GameSnapshot;
-    console.log("original: ", event.data);
-    console.log("First message:", message);
-    console.log("type: ", message.type);
-    console.log("game_id", message.game_id);
-  };
+      const ticket = await this.getWebSocketTicket();
+      if (this.isClosed) {
+        return;
+      }
+      if (ticket === null) {
+        continue;
+      }
 
-  private ping_back_and_close = () => {
-    const response = {
-      type: "game.player.action",
-      game_id: this.gameId,
-      sequence: this.nextSequence++,
-      action: {
-        type: 5,
-        direction: 0,
-        card: 0,
-      },
-    };
-    console.log(`User ${this.userId} sending a action`);
-    if (this.websocket.readyState === WebSocket.OPEN) {
-      this.websocket.send(JSON.stringify(response));
-    } else {
-      console.log(`Websocket is ${this.websocket.readyState}`);
+      const websocket = this.openWebSocket(ticket);
+      if (websocket === null) {
+        continue;
+      }
+      this.websocket = websocket;
+      return;
     }
+  }
 
-    const waitFor = new Promise<boolean>((resolve) => {
-      setTimeout(resolve, 5000);
-    });
-    waitFor.then(() => {
-      console.log(`CLOSING SOCKET ${this.userId}!!`);
-      this.websocket.close();
-    });
+  private resetAttemptsIfStable() {
+    if (this.openAt !== null && performance.now() - this.openAt >= STABLE_CONNECTION_MS) {
+      this.connectAttempt = 0;
+    }
+    this.openAt = null;
+  }
+
+  private async getWebSocketTicket() {
+    try {
+      return await this.fetchTicket();
+    } catch (error) {
+      if (error instanceof ApiError) {
+        if (error.status === HTTPStatus.UNAUTHORIZED || error.status === HTTPStatus.FORBIDDEN) {
+          this.setStatus(ConnectionStatus.DISCONNECTED);
+        }
+      }
+      return null;
+    }
+  }
+
+  private openWebSocket(ticket: string) {
+    const url = getWsUrl(`/game/ws/join/${this.gameId}?ticket=${encodeURIComponent(ticket)}`);
+    try {
+      const websocket = new WebSocket(url);
+      this.addWebSocketListeners(websocket);
+      return websocket;
+    } catch {
+      this.setStatus(ConnectionStatus.DISCONNECTED);
+      return null;
+    }
+  }
+
+  private addWebSocketListeners(websocket: WebSocket) {
+    websocket.addEventListener(WsEvent.OPEN, this.onOpen);
+    websocket.addEventListener(WsEvent.MESSAGE, this.onMessage);
+    websocket.addEventListener(WsEvent.CLOSE, this.onClose);
+  }
+
+  private removeWebSocketListeners(websocket: WebSocket) {
+    websocket.removeEventListener(WsEvent.OPEN, this.onOpen);
+    websocket.removeEventListener(WsEvent.MESSAGE, this.onMessage);
+    websocket.removeEventListener(WsEvent.CLOSE, this.onClose);
+  }
+
+  get isOpen() {
+    const msgInterval = performance.now() - this.lastMessageAt;
+    return this.websocket?.readyState === WebSocket.OPEN && msgInterval <= STALL_MS;
+  }
+
+  get isClosed() {
+    return this.status === ConnectionStatus.DISCONNECTED;
+  }
+
+  sendAction(action: Action) {
+    if (!this.isOpen || !this.websocket) {
+      return null;
+    }
+    const seq = this.nextSequence++;
+    this.websocket.send(
+      JSON.stringify({
+        type: GameWsMessageType.PLAYER_ACTION,
+        game_id: this.gameId,
+        sequence: seq,
+        action: action,
+      }),
+    );
+    return seq;
+  }
+
+  close() {
+    this.stopWatchdog();
+    this.removeAllListeners();
+    if (this.isClosed) {
+      return;
+    }
+    this.status = ConnectionStatus.DISCONNECTED;
+    this.discardWebSocket();
+  }
+
+  private onOpen = () => {
+    const time = performance.now();
+    this.openAt = time;
+    this.lastMessageAt = time;
+    this.nextSequence = 1;
+    this.startWatchdog();
+    this.setStatus(ConnectionStatus.CONNECTED);
   };
+
+  private onMessage = (event: MessageEvent) => {
+    let message: GameSnapshot;
+    try {
+      message = JSON.parse(event.data) as GameSnapshot;
+    } catch {
+      console.warn("GameSocket: invalid JSON", event.data);
+      return;
+    }
+    if (typeof message.type !== "string") {
+      return;
+    }
+    this.lastMessageAt = performance.now();
+    message.receivedAt = this.lastMessageAt;
+    if (message.type === GameWsMessageType.SNAPSHOT) {
+      this.emit(GameWsEvent.SNAPSHOT, message);
+    }
+  };
+
+  private onClose = (event: CloseEvent) => {
+    this.stopWatchdog();
+    this.removeWebSocketListeners(this.websocket!);
+    this.websocket = null;
+    if (event.code === WebSocketCloseCode.NORMAL || event.code === WebSocketCloseCode.POLICY_VIOLATION) {
+      this.setStatus(ConnectionStatus.DISCONNECTED);
+    } else {
+      void this.connect();
+    }
+  };
+
+  private setStatus(status: ConnectionStatus) {
+    if (this.status === status) {
+      return;
+    }
+    this.status = status;
+    this.emit(STATUS_EVENT[status]);
+  }
+
+  private discardWebSocket() {
+    const websocket = this.websocket;
+    if (!websocket) {
+      return;
+    }
+    this.websocket = null;
+    this.removeWebSocketListeners(websocket);
+    websocket.close(WebSocketCloseCode.NORMAL, "client closed");
+  }
+
+  private startWatchdog() {
+    this.stopWatchdog();
+    this.watchdog = window.setInterval(() => {
+      if (performance.now() - this.lastMessageAt > DEAD_MS) {
+        this.stopWatchdog();
+        this.discardWebSocket();
+        void this.connect();
+      }
+    }, WATCHDOG_INTERVAL_MS);
+  }
+
+  private stopWatchdog() {
+    if (this.watchdog !== null) {
+      window.clearInterval(this.watchdog);
+      this.watchdog = null;
+    }
+  }
 }
-
-// let player_0: GameSocket;
-// let player_1: GameSocket;
-// let g_game_id: string | undefined = undefined;
-
-// export function call_create_session() {
-//   if (g_game_id !== undefined) {
-//     make_connection({ "game_id": g_game_id });
-//     // g_game_id = undefined; // undo comment if you want to cycle through different sessions
-//     return;
-//   }
-
-//   console.log("calling create session");
-//   fetch("http://localhost:8000/game/create", {method: "POST"})
-//     .then((response) => {
-//       if (!response.ok) {
-//         throw new Error(`HTTP error: ${response.status}`);
-//       }
-//       return response.json();
-//     })
-//     .then((json) => make_connection(json))
-//     .catch((err) => console.error(`Fetch problem: ${err.message}`));
-// }
-
-// function make_connection(json) {
-//   console.log(json);
-//   g_game_id = json.game_id;
-//   player_0 = new GameSocket(0, json.game_id);
-//   player_1 = new GameSocket(1, json.game_id);
-// }
-
-// void player_0;
-// void player_1;

@@ -13,7 +13,7 @@ import { MobilePosition, MobileView, PopupType, RoutePath } from "../../utils/ut
 import Popup from "../../components/Popup";
 import AddFriendPopup from "./AddFriendPopup";
 import RemoveFriendPopup from "./RemoveFriendPopup";
-import InviteFriendPopup from "./InviteFriendPopup";
+import FriendRequests from "./FriendRequests";
 import { useFriends } from "../../contexts/FriendsContext";
 
 interface IButtons
@@ -61,7 +61,7 @@ function FriendsContainer( { mobileView, setMobileView, setPopupType } : IFriend
 			<div className={styles.container}>
 				{ mobileView === MobileView.friends
 				? <FriendsWindow setMobileView={setMobileView} setPopupType={setPopupType} />
-				: <ChatWindow setPopupType={setPopupType} /> }
+				: <ChatWindow /> }
 			</div>
 		);
 	}
@@ -69,7 +69,7 @@ function FriendsContainer( { mobileView, setMobileView, setPopupType } : IFriend
 	return (
 		<div className={styles.container}>
 			<FriendsWindow setMobileView={setMobileView} setPopupType={setPopupType} />
-			<ChatWindow setPopupType={setPopupType} />
+			<ChatWindow />
 		</div>
 	);
 }
@@ -88,7 +88,7 @@ export default function Friends()
 				<Buttons mobileView={mobileView} setMobileView={setMobileView} setPopupType={setPopupType} />
 				{ popupType === PopupType.addFriend && <Popup> <AddFriendPopup setPopupType={setPopupType} /> </Popup> }
 				{ popupType === PopupType.removeFriend && <Popup> <RemoveFriendPopup setPopupType={setPopupType} /> </Popup> }
-				{ popupType === PopupType.inviteFriend && <Popup> <InviteFriendPopup setPopupType={setPopupType} /> </Popup> }
+				{ popupType === PopupType.friendRequests && <Popup> <FriendRequests setPopupType={setPopupType} /> </Popup> }
 			</Page>
 		</>
 	);

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.schemas.user import PublicUserResponse
 
@@ -24,6 +24,18 @@ class LobbyCreate(BaseModel):
         return data
 
 
+class LobbySwitchRequest(BaseModel):
+    invitation_id: str = Field(min_length=16, max_length=64)
+    confirmed: bool = Field(default=False, strict=True)
+
+    @field_validator("invitation_id")
+    @classmethod
+    def reject_nul_invitation(cls, value: str) -> str:
+        if "\x00" in value:
+            raise ValueError("Invitation ID must not contain NUL characters")
+        return value
+
+
 class LobbyMessageCreate(BaseModel):
     content: str = Field(
         min_length=1,
@@ -37,6 +49,13 @@ class LobbyMessageCreate(BaseModel):
             data["content"] = data["content"].strip()
 
         return data
+
+    @field_validator("content")
+    @classmethod
+    def reject_nul(cls, value: str) -> str:
+        if "\x00" in value:
+            raise ValueError("Message must not contain NUL characters")
+        return value
 
 
 class LobbyMessageResponse(BaseModel):
@@ -66,6 +85,7 @@ class LobbyResponse(BaseModel):
     name: str
     created_at: datetime
     members: list[LobbyMemberResponse]
+    in_game: bool = False
 
     model_config = {
         "from_attributes": True
@@ -73,7 +93,7 @@ class LobbyResponse(BaseModel):
 
 
 class LobbyInviteCreate(BaseModel):
-    friend_id: int = Field(gt=0)
+    friend_id: int = Field(gt=0, strict=True)
 
 
 class LobbyInviteResponse(BaseModel):

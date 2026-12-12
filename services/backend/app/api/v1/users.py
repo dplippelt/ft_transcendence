@@ -2,11 +2,16 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, File, Request, UploadFile, status
+from sqlalchemy.orm import Session
 
 from app.api.dependencies import CompletedUser, CurrentUser, DbSession, SelfUser
 from app.core.exceptions import bad_request, not_found
+from app.core.websocket_manager import connection_manager
+from app.schemas.identifiers import ResourceId
 from app.schemas.user import PublicUserResponse, UserResponse, UserUpdate
-from app.services.avatar_service import AVATAR_DIR, delete_local_avatar
+from app.services.avatar_service import AVATAR_DIR, delete_local_avatar, is_valid_avatar
+from app.services.friend_notification_service import notify_friend_profile_changed
+from app.services.lobby_notification_service import notify_lobby_member_updated
 from app.services.user_service import (
     ErrorCode,
     deactivate_user,
@@ -26,6 +31,15 @@ ALLOWED_AVATAR_TYPES = {
 
 MAX_AVATAR_SIZE = 2 * 1024 * 1024
 
+
+def notify_profile_changed(db: Session, user_id: int) -> None:
+    notify_friend_profile_changed(user_id)
+    # Public profiles can also be viewed by non-friends. Only send the
+    # changed user's ID; the open profile page fetches the latest data.
+    connection_manager.notify_all({"type": "public_profile_changed", "user_id": user_id})
+    notify_lobby_member_updated(db, user_id)
+
+
 @router.get("/me", response_model=UserResponse)
 def get_me(current_user: CurrentUser):
     return current_user
@@ -33,11 +47,17 @@ def get_me(current_user: CurrentUser):
 
 @router.patch("/me", response_model=UserResponse)
 def update_me(user_update: UserUpdate, current_user: CurrentUser, db: DbSession,):
-    return update_user_profile(db, current_user, user_update)
+    previous_profile = (current_user.username, current_user.display_name)
+    user = update_user_profile(db, current_user, user_update)
+
+    if (user.username, user.display_name) != previous_profile:
+        notify_profile_changed(db, user.id)
+
+    return user
 
 
 @router.get("/{user_id}", response_model=PublicUserResponse)
-def get_user(user_id: int, _current_user: CompletedUser, db: DbSession):
+def get_user(user_id: ResourceId, _current_user: CompletedUser, db: DbSession):
     user = get_active_user_by_id(db, user_id)
 
     if user is None:
@@ -57,7 +77,7 @@ def delete_user(self_user: SelfUser, db: DbSession):
 
 
 @router.put("/{user_id}/avatar", response_model=UserResponse)
-async def update_avatar(request: Request, self_user: SelfUser, db: DbSession, avatar: Annotated[UploadFile, File()],):
+def update_avatar(request: Request, self_user: SelfUser, db: DbSession, avatar: Annotated[UploadFile, File()],):
     extension = ALLOWED_AVATAR_TYPES.get(avatar.content_type)
 
     if extension is None:
@@ -66,12 +86,19 @@ async def update_avatar(request: Request, self_user: SelfUser, db: DbSession, av
             code=ErrorCode.AVATAR_BAD_FILE_TYPE,
         )
 
-    contents = await avatar.read(MAX_AVATAR_SIZE + 1)
+    contents = avatar.file.read(MAX_AVATAR_SIZE + 1)
 
     if len(contents) > MAX_AVATAR_SIZE:
         raise bad_request(
-            "Avatar must be less than 2MB in size", 
+            "Avatar must be at most 2 MB in size",
             code=ErrorCode.AVATAR_TOO_LARGE
+        )
+
+    # This route is synchronous; FastAPI already executes it in a worker thread.
+    if not is_valid_avatar(contents, avatar.content_type):
+        raise bad_request(
+            "Avatar must be a valid JPEG, PNG, or WebP image up to 4096 px per side",
+            code=ErrorCode.AVATAR_BAD_FILE_TYPE,
         )
 
     AVATAR_DIR.mkdir(parents=True, exist_ok=True)
@@ -81,4 +108,6 @@ async def update_avatar(request: Request, self_user: SelfUser, db: DbSession, av
     avatar_path.write_bytes(contents)
     avatar_url = str(request.url_for("avatars", path=filename,))
 
-    return update_user_avatar(db, self_user, avatar_url,)
+    user = update_user_avatar(db, self_user, avatar_url,)
+    notify_profile_changed(db, user.id)
+    return user

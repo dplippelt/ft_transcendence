@@ -11,5 +11,6 @@ pyotp
 pytest
 httpx
 cryptography
+pillow
 ruff
 vulture

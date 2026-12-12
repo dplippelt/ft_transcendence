@@ -1,7 +1,9 @@
 from enum import IntEnum, IntFlag, auto
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from app.schemas import combat
 
 
 class GameState(IntEnum):
@@ -18,6 +20,7 @@ class ActionType(IntEnum):
     DRAW_CARD = auto()
     PLAY_CARDS = auto()
     LEAVE = auto()
+    DEBUG_START_COMBAT = 99 # TODO: remove when combats start from enemy collisions
 
 
 class Direction(IntFlag):
@@ -49,6 +52,7 @@ class Action(BaseModel):
     type: ActionType
     direction: Direction
     card: int
+    cards: list[str] = Field(default_factory=list)
 
 
 class PlayerAction(BaseModel):
@@ -76,23 +80,14 @@ class Enemy(Entity):
     fsm_state: EnemyFSMState
 
 
-class Combat(BaseModel):
-    player_id: int
-    enemy_id: int
-
-
 class GameSnapshot(BaseModel):
     type: Literal["game.snapshot"]
     game_id: str
+    ticks_per_second: int
     tick_id: int
     state: GameState
     dungeon_seed: int
     user_player_id: int
     players: list[Player]
     enemies: list[Enemy]
-    combat: list[Combat]
-
-
-class NewGameSession(BaseModel):
-    type: Literal["game.game-session"]
-    game_id: str
+    combat: list[combat.CombatState]

@@ -1,0 +1,153 @@
+@use '../../mixins' as *;
+@use '../../variables' as *;
+
+.requestPopup
+{
+	display: grid;
+	gap: 0.5rem;
+	min-width: 0;
+	font-family: $text-font;
+	font-size: 0.7rem;
+}
+
+.header
+{
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.25rem;
+
+	h2
+	{
+		font-size: 0.9rem;
+		font-weight: normal;
+	}
+}
+
+.requests
+{
+	@include scrollbar;
+	max-height: 55vh;
+	padding-right: 0.15rem;
+}
+
+.empty
+{
+	color: $profile-label-color;
+	font-size: 0.65rem;
+	padding-block: 0.4rem;
+}
+
+.request
+{
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 0.3rem;
+	padding: 0.3rem 0;
+}
+
+.player
+{
+	display: flex;
+	align-items: center;
+	gap: 0.3rem;
+	text-align: left;
+	min-width: 0;
+	background: none;
+	border: none;
+	font-family: $text-font;
+	font-size: 0.7rem;
+
+	span
+	{
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+}
+
+.actions
+{
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+
+.acceptButton, .rejectButton, .closeButton, .cancelButton
+{
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0.2rem;
+	background-color: $button-v1-bg-color;
+
+	&:hover
+	{
+		background-color: $button-v1-hover-bg-color;
+	}
+
+	&:disabled
+	{
+		opacity: 0.5;
+		cursor: default;
+	}
+}
+
+.acceptButton svg
+{
+	color: $moss-green-light;
+}
+
+.rejectButton svg
+{
+	color: $error-color;
+}
+
+.closeButton
+{
+	background: none;
+	border: none;
+}
+
+.cancelButton, .pending
+{
+	font-size: 0.6rem;
+}
+
+.pending
+{
+	color: $profile-label-color;
+
+	@media (max-width: 400px)
+	{
+		display: none;
+	}
+}
+
+.error
+{
+	grid-column: 1 / -1;
+}
+
+.sentSection
+{
+	border-top: 1px solid $window-border-color;
+	margin-top: 0.3rem;
+	padding-top: 0.3rem;
+}
+
+.sentToggle
+{
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	gap: 0.25rem;
+	padding: 0.2rem 0;
+	background: none;
+	border: none;
+	font-family: $text-font;
+	font-size: 0.65rem;
+	color: $profile-label-color;
+	text-align: left;
+}

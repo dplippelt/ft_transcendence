@@ -1,5 +1,12 @@
 @use '../mixins' as *;
 
+.pageWrapper
+{
+	min-height: 100vh;
+	display: flex;
+	flex-direction: column;
+}
+
 .page
 {
 	@include page;

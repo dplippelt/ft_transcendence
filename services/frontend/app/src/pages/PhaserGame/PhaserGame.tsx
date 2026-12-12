@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import StartGame from "../../game/main";
 import { EventBus } from "../../game/EventBus";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { CombatEvent, DEFAULT_OPS_MASK, GameEvent, GameState, GameType, getPathToGame, isValidGameType, isValidOpsMaskStr, parseGameURL as parseGameURLParams, RouteParamKey, RouteParamValue, RoutePath, type GameURL } from "../../utils/utils";
+import { matchPath, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { CombatEvent, DEFAULT_OPS_MASK, GameConnectionStatus, GameEvent, GameState, GameType, getPathToGame, isValidGameType, isValidOpsMaskStr, parseGameURL as parseGameURLParams, RouteParam, RouteParamKey, RouteParamValue, RoutePath, type GameURL } from "../../utils/utils";
 import styles from "./PhaserGame.module.scss";
 import { useAuth } from "../../contexts/AuthContext";
 import GameUI from "../../components/Game/GameUI";
@@ -10,6 +10,9 @@ import CombatUI from "../../components/Game/CombatUI";
 import GameBackground from "../../components/Game/GameBackground";
 import GameOver from "../../components/Game/GameOver";
 import LevelIndicator from "../../components/Game/LevelIndicator";
+import useLatestRef from "../../hooks/useLatestRef";
+import { getWebSocketTicket } from "../../api/authApi";
+import ConnectionOverlay from "../../components/Game/ConnectionOverlay";
 
 export interface IRefPhaserGame {
   game: Phaser.Game | null;
@@ -19,6 +22,7 @@ export interface IRefPhaserGame {
 interface IPhaserGame
 {
   currentActiveScene?: (scene_instance: Phaser.Scene) => void;
+  gameRef: React.RefObject<Phaser.Game | null>;
 }
 
 interface IGame {
@@ -26,11 +30,11 @@ interface IGame {
   gameRef: React.RefObject<Phaser.Game | null>;
   canStartGame: boolean;
   gameURL: GameURL | null;
-  userId: number | undefined;
+  fetchTicket: () => Promise<string>;
   cleanupGame: () => void;
 }
 
-function Game( { currentActiveScene, gameRef, canStartGame, gameURL, userId, cleanupGame } : IGame )
+function Game( { currentActiveScene, gameRef, canStartGame, gameURL, fetchTicket, cleanupGame } : IGame )
 {
     const startedSessionRef = useRef<string | null>(null);
 
@@ -45,10 +49,10 @@ function Game( { currentActiveScene, gameRef, canStartGame, gameURL, userId, cle
 
       if (gameRef.current === null) {
         EventBus.emit(GameEvent.gameState, GameState.default);
-        gameRef.current = StartGame("game-container", {gameURL, userId});
+        gameRef.current = StartGame("game-container", {gameURL, fetchTicket});
         startedSessionRef.current = gameURL.sessionId;
       }
-    }, [gameRef, canStartGame, gameURL, userId, cleanupGame]);
+    }, [gameRef, canStartGame, gameURL, fetchTicket, cleanupGame]);
 
     useEffect(() => {
       EventBus.on("current-scene-ready", (scene_instance: Phaser.Scene) => {
@@ -69,9 +73,9 @@ function Game( { currentActiveScene, gameRef, canStartGame, gameURL, userId, cle
  * changes instead of being unmounted/recreated per-route. isGameURL controls
  * visibility and whether a new game gets created. preserveGame() below decides on
  * whether to destroy the running instance on navigation using an explicit allowlist
- * of routes (Friends, Profile, Leaderboard, etc.) where the game should keep running
+ * of routes (Friends, Profile, etc.) where the game should keep running
  * in the background. */
-export default function PhaserGame( { currentActiveScene } : IPhaserGame )
+export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGame )
 {
   const { auth } = useAuth();
   const navigate = useNavigate();
@@ -88,9 +92,9 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
   const [gameMenuVis, setGameMenuVis] = useState<boolean>(false);
   const [inCombat, setInCombat] = useState<boolean>(false);
   const [gameState, setGameState] = useState<GameState>(GameState.default);
-  const gameRef = useRef<Phaser.Game | null>(null!);
   const loggedIn = auth.status === "authenticated";
   const isLoggingOutRef = useRef<boolean>(false);
+  const [connectionStatus, setConnectionStatus] = useState<GameConnectionStatus>(GameConnectionStatus.connected);
 
   const cleanupGame = useCallback(() => {
     gameRef.current!.destroy(true);
@@ -99,8 +103,6 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
     EventBus.removeListener(GameEvent.chatFocus);
     EventBus.removeListener(GameEvent.gameMenu);
     EventBus.removeListener(GameEvent.blur);
-    EventBus.removeListener(GameEvent.inCombat);
-    EventBus.removeListener(GameEvent.gameState);
     EventBus.removeListener(CombatEvent.initPlayerHP);
     EventBus.removeListener(CombatEvent.updatePlayerHP);
     EventBus.removeListener(CombatEvent.initEnemyHP);
@@ -125,22 +127,27 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
     setGameMenuVis(false);
     setInCombat(false);
     setGameState(GameState.default);
+    setConnectionStatus(GameConnectionStatus.connected);
     isLoggingOutRef.current = false;
-  }, []);
+  }, [gameRef]);
 
   const redirectToGameUrl = useCallback(( opsMask: string, gameType: GameType, sessionId?: string | null ) => {
     const ops = parseInt(opsMask, 2);
     navigate(getPathToGame(ops, gameType, sessionId), { replace: true });
     if ( gameRef.current )
       cleanupGame();
-  }, [navigate, cleanupGame]);
+  }, [navigate, cleanupGame, gameRef]);
 
   function checkStartGame() : boolean {
     if ( !isGameURL )
       return false;
     if ( gameURLParams === null )
       return false;
+    if ( auth.status === "loading" )
+      return false;
     if ( requiresLogin && !loggedIn )
+      return false;
+    if ( !loggedIn && gameURLParams.opsMask !== DEFAULT_OPS_MASK )
       return false;
     return true;
   }
@@ -149,6 +156,16 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
    * allowed, so redirects (bad params, coop while logged out) flip this from
    * false to true and the game gets (re)created with the corrected URL. */
   const canStartGame = checkStartGame();
+
+  const accessTokenRef = useLatestRef(auth.accessToken);
+  const fetchTicket = useCallback(async () => {
+    const token = accessTokenRef.current;
+    if (!token) {
+      throw new Error("No authenticated session");
+    }
+    const { ticket } = await getWebSocketTicket(token);
+    return ticket;
+  }, [accessTokenRef]);
 
   useEffect(() =>
   {
@@ -161,24 +178,24 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
   {
     EventBus.emit(GameEvent.gameVis, isGameURL);
 
-    function preserveGame() : boolean {
-      // How to play has its topic in the path (/how-to-play/<topic>)
-      if ( location.pathname.startsWith(RoutePath.howToPlay) )
-        return true;
-
-      switch ( location.pathname )
+      function preserveGame(): boolean
       {
-        case RoutePath.game:
-          return true;
-        case RoutePath.friends:
-          return true;
-        case RoutePath.profile:
-          return true;
-        case RoutePath.leaderboard:
-          return true;
-        default:
-          return false;
-      }
+        switch ( location.pathname )
+        {
+            case RoutePath.game:
+            case RoutePath.friends:
+            case RoutePath.profile:
+            case RoutePath.howToPlay:
+            case RoutePath.terms:
+            case RoutePath.privacy:
+                return true;
+            default:
+                if ( Boolean(matchPath(RoutePath.playerProfile, location.pathname)) )
+                  return true;
+                if ( Boolean(matchPath(RoutePath.howToPlay + RouteParam.howToPlaySection, location.pathname)) )
+                  return true;
+                return false;
+        }
     }
 
     function navToValidGameUrl() {
@@ -208,14 +225,19 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
       return;
     }
 
-    if ( requiresLogin && auth.status === "loading" )
+    if ( auth.status === "loading" )
       return;
 
-    if ( requiresLogin && isLoggingOutRef.current )
+    if ( isLoggingOutRef.current )
       return;
 
     if ( requiresLogin && !loggedIn ) {
-      redirectToGameUrl(gameURLParams.opsMask, GameType.SinglePlayer);
+      redirectToGameUrl(DEFAULT_OPS_MASK, GameType.SinglePlayer);
+      return;
+    }
+
+    if ( !loggedIn && gameURLParams.opsMask !== DEFAULT_OPS_MASK ) {
+      redirectToGameUrl(DEFAULT_OPS_MASK, GameType.SinglePlayer);
       return;
     }
 
@@ -225,16 +247,8 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
     function blur() { setGameMenuVis(true); }
     EventBus.addListener(GameEvent.blur, blur);
 
-    function updateInCombat( inCombat: boolean ) { setInCombat(inCombat); }
-    EventBus.addListener(GameEvent.inCombat, updateInCombat);
-
-    function updateGameState( state: GameState ) { setGameState(state); }
-    EventBus.addListener(GameEvent.gameState, updateGameState);
-
     function cleanup() {
       EventBus.removeListener(GameEvent.gameMenu, toggleGameMenu);
-      EventBus.removeListener(GameEvent.inCombat, updateInCombat);
-      EventBus.removeListener(GameEvent.gameState, updateGameState);
       EventBus.removeListener(GameEvent.blur, blur);
     }
 
@@ -243,10 +257,28 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
   // gameState is in the dependency list because cleanupGame() removes all
   // listeners for these events and resets gameState, so this forces
   // re-registration when a new game starts from the Game Over screen
-  [location.pathname, isGameURL, gameState, gameType, isCoop, loggedIn, auth.status, opsMask, gameURLParams, redirectToGameUrl, cleanupGame]);
+  [location.pathname, isGameURL, gameState, gameType, isCoop, loggedIn, auth.status, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef]);
 
-  if ( gameState !== GameState.default )
-    return <GameOver loggedIn={loggedIn} gameResult={gameState} cleanupGame={cleanupGame} />;
+  useEffect(() => {
+    function updateInCombat( inCombat: boolean ) { setInCombat(inCombat); }
+    EventBus.addListener(GameEvent.inCombat, updateInCombat);
+
+    function updateConnectionStatus( status: GameConnectionStatus ) { setConnectionStatus(status); }
+    EventBus.addListener(GameEvent.connection, updateConnectionStatus);
+
+    function updateGameState( state: GameState ) { setGameState(state); }
+    EventBus.addListener(GameEvent.gameState, updateGameState);
+
+    function cleanup() {
+      EventBus.removeListener(GameEvent.inCombat, updateInCombat);
+      EventBus.removeListener(GameEvent.connection, updateConnectionStatus);
+      EventBus.removeListener(GameEvent.gameState, updateGameState);
+    }
+    return () => cleanup();
+  }, []);
+
+  if ( isGameURL && gameState !== GameState.default )
+    return <GameOver loggedIn={loggedIn} isOnline={isOnline} gameResult={gameState} cleanupGame={cleanupGame} />;
 
   return (
     <>
@@ -257,13 +289,14 @@ export default function PhaserGame( { currentActiveScene } : IPhaserGame )
           gameRef={gameRef}
           canStartGame={canStartGame}
           gameURL={gameURLParams}
-          userId={auth.user?.id}
+          fetchTicket={fetchTicket}
           cleanupGame={cleanupGame}
         />
         <CombatUI inCombat={inCombat} />
         {/* TODO: level indicator for online co-op */}
         { isGameURL && !inCombat && !isOnline && <LevelIndicator /> }
         <GameUI gameMenuVis={gameMenuVis} loggedIn={loggedIn} />
+        { isOnline && isGameURL && <ConnectionOverlay status={connectionStatus} /> }
       </div>
     </>
   );

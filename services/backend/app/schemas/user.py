@@ -63,6 +63,8 @@ class UserUpdate(BaseModel):
     @classmethod
     def strip_display_name(cls, value: Any) -> Any:
         if isinstance(value, str):
+            if "\x00" in value:
+                raise ValueError("Display name must not contain NUL characters")
             return value.strip()
 
         return value
@@ -111,7 +113,7 @@ class TwoFactorCode(BaseModel):
     code: str = Field(
         min_length=6,
         max_length=6,
-        pattern=r"^\d{6}$",
+        pattern=r"^[0-9]{6}$",
     )
 
 
@@ -120,7 +122,7 @@ class TwoFactorLogin(BaseModel):
     code: str = Field(
         min_length=6,
         max_length=6,
-        pattern=r"^\d{6}$",
+        pattern=r"^[0-9]{6}$",
     )
 
 
@@ -130,22 +132,9 @@ class TwoFactorChallenge(BaseModel):
 
 
 class TwoFactorSetup(BaseModel):
-    current_password: str | None = None
-    google_credential: str | None = None
-    
-    @model_validator(mode="after")
-    def require_one_reauthentication_method(self):
-        provided = sum([
-            self.current_password is not None,
-            self.google_credential is not None,
-        ])
+    current_password: str
 
-        if provided != 1:
-            raise ValueError(
-                "Provide exactly one reauthentication method"
-            )
-
-        return self
+    model_config = {"extra": "forbid"}
 
 
 class TwoFactorRecoveryLogin(BaseModel):
@@ -158,10 +147,6 @@ class TwoFactorRecoveryLogin(BaseModel):
 
 class TwoFactorRecoveryCodesResponse(BaseModel):
     recovery_codes: list[str]
-
-
-class GoogleLogin(BaseModel):
-    credential: str
 
 
 class PasswordUpdate(BaseModel):

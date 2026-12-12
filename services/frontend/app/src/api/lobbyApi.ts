@@ -3,6 +3,9 @@ import type { PublicUser } from "./friendsApi";
 
 export type LobbyRole = "host" | "guest";
 
+// Keep in sync with LobbyMessageCreate.content in the backend.
+export const LOBBY_MESSAGE_MAX_LENGTH = 2000;
+
 export interface ILobbyMemberResponse
 {
 	user: PublicUser;
@@ -16,6 +19,7 @@ export interface ILobbyResponse
 	name: string;
 	created_at: string;
 	members: ILobbyMemberResponse[];
+    in_game: boolean;
 }
 
 export interface ILobbyMessageResponse
@@ -62,6 +66,18 @@ export function joinLobby(lobbyId: number, accessToken: string): Promise<ILobbyR
     return apiRequest<ILobbyResponse>(`/lobbies/${lobbyId}/join`,
         {
             method: "POST"
+        },
+        accessToken);
+}
+
+// Only invitation acceptance calls this endpoint. Ordinary lobby joins must
+// continue enforcing the one-lobby-per-player restriction.
+export function switchLobby(lobbyId: number, invitationId: string, confirmed: boolean, accessToken: string): Promise<ILobbyResponse>
+{
+    return apiRequest<ILobbyResponse>(`/lobbies/${lobbyId}/switch`,
+        {
+            method: "POST",
+            body: JSON.stringify({ invitation_id: invitationId, confirmed }),
         },
         accessToken);
 }
@@ -117,4 +133,11 @@ export function lobbyStartGame(lobbyId: number, accessToken: string): Promise<IL
         },
         accessToken);
 
+}
+
+export function getLobbyGame(lobbyId: number, accessToken: string): Promise<ILobbyGame>
+{
+    return apiRequest<ILobbyGame>(`/lobbies/${lobbyId}/game`,
+        {},
+        accessToken);
 }
