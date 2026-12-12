@@ -18,6 +18,7 @@ from app.schemas.game import (
 
 MIN_SPEED: float = 1e-6
 SPEED: float = 7.0
+SHELL_WIDTH: float = 0.01
 
 class EntityType(IntEnum):
     PLAYER = auto()
@@ -216,7 +217,7 @@ class GameScene:
                 break
 
             # Distance to travel, minus the skin gap
-            travel = max(0.0, speed * result.time_ratio)
+            travel = max(0.0, speed * result.time_ratio - SHELL_WIDTH)
             step = Vector2.scaled_from(velocity, travel / speed)
             entity.body.move(step)
 

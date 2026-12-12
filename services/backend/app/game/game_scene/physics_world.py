@@ -4,7 +4,6 @@ from typing import Self
 
 from app.game.math_utils.vector2 import Vector2
 
-SHELL_WIDTH: float = 0.01
 
 @dataclass
 class Box:
@@ -14,12 +13,6 @@ class Box:
     def move(self, delta: Vector2) -> None:
         self.min.add(delta)
         self.max.add(delta)
-
-    def inflate(self, amount: float) -> Self:
-        return type(self)(
-            Vector2(self.min.x - amount, self.min.y - amount),
-            Vector2(self.max.x + amount, self.max.y + amount)
-        )
 
 @dataclass
 class Body:
@@ -54,13 +47,12 @@ class PhysicsWorld:
 
     def sweep(self, body: Body, velocity: Vector2) -> CollisionData:
         nearest = CollisionData(Vector2.zero(), 1.0)
-        box = body.box.inflate(SHELL_WIDTH)
 
         for other in self.bodies:
             if other.is_static == False:
                 continue
 
-            data = self.__sweep_box(box, velocity, other.box)
+            data = self.__sweep_box(body.box, velocity, other.box)
             if data.time_ratio < nearest.time_ratio:
                 nearest = data
 
