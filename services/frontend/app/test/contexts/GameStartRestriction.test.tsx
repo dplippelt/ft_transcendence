@@ -60,6 +60,8 @@ vi.mock("../../src/contexts/OperatorContext", () => ({
 vi.mock("../../src/hooks/useSessionCleanup", () => ({ default: () => vi.fn() }));
 vi.mock("../../src/game/main", () => ({ default: mocks.start }));
 vi.mock("../../src/game/EventBus", () => ({
+    emitWhenReady: vi.fn(() => vi.fn()),
+    emitEveryFrame: vi.fn(() => vi.fn()),
     EventBus: {
         emit: vi.fn(),
         on: vi.fn(),
