@@ -47,7 +47,7 @@ function Buttons( { setPopupType } : IButtons )
 			<MenuButton label="Multiplayer" onClick={ () => navigate(RoutePath.multiplayer) } />
 			<MenuButton label={incomingRequests.length ? `Friends (${incomingRequests.length})` : "Friends"} onClick={ () => navigate(RoutePath.friends) } />
 			<MenuButton label="Profile" onClick={ () => navigate(RoutePath.profile) } />
-			<MenuButton label="How to play" onClick={ () => {} } />
+			<MenuButton label="How to play" onClick={ () => navigate(RoutePath.howToPlay) } />
 			<MenuButton label="Settings" onClick={ () => navigate(RoutePath.settings) } />
 			<MenuButton label="Logout" onClick={ handleLogout } />
 		</MenuButtons>

@@ -92,6 +92,7 @@ export enum RouteParamValue
 export enum RouteParam
 {
 	lobbyID = "/:lobbyID",
+	howToPlaySection = "/:topic",
 }
 
 export enum GameEvent
@@ -104,7 +105,9 @@ export enum GameEvent
   logout = "logout",
 	pause = "pause",
 	blur = "blur",
-    connection = "game-connection",
+	levelInfo = "level-info",
+	getLevelInfo = "get-level-info",
+	connection = "game-connection",
 }
 
 export enum CombatEvent

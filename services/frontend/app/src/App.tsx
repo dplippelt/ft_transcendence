@@ -20,6 +20,7 @@ import LobbyInviteNotifications from "./components/LobbyInviteNotifications";
 import RequireUsernameRoute from "./components/RequireUsernameRoute";
 import CompleteProfile from "./pages/Profile/CompleteProfile";
 import MultiGameLauncher from "./components/MultiGameLauncher"
+import HowToPlay from "./pages/HowToPlay/HowToPlay"
 import PrivacyPolicy from "./pages/Legal/PrivacyPolicy";
 import TermsOfService from "./pages/Legal/TermsOfService";
 import KeyboardWarning from "./components/KeyboardWarning";
@@ -43,6 +44,8 @@ export default function App()
         <Route path={RoutePath.auth} element={<Auth />} />
         <Route path={RoutePath.googleCallback} element={<GoogleRedirectCallback />} />
         <Route path={RoutePath.game} element={null} />
+        <Route path={RoutePath.howToPlay} element={ <HowToPlay/> } />
+        <Route path={RoutePath.howToPlay + RouteParam.howToPlaySection} element={ <HowToPlay/> } />
         <Route path={RoutePath.privacy} element={<PrivacyPolicy />} />
         <Route path={RoutePath.terms} element={<TermsOfService />} />
         <Route element={<ProtectedRoute />}>

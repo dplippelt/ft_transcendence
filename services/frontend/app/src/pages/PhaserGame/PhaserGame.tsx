@@ -2,13 +2,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import StartGame from "../../game/main";
 import { EventBus } from "../../game/EventBus";
 import { matchPath, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { CombatEvent, DEFAULT_OPS_MASK, GameConnectionStatus, GameEvent, GameState, GameType, getPathToGame, isValidGameType, isValidOpsMaskStr, parseGameURL as parseGameURLParams, RouteParamKey, RouteParamValue, RoutePath, type GameURL } from "../../utils/utils";
+import { CombatEvent, DEFAULT_OPS_MASK, GameConnectionStatus, GameEvent, GameState, GameType, getPathToGame, isValidGameType, isValidOpsMaskStr, parseGameURL as parseGameURLParams, RouteParam, RouteParamKey, RouteParamValue, RoutePath, type GameURL } from "../../utils/utils";
 import styles from "./PhaserGame.module.scss";
 import { useAuth } from "../../contexts/AuthContext";
 import GameUI from "../../components/Game/GameUI";
 import CombatUI from "../../components/Game/CombatUI";
 import GameBackground from "../../components/Game/GameBackground";
 import GameOver from "../../components/Game/GameOver";
+import LevelIndicator from "../../components/Game/LevelIndicator";
 import useLatestRef from "../../hooks/useLatestRef";
 import { getWebSocketTicket } from "../../api/authApi";
 import ConnectionOverlay from "../../components/Game/ConnectionOverlay";
@@ -189,7 +190,11 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
             case RoutePath.privacy:
                 return true;
             default:
-                return Boolean(matchPath(RoutePath.playerProfile, location.pathname));
+                if ( Boolean(matchPath(RoutePath.playerProfile, location.pathname)) )
+                  return true;
+                if ( Boolean(matchPath(RoutePath.howToPlay + RouteParam.howToPlaySection, location.pathname)) )
+                  return true;
+                return false;
         }
     }
 
@@ -288,6 +293,8 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
           cleanupGame={cleanupGame}
         />
         <CombatUI inCombat={inCombat} />
+        {/* TODO: level indicator for online co-op */}
+        { isGameURL && !inCombat && !isOnline && <LevelIndicator /> }
         <GameUI gameMenuVis={gameMenuVis} loggedIn={loggedIn} />
         { isOnline && isGameURL && <ConnectionOverlay status={connectionStatus} /> }
       </div>
