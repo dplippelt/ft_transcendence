@@ -128,11 +128,7 @@ export default class MultiCombatManager implements ICombatView {
       return;
     }
     this.busy = true;
-    try {
-      await this.applyEvent(event);
-    } catch (error) {
-      console.error("[combat] failed to apply event", event, error);
-    }
+    await this.applyEvent(event);
     void this.processNextEvent();
   }
 
@@ -180,7 +176,6 @@ export default class MultiCombatManager implements ICombatView {
         return;
 
       case CombatEventType.ACTION_REJECTED:
-        console.warn(`[combat] ${event.action} rejected: ${event.reason}`);
         if (event.action === CombatAction.REDRAW) {
           this.enableDraw();
         }
