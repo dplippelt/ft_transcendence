@@ -236,8 +236,9 @@ describe("PublicProfile", () =>
 
         await receiveProfileChange(2);
 
-        // The redirect to /profile/new_bob makes the page look the user up by the new name
-        expect(mocks.getUserProfileByUsername).toHaveBeenLastCalledWith("new_bob", "token");
+        // Following the rename reuses the known ID: no lookup by the new name, no refetch
+        expect(mocks.getUserProfileByUsername).toHaveBeenCalledExactlyOnceWith("bob", "token");
+        expect(mocks.getUserProfile).toHaveBeenCalledExactlyOnceWith(2, "token");
         expect(container.textContent).toContain("new_bob");
     });
 
@@ -360,7 +361,7 @@ describe("PublicProfile", () =>
         expect(container.textContent).toContain("Send bob a friend request?");
 
         await act(async () => { button("Send").click(); });
-        expect(mocks.addFriend).toHaveBeenCalledExactlyOnceWith("bob");
+        expect(mocks.addFriend).toHaveBeenCalledExactlyOnceWith({ user_id: 2 });
         expect(container.textContent).not.toContain("Send bob a friend request?");
     });
 

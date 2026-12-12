@@ -32,7 +32,7 @@ from app.services.friend_service import (
 from app.services.friend_service import (
     remove_friend as remove_friend_service,
 )
-from app.services.user_service import get_active_user_by_username
+from app.services.user_service import get_active_user_by_id, get_active_user_by_username
 
 router = APIRouter()
 
@@ -113,7 +113,10 @@ def create_friend_request(request_data: FriendRequestCreate, current_user: Compl
     # separately) so a deactivated recipient reads as "not found" here too,
     # matching chat.py/users.py -- otherwise this endpoint would be the one
     # place that leaks whether a username belongs to a deactivated account.
-    recipient = get_active_user_by_username(db, request_data.username)
+    if request_data.user_id is not None:
+        recipient = get_active_user_by_id(db, request_data.user_id)
+    else:
+        recipient = get_active_user_by_username(db, request_data.username)
 
     if recipient is None:
         raise not_found("User not found.", code=ErrorCode.USER_NOT_FOUND)

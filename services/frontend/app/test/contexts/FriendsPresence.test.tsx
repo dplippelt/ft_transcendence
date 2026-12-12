@@ -851,7 +851,7 @@ describe("Friends presence", () =>
     it("uses targeted REST fallbacks without waiting for WebSocket delivery", async () =>
     {
         await render();
-        await act(async () => { await context.addFriend("user3"); });
+        await act(async () => { await context.addFriend({ username: "user3" }); });
         await act(async () => { await context.rejectRequest(7); });
         await act(async () => { await context.cancelRequest(8); });
         expect(apiMock.getFriends).toHaveBeenCalledTimes(1);
@@ -860,7 +860,7 @@ describe("Friends presence", () =>
 
         await act(async () => { await context.acceptRequest(7); });
         apiMock.sendFriendRequest.mockResolvedValue({ ...pendingRequest(8, 4), status: "accepted" });
-        await act(async () => { await context.addFriend("user4"); });
+        await act(async () => { await context.addFriend({ username: "user4" }); });
         expect(apiMock.getFriends).toHaveBeenCalledTimes(3);
         expect(apiMock.getIncomingFriendRequests).toHaveBeenCalledTimes(6);
     });

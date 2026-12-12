@@ -9,12 +9,14 @@ import styles from "./FriendPopup.module.scss";
 
 interface IConfirmAddFriendPopup
 {
+	userID: number;
 	username: string;
 	setPopupType: React.Dispatch<React.SetStateAction<PopupType>>;
 }
 
-// Used where the user is already known (e.g. a public profile), so no username has to be typed
-export default function ConfirmAddFriendPopup( { username, setPopupType } : IConfirmAddFriendPopup )
+// Used where the user is already known (e.g. a public profile), so no username has to be typed.
+// The request targets the user ID, so a rename in the meantime can't redirect it to someone else.
+export default function ConfirmAddFriendPopup( { userID, username, setPopupType } : IConfirmAddFriendPopup )
 {
 	const { addFriend } = useFriends();
 	const [error, setError] = useState<ErrorType>(ErrorType.none);
@@ -30,7 +32,7 @@ export default function ConfirmAddFriendPopup( { username, setPopupType } : ICon
 
 		try
 		{
-			await addFriend(username);
+			await addFriend({ user_id: userID });
 			setPopupType(PopupType.none);
 		}
 		catch (err)

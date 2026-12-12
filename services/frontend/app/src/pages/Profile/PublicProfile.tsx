@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { generatePath, Navigate, useNavigate, useParams } from "react-router-dom";
 import { getUserProfile, getUserProfileByUsername } from "../../api/usersApi";
 import type { PublicUser } from "../../api/friendsApi";
@@ -36,6 +36,13 @@ interface IFriendShip
   setPopupType: React.Dispatch<React.SetStateAction<PopupType>>;
 }
 
+interface ResolvedUser
+{
+  username: string;
+  id: number;
+  currentUserID: number;
+}
+
 function Friendship( { friendID, getFriendshipStatus, setPopupType } : IFriendShip )
 {
   const { setSelectedFriendID } = useFriends();
@@ -66,6 +73,9 @@ export default function PublicProfile()
     const { subscribe, subscribeOpen } = useWebSocket();
     const [result, setResult] = useState<IProfileResult | null>(null);
     const [popupType, setPopupType] = useState<PopupType>(PopupType.none);
+    // The last username -> ID resolution. Outlives the effect so following a rename (which changes
+    // the URL and re-runs the effect) keeps using the known ID instead of looking the new name up again.
+    const resolvedUserRef = useRef<ResolvedUser | null>(null);
 
     const validUsername = Boolean(username && /^[a-zA-Z0-9_.-]{3,50}$/.test(username));
 
@@ -76,7 +86,11 @@ export default function PublicProfile()
 
         const accessToken = auth.accessToken;
         let revision = 0;
-        let userID: number | null = null;
+        const resolved = resolvedUserRef.current;
+        const alreadyResolved = resolved !== null
+            && resolved.currentUserID === currentUser.id
+            && resolved.username.toLowerCase() === username.toLowerCase();
+        let userID: number | null = alreadyResolved ? resolved.id : null;
 
         function refreshProfile()
         {
@@ -88,6 +102,7 @@ export default function PublicProfile()
                     if ( requestRevision !== revision )
                         return;
                     userID = user.id;
+                    resolvedUserRef.current = { username: user.username ?? username, id: user.id, currentUserID: currentUser.id };
                     if ( user.username && user.username.toLowerCase() !== username.toLowerCase() )
                         navigate(generatePath(RoutePath.playerProfile, { username: user.username }), { replace: true });
                     setResult({ username: user.username ?? username, viewerID: currentUser.id, user });
@@ -96,6 +111,7 @@ export default function PublicProfile()
                 {
                     if ( requestRevision !== revision )
                         return;
+                    resolvedUserRef.current = null;
                     setResult({
                         username: username,
                         viewerID: currentUser.id,
@@ -110,7 +126,8 @@ export default function PublicProfile()
                 refreshProfile();
         });
         const unsubscribeOpen = subscribeOpen(refreshProfile);
-        refreshProfile();
+        if ( !alreadyResolved )
+            refreshProfile();
 
         return () =>
         {
@@ -163,7 +180,7 @@ export default function PublicProfile()
                                 <div className={sharedStyle.profileLabel}>Status:</div>
                                 <div className={sharedStyle.textInfo}>{friends[String(user.id)].isOnline ? "Online" : "Offline"}</div>
                               </> }
-                            { popupType === PopupType.addFriend && user.username && <Popup> <ConfirmAddFriendPopup username={user.username} setPopupType={setPopupType} /> </Popup> }
+                            { popupType === PopupType.addFriend && <Popup> <ConfirmAddFriendPopup userID={user.id} username={user.username ?? username} setPopupType={setPopupType} /> </Popup> }
                             { popupType === PopupType.removeFriend && <Popup> <RemoveFriendPopup setPopupType={setPopupType} /> </Popup> }
                         </div>
                     }
