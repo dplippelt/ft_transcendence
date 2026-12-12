@@ -1,6 +1,7 @@
 -- Usernames become case-insensitively unique. Accounts whose username
 -- differs from an older account's only in case are renamed to
--- <username>_<id>; the oldest account keeps its name.
+-- <username>_<id> (or <username>_<id>_<n> if that is taken too); the oldest
+-- account keeps its name.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
@@ -8,6 +9,8 @@ DO $$
 DECLARE
     dup RECORD;
     new_name text;
+    suffix text;
+    attempt integer;
     renamed_count bigint := 0;
 BEGIN
     LOCK TABLE users IN ACCESS EXCLUSIVE MODE;
@@ -28,13 +31,19 @@ BEGIN
             ) AS ranked
             WHERE rn > 1
         LOOP
+            -- Try <username>_<id> first; if another account already has that
+            -- name, append a counter (<username>_<id>_2, _3, ...) until free.
             -- Truncate so the suffixed name still fits in VARCHAR(50).
-            new_name := left(dup.username, 50 - length('_' || dup.id)) || '_' || dup.id;
-
-            IF EXISTS (SELECT 1 FROM users WHERE lower(username) = lower(new_name)) THEN
-                RAISE EXCEPTION 'Cannot rename user % (%): % is already taken',
-                    dup.id, dup.username, new_name;
-            END IF;
+            suffix := '_' || dup.id;
+            attempt := 1;
+            LOOP
+                new_name := left(dup.username, 50 - length(suffix)) || suffix;
+                EXIT WHEN NOT EXISTS (
+                    SELECT 1 FROM users WHERE lower(username) = lower(new_name)
+                );
+                attempt := attempt + 1;
+                suffix := '_' || dup.id || '_' || attempt;
+            END LOOP;
 
             UPDATE users SET username = new_name WHERE id = dup.id;
             renamed_count := renamed_count + 1;
