@@ -167,7 +167,7 @@ export default function PublicProfile()
                         return;
                     userID = user.id;
                     resolvedUserRef.current = { username: user.username ?? username, id: user.id, currentUserID: currentUser.id };
-                    if ( user.username && user.username.toLowerCase() !== username.toLowerCase() )
+                    if ( user.username && user.username !== username )
                         navigate(generatePath(RoutePath.playerProfile, { username: user.username }), { replace: true });
                     setResult({ username: user.username ?? username, requestedUsername: username, viewerID: currentUser.id, user });
                 })
