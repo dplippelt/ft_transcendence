@@ -1,6 +1,5 @@
 from dataclasses import dataclass, field
 from math import inf
-from typing import Self
 
 from app.game.math_utils.vector2 import Vector2
 
