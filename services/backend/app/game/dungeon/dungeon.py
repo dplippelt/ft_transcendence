@@ -92,7 +92,7 @@ class Dungeon:
         self.exit_door = Body(
             is_static=True,
             position=position,
-            box=Box(min=position.clone(), max=Vector2.add(position, size)),
+            box=Box(min=position.clone(), max=Vector2.addition(position, size)),
         )
         physics_world.add_body(self.exit_door)
 
