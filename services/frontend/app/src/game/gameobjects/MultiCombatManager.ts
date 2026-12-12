@@ -110,6 +110,7 @@ export default class MultiCombatManager implements ICombatView {
     this.resetAwaitedEvents();
     this.layoutManager.anims.resetToIdle();
     this.updatePlayerTimer(state.phase, state.turn_started_at_tick, state.turn_ends_at_tick);
+    this.enableDraw();
   }
 
   handleEvents(events: CombatActionEvent[]) {
@@ -127,7 +128,6 @@ export default class MultiCombatManager implements ICombatView {
       return;
     }
     this.busy = true;
-    this.logEvent(event);
     try {
       await this.applyEvent(event);
     } catch (error) {
@@ -182,13 +182,12 @@ export default class MultiCombatManager implements ICombatView {
       case CombatEventType.ACTION_REJECTED:
         console.warn(`[combat] ${event.action} rejected: ${event.reason}`);
         if (event.action === CombatAction.REDRAW) {
-          this.events.emit(CombatEvents.COMPLETEFILLHAND);
+          this.enableDraw();
         }
         return;
 
       case CombatEventType.COMBAT_END:
         this.updatePlayerTimer(CombatPhase.OVER, event.tick, null);
-        // TODO:
         if (event.result == CombatResult.WIN) {
           this.events.emit(CombatEvents.ENDCOMBAT);
         } else {
@@ -254,6 +253,10 @@ export default class MultiCombatManager implements ICombatView {
     };
   }
 
+  enableDraw() {
+    this.events.emit(CombatEvents.COMPLETEFILLHAND);
+  }
+
   sendInitPlayerHP() {
     EventBus.emit(CombatEvent.initPlayerHP, this.maxPlayerHP);
   }
@@ -294,10 +297,5 @@ export default class MultiCombatManager implements ICombatView {
     const totalMs = (end - start) * this.tickMs;
     const elapsedMs = Math.min(totalMs, (this.latestTick - start) * this.tickMs);
     EventBus.emit(CombatEvent.initTurn, totalMs, elapsedMs);
-  }
-
-  private logEvent(event: CombatActionEvent) {
-    const { seq, tick, type, ...detail } = event;
-    console.log(`[combat] #${seq} tick ${tick} ${type}`, detail);
   }
 }
