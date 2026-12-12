@@ -65,6 +65,7 @@ vi.mock("../../src/contexts/WebSocketContext", () => ({
 const lobby: ILobbyResponse = {
     id: 7,
     name: "Test lobby",
+    in_game: false,
     created_at: "2026-11-23T10:00:00Z",
     members: [
         {
@@ -166,6 +167,50 @@ describe("Lobby chat integration", () =>
         await act(async () => { root.unmount(); });
         container.remove();
         vi.unstubAllGlobals();
+    });
+
+    it("reports an initial lobby-list failure as error rather than loading", async () => {
+        apiMock.getLobbies.mockRejectedValueOnce(new Error("network unavailable"));
+        await render();
+        expect(context.lobbyListStatus).toBe("error");
+    });
+
+    it("ignores a stale failed refresh after a newer successful one", async () => {
+        await render();
+        let rejectOld!: (reason: Error) => void;
+        apiMock.getLobbies.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+            rejectOld = reject;
+        }));
+        const previous = context.refreshLobbies().catch(() => {});
+        await act(async () => { await context.refreshLobbies(); });
+        expect(context.lobbyListStatus).toBe("ready");
+        await act(async () => {
+            rejectOld(new Error("old error"));
+            await previous;
+        });
+        expect(context.lobbyListStatus).toBe("ready");
+        expect(context.currentLobby?.id).toBe(lobby.id);
+    });
+
+    it("drops a stale failed refresh after logout and re-login", async () => {
+        await render();
+        let rejectOld!: (reason: Error) => void;
+        apiMock.getLobbies.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+            rejectOld = reject;
+        }));
+        const previous = context.refreshLobbies().catch(() => {});
+        authMock.current.auth.status = "unauthenticated";
+        authMock.current.auth.accessToken = null;
+        await render();
+        authMock.current.auth.status = "authenticated";
+        authMock.current.auth.accessToken = "new-token";
+        await render();
+        expect(context.lobbyListStatus).toBe("ready");
+        await act(async () => {
+            rejectOld(new Error("old error"));
+            await previous;
+        });
+        expect(context.lobbyListStatus).toBe("ready");
     });
 
     it("waits for username setup before loading lobbies or subscribing", async () =>

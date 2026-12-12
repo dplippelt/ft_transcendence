@@ -16,6 +16,7 @@ import Popup from "../../components/Popup";
 import ErrorPopup from "../../components/ErrorPopup";
 import React, { useState } from "react";
 import OperatorSelectionPopup from "../../components/OperatorSelectionPopup";
+import useGameStartRestriction from "../../hooks/useGameStartRestriction";
 
 interface IButtons
 {
@@ -28,6 +29,8 @@ function Buttons( { setPopupType } : IButtons )
     const { logout } = useAuth();
     const { incomingRequests } = useFriends();
 	const sessionCleanup = useSessionCleanup();
+	const { setError } = useError();
+	const { getSinglePlayerRestriction, refreshLobbies } = useGameStartRestriction();
 
 	function handleLogout()
 	{
@@ -38,6 +41,15 @@ function Buttons( { setPopupType } : IButtons )
 
 	function handleNewGame()
 	{
+		const restriction = getSinglePlayerRestriction();
+		if (restriction !== ErrorType.none)
+		{
+			setError(restriction);
+			if (restriction === ErrorType.gameStartLobbyUnavailable)
+				void refreshLobbies().catch(() => {});
+			return;
+		}
+		setError(ErrorType.none);
 		setPopupType(PopupType.operatorSelection);
 	}
 
