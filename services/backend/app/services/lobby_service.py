@@ -42,7 +42,7 @@ INVITE_RATE_LIMIT_MAX = 5
 # truth, so losing it on restart or missing it across workers is fine.
 # Guarded by _recent_invites_lock since route handlers are sync `def`s and
 # run on real threadpool threads, not serialized coroutines.
-_recent_invites: dict[tuple[int, int], datetime] = {}
+_recent_invites: dict[tuple[int, int], tuple[datetime, str]] = {}
 _invite_send_times: dict[int, list[datetime]] = {}
 _recent_invites_lock = threading.Lock()
 _active_lobbies = dict[int, GameSession]()
@@ -275,9 +275,12 @@ def switch_lobby(db: Session, user: User, lobby_id: int, *, invitation_id: str, 
         if get_member(db, lobby_id, invitation.inviter_id) is None:
             raise forbidden("Inviter is no longer in this lobby.", code=ErrorCode.LOBBY_INVITATION_INVALID)
 
+        inviter_id = invitation.inviter_id
+        recipient_id = invitation.recipient_id
         if previous_lobby_id == lobby_id:
             invitation.used_at = utc_now()
             db.commit()
+            release_invite_cooldown(inviter_id, recipient_id, invitation_id)
             return LobbySwitchResult(get_lobby_or_404(db, lobby_id), previous_lobby_id, False)
 
         _reject_if_in_game(lobby_id, "This lobby is in a game.")
@@ -300,6 +303,7 @@ def switch_lobby(db: Session, user: User, lobby_id: int, *, invitation_id: str, 
         db.add(LobbyMember(lobby=target, user=user, role=GUEST))
         invitation.used_at = utc_now()
         db.commit()
+        release_invite_cooldown(inviter_id, recipient_id, invitation_id)
     except IntegrityError as exc:
         db.rollback()
         if get_constraint_name(exc) == "uq_lobby_members_user_id":
@@ -450,7 +454,7 @@ def send_lobby_message(db: Session, user: User, lobby_id: int, content: str) -> 
     return message
 
 
-def _check_invite_cooldown(user_id: int, friend_id: int) -> datetime:
+def _check_invite_cooldown(user_id: int, friend_id: int, invitation_id: str) -> None:
     # Keyed by the inviter (not the lobby) so cycling through fresh lobbies
     # can't be used to bypass the cooldown for the same sender/friend pair.
     # Check-then-set happens under the lock so two concurrent requests for
@@ -464,32 +468,26 @@ def _check_invite_cooldown(user_id: int, friend_id: int) -> datetime:
         # Opportunistic cleanup so this dict doesn't grow unboundedly. Uses
         # pop(..., None) instead of del since the lock makes a genuine
         # double-delete impossible anyway, but pop stays safe either way.
-        for stale_key, sent_at in list(_recent_invites.items()):
+        for stale_key, (sent_at, _) in list(_recent_invites.items()):
             if now - sent_at >= INVITE_COOLDOWN:
                 _recent_invites.pop(stale_key, None)
 
         if key in _recent_invites:
             raise conflict("You already invited this friend recently.", code=ErrorCode.INVITE_ALREADY_SENT)
 
-        _recent_invites[key] = now
-
-    return now
+        _recent_invites[key] = (now, invitation_id)
 
 
-def release_invite_cooldown(user_id: int, friend_id: int, sent_at: datetime) -> None:
-    # For any case where the cooldown was reserved by _check_invite_cooldown
-    # but the invite didn't actually go anywhere -- a later check in this
-    # function still failed, or delivery reached no one -- so the sender
-    # isn't charged a real 30s retry window for a no-op. Only removes the
-    # entry if it still matches the timestamp *this* call reserved -- by the
-    # time a slow request gets here, the opportunistic sweep elsewhere may
-    # have already aged out this reservation and a newer request may have
-    # reserved the same (user_id, friend_id) key again, and an unconditional
-    # pop() would wrongly clear that newer reservation instead of a no-op.
+def release_invite_cooldown(user_id: int, friend_id: int, invitation_id: str) -> None:
+    # Release only the reservation belonging to this invitation, either when
+    # sending fails or when the recipient successfully consumes it. An older
+    # invitation can still be valid after its cooldown has expired, so it
+    # must not clear a newer invitation's reservation for the same pair.
     with _recent_invites_lock:
         key = (user_id, friend_id)
+        reservation = _recent_invites.get(key)
 
-        if _recent_invites.get(key) == sent_at:
+        if reservation is not None and reservation[1] == invitation_id:
             _recent_invites.pop(key, None)
 
 
@@ -580,10 +578,11 @@ def invite_friend_to_lobby(db: Session, user: User, lobby_id: int, friend_id: in
     if len(member_ids) >= MAX_MEMBERS:
         raise conflict("This lobby is full.", code=ErrorCode.LOBBY_FULL)
 
+    invitation_id = secrets.token_urlsafe(32)
     rate_limit_sent_at = _check_invite_rate_limit(user.id)
 
     try:
-        cooldown_sent_at = _check_invite_cooldown(user.id, friend_id)
+        _check_invite_cooldown(user.id, friend_id, invitation_id)
     except Exception:
         release_invite_rate_limit(user.id, rate_limit_sent_at)
         raise
@@ -594,18 +593,18 @@ def invite_friend_to_lobby(db: Session, user: User, lobby_id: int, friend_id: in
         # Release on ANY failure here, not just a clean "not found" -- a
         # transient DB error shouldn't cost the sender a real retry window
         # for an invite that was never actually sent.
-        release_invite_cooldown(user.id, friend_id, cooldown_sent_at)
+        release_invite_cooldown(user.id, friend_id, invitation_id)
         release_invite_rate_limit(user.id, rate_limit_sent_at)
         raise
 
     if friendship is None:
-        release_invite_cooldown(user.id, friend_id, cooldown_sent_at)
+        release_invite_cooldown(user.id, friend_id, invitation_id)
         release_invite_rate_limit(user.id, rate_limit_sent_at)
         raise not_found("Friendship not found.", code=ErrorCode.FRIENDSHIP_NOT_FOUND)
 
     now = utc_now()
     invitation = LobbyInvitation(
-        id=secrets.token_urlsafe(32),
+        id=invitation_id,
         lobby_id=lobby_id,
         inviter_id=user.id,
         recipient_id=friend_id,
@@ -621,7 +620,7 @@ def invite_friend_to_lobby(db: Session, user: User, lobby_id: int, friend_id: in
         db.commit()
     except Exception:
         db.rollback()
-        release_invite_cooldown(user.id, friend_id, cooldown_sent_at)
+        release_invite_cooldown(user.id, friend_id, invitation_id)
         release_invite_rate_limit(user.id, rate_limit_sent_at)
         raise
     return lobby, invitation
