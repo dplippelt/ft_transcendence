@@ -34,9 +34,9 @@ class Dungeon:
             return []
 
         return [
-            room.aabb.min.to_vector2()
+            room.tile_node.position.to_vector2()
             for room in self.map.rooms
-            if room.type is RoomType.STANDARD
+            if room.type is RoomType.STANDARD and room.tile_node is not None
         ]
 
     def __create_wall_colliders(self, physics_world: PhysicsWorld) -> None:
