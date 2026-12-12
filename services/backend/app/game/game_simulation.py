@@ -1,28 +1,21 @@
 from collections import deque
-from random import getrandbits
 from uuid import uuid4
 
 from app.game.combat.card_deck import Operator
-from app.game.combat.combat_manager import CombatManager, EnemyLevel
+
+# Keep a finished combat in the snapshot for a while, so the client sees combat_end.
+from app.game.combat.combat_manager import TICKS_PER_SECOND, CombatManager, EnemyLevel
+from app.game.game_scene.game_scene import GameScene
 from app.schemas.combat import CombatPlayerStatus, CombatResult
 from app.schemas.game import (
     Action,
     ActionType,
-    Direction,
-    Enemy,
     GameSnapshot,
     GameState,
     Player,
     PlayerAction,
     PlayerState,
 )
-
-# Combat starts as soon as a player joins, until combat can start from collisions.
-DEBUG_AUTO_COMBAT = False # TODO: remove when the dungeon / enemies are in the game loop
-DEBUG_ACTIONS_ENABLED = True # TODO: remove when combats start from enemy collisions
-
-# Keep a finished combat in the snapshot for a while, so the client sees combat_end.
-from app.game.combat.combat_manager import TICKS_PER_SECOND
 
 FINISHED_COMBAT_TICKS = 1 * TICKS_PER_SECOND
 
@@ -31,20 +24,16 @@ class GameSimulation:
     def __init__(self, game_id: str):
         self.game_id: str = game_id
         self.tick_id: int = 0
-        self.dungeon_seed: int = getrandbits(32)
         self.game_state: GameState = GameState.PAUSED
+
+        self.game_scene = GameScene()
         self.players: dict[int, Player] = {}
-        self.enemies: list[Enemy] = []
         self.player_actions: dict[int, deque[PlayerAction]] = {}
-        self._last_player_id: int = -1
-        self.combats: dict[int, CombatManager] = {} # key: user_id
+
+        self.combats: dict[int, CombatManager] = {}  # key: user_id
         self._combat_finished_at: dict[int, int] = {}
 
-    def next_player_id(self):
-        self._last_player_id += 1
-        return self._last_player_id
-
-    def tick(self, deltaTime: float) -> None:
+    def tick(self, delta_time: float) -> None:
         self.tick_id += 1
 
         # 1. one action per player per tick
@@ -57,16 +46,8 @@ class GameSimulation:
             player.sequence = player_action.sequence
 
         # 2. TODO (Jose: movement, enemies, collisions -> start combats)
-
-
-        if DEBUG_AUTO_COMBAT:
-            for user_id, player in self.players.items():
-                if (
-                    user_id not in self.combats 
-                    and player.state & PlayerState.CONNECTED
-                    and player.state & PlayerState.ALIVE
-                ):
-                    self._start_combat(user_id)
+        self.game_scene.update(delta_time)
+        self._game_player_update()
 
         # 3. time-driven
         for combat in self.combats.values():
@@ -75,7 +56,6 @@ class GameSimulation:
         # 4. finished combats: copy hp/mp back, remove after a grace period
         self._clean_up_combats()
 
-
     def _apply_action(self, user_id: int, action: Action):
         combat = self.combats.get(user_id)
         match action.type:
@@ -83,32 +63,26 @@ class GameSimulation:
                 combat.play_cards(action.cards, self.tick_id)
             case ActionType.DRAW_CARD if combat:
                 combat.redraw(self.tick_id)
-            case ActionType.MOVE if DEBUG_ACTIONS_ENABLED and combat is None:
-                self._debug_move(self.players[user_id], action.direction)
+            case ActionType.MOVE if combat is None:
+                self.game_scene.set_player_input(
+                    self.players[user_id].player_id, action.direction
+                )
             # case ActionType.LEAVE:
-            case ActionType.DEBUG_START_COMBAT:
-                if DEBUG_ACTIONS_ENABLED and combat is None and self.players[user_id].state & PlayerState.ALIVE:
-                    self._start_combat(user_id)
             case _:
                 pass
 
-    def _debug_move(self, player: Player, direction: Direction) -> None:
-        DEBUG_MOVE_SPEED = 4
-        dx = int(Direction.RIGHT in direction) - int(Direction.LEFT in direction)
-        dy = int(Direction.DOWN in direction) - int(Direction.UP in direction)
-        player.x += dx * DEBUG_MOVE_SPEED
-        player.y += dy * DEBUG_MOVE_SPEED
-
-    def _start_combat(self, user_id: int) -> None:
+    def _start_combat(self, user_id: int, enemy_id: int) -> None:
         player = self.players[user_id]
         # TODO: max_hp should come from Player.max_hp (add it to the Player model in the final PR)
         combat = CombatManager(
             combat_id=str(uuid4()),
             player_id=player.player_id,
-            enemy_id=1, # TODO (Jose): the enemy the player collide with
+            enemy_id=enemy_id,
             player=CombatPlayerStatus(hp=player.hp, max_hp=player.hp, mp=player.mp),
-            enemy=EnemyLevel.EASY.value, #TODO should be from the enemy's level
-            operators=list(Operator), #TODO should be the operators chosen in the lobby(ops mask)
+            enemy=EnemyLevel.EASY.value,  # TODO should be from the enemy's level
+            operators=list(
+                Operator
+            ),  # TODO should be the operators chosen in the lobby(ops mask)
         )
         combat.start(self.tick_id)
         self.combats[user_id] = combat
@@ -137,17 +111,38 @@ class GameSimulation:
         player.state &= ~PlayerState.IN_COMBAT
         if state.result is CombatResult.LOSE:
             player.state &= ~PlayerState.ALIVE
+            self.game_scene.combat_over(player.player_id, False)
         elif state.result is CombatResult.WIN:
-            pass
-            # TODO: (Jose) on WIN, remove the defeated enemy from self.enemies
+            self.game_scene.combat_over(player.player_id, True)
 
-    def create_player(self) -> Player:  # spawn player object at spawnpoint
+    def _game_player_update(self):
+        for user_id, player in self.players.items():
+            if not (player.state & PlayerState.ALIVE):
+                continue
+
+            game_player = self.game_scene.get_player_state(player.player_id)
+            if game_player is None or game_player.is_alive == False:
+                player.state &= ~PlayerState.ALIVE
+                continue
+
+            player.x = game_player.x
+            player.y = game_player.y
+
+            if (
+                not (player.state & PlayerState.IN_COMBAT)
+                and user_id not in self.combats
+                and game_player.in_combat_with is not None
+            ):
+                self._start_combat(user_id, game_player.in_combat_with)
+
+    def create_player(self) -> Player:
+        game_player = self.game_scene.create_player()
         return Player(
-            x=0,  # TODO: should be spawn point
-            y=0,  # TODO: should be spawn point
-            player_id=self.next_player_id(),
-            sequence=0,
+            x=game_player.x,
+            y=game_player.y,
+            player_id=game_player.id,
             state=PlayerState.ALIVE | PlayerState.CONNECTED,
+            sequence=0,
             hp=10,
             mp=10,
         )
@@ -164,6 +159,7 @@ class GameSimulation:
     def disconnect_player(self, user_id: int) -> None:
         if user_id not in self.players:
             return
+
         self.players[user_id].state &= ~PlayerState.CONNECTED
 
     def remove_player(self, user_id: int) -> None:
@@ -203,9 +199,8 @@ class GameSimulation:
             ticks_per_second=TICKS_PER_SECOND,
             tick_id=self.tick_id,
             state=self.game_state,
-            dungeon_seed=self.dungeon_seed,
             user_player_id=self.players[user_id].player_id,
             players=list(self.players.values()),
-            enemies=self.enemies,
+            game_scene=self.game_scene.get_state(),
             combat=[combat.get_state() for combat in self.combats.values()],
         )

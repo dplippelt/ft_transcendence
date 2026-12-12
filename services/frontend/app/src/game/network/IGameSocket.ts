@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import type { CombatState } from "./CombatTypes";
+import type { Bound2D } from "../map/math";
 
 /* ---- Must match backend/app/schemas/game.py ---- */
 
@@ -81,16 +82,28 @@ export interface SnapshotEnemy {
   fsm_state: number;
 }
 
+interface DungeonConfigState {
+  room_count: Bound2D;
+  room_width: Bound2D;
+  room_height: Bound2D;
+  door_count: Bound2D;
+}
+
+interface GameSceneState {
+  dungeon_seed: number;
+  dungeon_config: DungeonConfigState;
+  enemies: SnapshotEnemy[];
+}
+
 export interface GameSnapshot {
   type: GameWsMessageType.SNAPSHOT;
   game_id: string;
   ticks_per_second: number;
   tick_id: number;
   state: ServerGameState;
-  dungeon_seed: number;
   user_player_id: number;
   players: SnapshotPlayer[];
-  enemies: SnapshotEnemy[];
+  game_scene: GameSceneState
   combat: CombatState[];
   receivedAt: number;
 }

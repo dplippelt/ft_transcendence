@@ -1,18 +1,21 @@
-from typing import NamedTuple, Self
+from typing import Self
 
-from .vector2 import Vector2
+from pydantic.dataclasses import dataclass
+
+from .vector2 import Vector2Int
 
 
-class Bound2D(NamedTuple):
+@dataclass(frozen=True)
+class Bound2D:
     min: int
     max: int
 
 
 class BoundingBox:
-    def __init__(self, min: Vector2, size: Vector2):  # renamed argument position to min
-        self.min: Vector2 = min.clone()
-        self.size: Vector2 = size.clone()
-        self.max: Vector2 = Vector2.addition(min, size)
+    def __init__(self, min: Vector2Int, size: Vector2Int):
+        self.min: Vector2Int = min.clone()
+        self.size: Vector2Int = size.clone()
+        self.max: Vector2Int = Vector2Int.addition(min, size)
 
     def is_overlap(self, other: Self) -> bool:
         return not (
@@ -22,7 +25,7 @@ class BoundingBox:
             or self.max.y - 1 < other.min.y
         )
 
-    def is_point_within(self, point: Vector2) -> bool:
+    def is_point_within(self, point: Vector2Int) -> bool:
         return not (
             point.x < self.min.x
             or point.x > self.max.x - 1
@@ -30,14 +33,14 @@ class BoundingBox:
             or point.y > self.max.y - 1
         )
 
-    def place(self, position: Vector2) -> Self:
+    def place(self, position: Vector2Int) -> Self:
         self.min = position.clone()
-        self.max = Vector2.addition(self.min, self.size)
+        self.max = Vector2Int.addition(self.min, self.size)
         return self
 
-    def move(self, offset: Vector2) -> Self:
+    def move(self, offset: Vector2Int) -> Self:
         _ = self.min.add(offset)
-        self.max = Vector2.addition(self.min, self.size)
+        self.max = Vector2Int.addition(self.min, self.size)
         return self
 
     def shrink(self) -> Self:
@@ -56,4 +59,4 @@ class BoundingBox:
         return type(self)(self.min.clone(), self.size.clone())
 
     def __str__(self) -> str:
-        return f'min {self.min}, max {self.max}, size {self.size}'
+        return f"min {self.min}, max {self.max}, size {self.size}"

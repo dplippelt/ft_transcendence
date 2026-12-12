@@ -11,11 +11,12 @@ import {
 import { Dungeon } from "../gameobjects/dungeon/Dungeon";
 import { GameType } from "../../utils/utils";
 import { gRandom } from "../map/random";
-import { dungeonConfig, tileSetMap } from "./GameScene";
+import { tileSetMap } from "./GameScene";
 import KeyboardComponent from "../components/KeyboardComponent";
 import { playerConfigs, PlayerNum } from "../gameobjects/Player";
 import PlayerMulti from "../gameobjects/PlayerMulti";
 import EnemyMulti from "../gameobjects/EnemyMulti";
+import type { DungeonConfig } from "../map/DungeonModels";
 
 function toDirectionFlag(vector: Phaser.Math.Vector2) {
   let flags = Direction.NONE;
@@ -96,17 +97,24 @@ export default class MultiGameScene extends Scene implements INetworkScene {
   }
 
   applyState(snapshot: GameSnapshot) {
-    if (snapshot.dungeon_seed !== this.dungeonSeed) {
-      this.buildDungeon(snapshot.dungeon_seed);
+    if (snapshot.game_scene.dungeon_seed !== this.dungeonSeed) {
+      const config: DungeonConfig = {
+        roomCount: snapshot.game_scene.dungeon_config.room_count,
+        roomWidth: snapshot.game_scene.dungeon_config.room_width,
+        roomHeight: snapshot.game_scene.dungeon_config.room_height,
+        doorCount: snapshot.game_scene.dungeon_config.door_count
+      }
+
+      this.buildDungeon(snapshot.game_scene.dungeon_seed, config);
     }
     this.syncPlayers(snapshot.players);
-    this.syncEnemies(snapshot.enemies);
+    this.syncEnemies(snapshot.game_scene.enemies);
   }
 
-  private buildDungeon(seed: number) {
+  private buildDungeon(seed: number, config: DungeonConfig) {
     this.dungeonSeed = seed;
     gRandom.init_seed(seed);
-    this.dungeon.build(dungeonConfig, tileSetMap, 1.5);
+    this.dungeon.build(config, tileSetMap, 1.5);
   }
 
   private syncPlayers(players: SnapshotPlayer[]) {
@@ -129,7 +137,7 @@ export default class MultiGameScene extends Scene implements INetworkScene {
       if (!player) {
         const isLocal = state.player_id === this.playerId;
         const playerConfig = playerConfigs[isLocal ? PlayerNum.One : PlayerNum.Two];
-        player = new PlayerMulti(this, state, playerConfig);
+        player = new PlayerMulti(this, state, playerConfig, this.dungeon);
         if (isLocal) {
           this.localPlayer = player;
           this.localInput = new KeyboardComponent(player, playerConfig.keySchema);

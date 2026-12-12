@@ -12,7 +12,7 @@ import { EnemyFactory, PassageFactory, PlayerFactory } from "./factories";
 import { DungeonDecorator } from "./DungeonDecorator";
 import { type Map, MapBuilder } from "../../map/MapBuilder";
 import { TileMapper } from "../../map/TileMapper";
-import type { DungeonConfig, Room } from "../../map/DungeonModels";
+import { type DungeonConfig, type Room } from "../../map/DungeonModels";
 import type { GameType } from "../../../utils/utils";
 
 type Vector2Like = Types.Math.Vector2Like;
