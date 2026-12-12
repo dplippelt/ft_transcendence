@@ -16,6 +16,7 @@ import Popup from "../../components/Popup";
 import ErrorPopup from "../../components/ErrorPopup";
 import React, { useState } from "react";
 import OperatorSelectionPopup from "../../components/OperatorSelectionPopup";
+import useGameStartRestriction from "../../hooks/useGameStartRestriction";
 
 interface IButtons
 {
@@ -28,6 +29,8 @@ function Buttons( { setPopupType } : IButtons )
     const { logout } = useAuth();
     const { incomingRequests } = useFriends();
 	const sessionCleanup = useSessionCleanup();
+	const { setError } = useError();
+	const { getSinglePlayerRestriction, refreshLobbies } = useGameStartRestriction();
 
 	function handleLogout()
 	{
@@ -38,6 +41,15 @@ function Buttons( { setPopupType } : IButtons )
 
 	function handleNewGame()
 	{
+		const restriction = getSinglePlayerRestriction();
+		if (restriction !== ErrorType.none)
+		{
+			setError(restriction);
+			if (restriction === ErrorType.gameStartLobbyUnavailable)
+				void refreshLobbies().catch(() => {});
+			return;
+		}
+		setError(ErrorType.none);
 		setPopupType(PopupType.operatorSelection);
 	}
 
@@ -47,7 +59,7 @@ function Buttons( { setPopupType } : IButtons )
 			<MenuButton label="Multiplayer" onClick={ () => navigate(RoutePath.multiplayer) } />
 			<MenuButton label={incomingRequests.length ? `Friends (${incomingRequests.length})` : "Friends"} onClick={ () => navigate(RoutePath.friends) } />
 			<MenuButton label="Profile" onClick={ () => navigate(RoutePath.profile) } />
-			<MenuButton label="How to play" onClick={ () => {} } />
+			<MenuButton label="How to play" onClick={ () => navigate(RoutePath.howToPlay) } />
 			<MenuButton label="Settings" onClick={ () => navigate(RoutePath.settings) } />
 			<MenuButton label="Logout" onClick={ handleLogout } />
 		</MenuButtons>

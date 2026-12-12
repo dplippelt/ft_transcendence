@@ -92,6 +92,7 @@ export enum RouteParamValue
 export enum RouteParam
 {
 	lobbyID = "/:lobbyID",
+	howToPlaySection = "/:topic",
 }
 
 export enum GameEvent
@@ -104,7 +105,9 @@ export enum GameEvent
   logout = "logout",
 	pause = "pause",
 	blur = "blur",
-    connection = "game-connection",
+	levelInfo = "level-info",
+	getLevelInfo = "get-level-info",
+	connection = "game-connection",
 }
 
 export enum CombatEvent
@@ -210,6 +213,12 @@ export function isValidOpsMaskStr( value: string ) : value is OpsMaskStr
 export function getOperatorsMask( ops: number ) : string
 {
 	return ops.toString(2).padStart(5, "0");
+}
+
+export function requiresGameLogin( gameType: string | null ) : boolean
+{
+    return gameType === RouteParamValue.localCoop
+        || gameType === RouteParamValue.onlineCoop;
 }
 
 export function isValidGameType( gameType: string ) : boolean

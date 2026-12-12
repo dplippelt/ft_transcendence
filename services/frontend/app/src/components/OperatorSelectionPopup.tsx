@@ -8,6 +8,7 @@ import { MossButton } from "./Buttons";
 import styles from "./OperatorSelectionPopup.module.scss";
 import { useOperators } from "../contexts/OperatorContext";
 import OperatorSettings from "./OperatorSettings";
+import useGameStartRestriction from "../hooks/useGameStartRestriction";
 
 interface IOperatorSelectionPopup
 {
@@ -19,12 +20,25 @@ export default function OperatorSelectionPopup( { gameType, setPopupType } : IOp
 {
 	const navigate = useNavigate();
 	const { operators, saveOperators } = useOperators();
+	const { getSinglePlayerRestriction, refreshLobbies } = useGameStartRestriction();
 
 	const [ops, setOps] = useState<number>(operators);
 	const [error, setError] = useState<ErrorType>(ErrorType.none);
 
 	function handleStart()
 	{
+		if (gameType === GameType.SinglePlayer)
+		{
+			const restriction = getSinglePlayerRestriction();
+			if (restriction !== ErrorType.none)
+			{
+				setError(restriction);
+				if (restriction === ErrorType.gameStartLobbyUnavailable)
+					void refreshLobbies().catch(() => {});
+				return;
+			}
+		}
+
 		if ( !ops )
 		{
 			setError(ErrorType.noOperatorsSelected);
