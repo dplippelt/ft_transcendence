@@ -6,11 +6,13 @@ import { apiRequest } from "../../src/api/http";
 import { getWebSocketTicket } from "../../src/api/authApi";
 import { getLobbyGame } from "../../src/api/lobbyApi";
 import AuthProvider, { useAuth } from "../../src/contexts/AuthContext";
+import ErrorProvider from "../../src/contexts/ErrorContext";
 import ProtectedRoute from "../../src/components/ProtectedRoute";
 import SessionExpirationHandler from "../../src/components/SessionExpirationHandler";
 import Auth from "../../src/pages/Auth/Auth";
 import PhaserGame from "../../src/pages/PhaserGame/PhaserGame";
 import { DEFAULT_OPS_MASK, GameType, getPathToGame } from "../../src/utils/utils";
+import { ErrorType } from "../../src/utils/errors";
 
 const gameMocks = vi.hoisted(() => ({
     start: vi.fn(),
@@ -43,6 +45,13 @@ vi.mock("../../src/components/Page", () => ({
 vi.mock("../../src/components/PageTitle", () => ({
     MenuTitle: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
+vi.mock("../../src/hooks/useGameStartRestriction", () => {
+    const getGameStartError = () => ErrorType.none;
+
+    return {
+        default: () => getGameStartError,
+    };
+});
 
 describe("Central session expiration", () =>
 {
@@ -82,7 +91,11 @@ describe("Central session expiration", () =>
                 <AuthProvider>
                     <MemoryRouter initialEntries={[initialPath]}>
                         <Capture />
-                        {withGame && <PhaserGame gameRef={gameRef} />}
+                        {withGame &&
+                            <ErrorProvider>
+                                <PhaserGame gameRef={gameRef} />
+                            </ErrorProvider>
+                        }
                         <Routes>
                             <Route element={<ProtectedRoute />}>
                                 <Route path="/profile" element={<p>Profile</p>} />
