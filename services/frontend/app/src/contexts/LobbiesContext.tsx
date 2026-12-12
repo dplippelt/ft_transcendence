@@ -70,7 +70,7 @@ interface ILobbiesContext
     switchToInvitedLobby: (lobbyID: LobbyID, invitationID: string, confirmed?: boolean) => Promise<LobbyData>;
     leaveLobby: (lobbyID: LobbyID) => Promise<void>;
     closeLobby: (lobbyID: LobbyID) => Promise<void>;
-    lobbyStartGame: (lobbyID: LobbyID) => Promise<ILobbyGame>;
+    lobbyStartGame: (lobbyID: LobbyID, opsMask: number) => Promise<ILobbyGame>;
     lobbyResumeGame: (lobbyID: LobbyID) => Promise<void>;
     getChatHistory: (lobbyID: LobbyID) => ILobbyMessageResponse[] | undefined;
     loadLobbyMessages: (lobbyID: LobbyID) => Promise<void>;
@@ -469,13 +469,13 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         dismissLobbyInvite(lobbyID);
     }, [auth.accessToken, markLobbyChanged, dismissLobbyInvite]);
 
-    const lobbyStartGame = useCallback(async (lobbyId: LobbyID): Promise<ILobbyGame> =>
+    const lobbyStartGame = useCallback(async (lobbyId: LobbyID, opsMask: number): Promise<ILobbyGame> =>
     {
         const accessToken = auth.accessToken;
         if (!accessToken)
             throw new Error("No authenticated session");
 
-        return await lobbyStartGameRequest(Number(lobbyId), accessToken);
+        return await lobbyStartGameRequest(Number(lobbyId), opsMask, accessToken);
 
     }, [auth.accessToken]);
 

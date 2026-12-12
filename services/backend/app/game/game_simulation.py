@@ -2,7 +2,6 @@ from collections import deque
 from random import getrandbits
 from uuid import uuid4
 
-from app.game.combat.card_deck import Operator
 from app.game.combat.combat_manager import CombatManager, EnemyLevel
 from app.schemas.combat import CombatPlayerStatus, CombatResult
 from app.schemas.game import (
@@ -28,7 +27,7 @@ FINISHED_COMBAT_TICKS = 1 * TICKS_PER_SECOND
 
 
 class GameSimulation:
-    def __init__(self, game_id: str):
+    def __init__(self, game_id: str, ops_mask: int | None = None):
         self.game_id: str = game_id
         self.tick_id: int = 0
         self.dungeon_seed: int = getrandbits(32)
@@ -39,6 +38,7 @@ class GameSimulation:
         self._last_player_id: int = -1
         self.combats: dict[int, CombatManager] = {} # key: user_id
         self._combat_finished_at: dict[int, int] = {}
+        self.ops_mask: int | None = ops_mask
 
     def next_player_id(self):
         self._last_player_id += 1
@@ -108,7 +108,7 @@ class GameSimulation:
             enemy_id=1, # TODO (Jose): the enemy the player collide with
             player=CombatPlayerStatus(hp=player.hp, max_hp=player.hp, mp=player.mp),
             enemy=EnemyLevel.EASY.value, #TODO should be from the enemy's level
-            operators=list(Operator), #TODO should be the operators chosen in the lobby(ops mask)
+            ops_mask=self.ops_mask
         )
         combat.start(self.tick_id)
         self.combats[user_id] = combat

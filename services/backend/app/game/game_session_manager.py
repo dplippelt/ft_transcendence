@@ -42,9 +42,9 @@ class GameSessionManager:
             await game_session.stop()
         self.game_sessions.clear()
 
-    def create(self, allowed_user_list: set[int] | None) -> GameSession:
+    def create(self, allowed_user_list: set[int] | None, ops_mask: int | None = None) -> GameSession:
         session_id = uuid.uuid4()
-        game_session = GameSession(str(session_id.int), allowed_user_list)
+        game_session = GameSession(str(session_id.int), allowed_user_list, ops_mask)
         game_session.start()
         self.game_sessions[str(session_id.int)] = game_session
         return game_session

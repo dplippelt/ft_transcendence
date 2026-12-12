@@ -658,8 +658,8 @@ def _register_game_session(user: User, lobby_id: int, session: GameSession) -> l
         return user_ids
 
 
-async def start_game_session(user: User, lobby_id: int, on_ended: Callable[[], Awaitable[None]]) -> tuple[list[int], GameSession]:
-    game_session = game_session_manager.create(set())
+async def start_game_session(user: User, lobby_id: int, on_ended: Callable[[], Awaitable[None]], ops_mask: int) -> tuple[list[int], GameSession]:
+    game_session = game_session_manager.create(set(), ops_mask)
 
     try:
         user_ids = await asyncio.to_thread(_register_game_session, user, lobby_id, game_session)
