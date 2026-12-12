@@ -3,7 +3,7 @@
 @mixin page
 {
 	width: 100%;
-	min-height: 100vh;
+	flex: 1 0 auto;
 	display: grid;
 	gap: 1rem;
 	text-align: center;

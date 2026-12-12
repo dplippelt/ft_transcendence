@@ -1,10 +1,12 @@
 import asyncio
+import logging
 import secrets
 import threading
-import weakref
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+import anyio.from_thread
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
@@ -18,6 +20,7 @@ from app.models.lobby_invitation import LobbyInvitation
 from app.models.lobby_member import LobbyMember
 from app.models.lobby_message import LobbyMessage
 from app.models.user import User
+from app.schemas.lobby import LobbyResponse
 from app.services.friend_service import get_friendship, utc_now
 
 HOST = "host"
@@ -42,7 +45,9 @@ INVITE_RATE_LIMIT_MAX = 5
 _recent_invites: dict[tuple[int, int], datetime] = {}
 _invite_send_times: dict[int, list[datetime]] = {}
 _recent_invites_lock = threading.Lock()
-_active_lobbies = weakref.WeakValueDictionary()
+_active_lobbies = dict[int, GameSession]()
+
+logger = logging.getLogger(__name__)
 
 
 def _lobby_query(db: Session):
@@ -146,6 +151,8 @@ def join_lobby(db: Session, user: User, lobby_id: int) -> Lobby:
     if get_member(db, lobby_id, user.id) is not None:
         return get_lobby_or_404(db, lobby_id)
 
+    _reject_if_in_game(lobby_id, "This lobby is in a game.")
+
     # Reject membership in any other lobby.
     membership = get_user_lobby_membership(db, user.id)
 
@@ -210,11 +217,16 @@ def _remove_previous_membership(db: Session, membership: LobbyMember, old_lobby:
     if old_lobby is None:
         db.delete(membership)
     elif membership.role == HOST:
-        # Load members before deletion: the ORM's passive_deletes
-        # otherwise relies on database FK cascading. Loading here
-        # keeps the cleanup correct in SQLite tests too.
-        _ = old_lobby.members
-        db.delete(old_lobby)
+        remaining = [m for m in old_lobby.members if m.user_id != membership.user_id]
+        if remaining:
+            remaining[0].role = HOST
+            db.delete(membership)
+        else:
+            # Load members before deletion: the ORM's passive_deletes
+            # otherwise relies on database FK cascading. Loading here
+            # keeps the cleanup correct in SQLite tests too.
+            _ = old_lobby.members
+            db.delete(old_lobby)
     else:
         db.delete(membership)
     db.flush()
@@ -268,6 +280,8 @@ def switch_lobby(db: Session, user: User, lobby_id: int, *, invitation_id: str, 
             db.commit()
             return LobbySwitchResult(get_lobby_or_404(db, lobby_id), previous_lobby_id, False)
 
+        _reject_if_in_game(lobby_id, "This lobby is in a game.")
+
         member_count = db.query(LobbyMember).filter(LobbyMember.lobby_id == lobby_id).count()
         if member_count >= MAX_MEMBERS:
             raise conflict("This lobby is full.", code=ErrorCode.LOBBY_FULL)
@@ -311,32 +325,46 @@ def get_lobby_or_404(db: Session, lobby_id: int) -> Lobby:
 
 
 def close_lobby(db: Session, user: User, lobby_id: int) -> None:
-    lobby = get_lobby_or_404(db, lobby_id)
+    lobby = (
+        db.query(Lobby).filter(Lobby.id == lobby_id).with_for_update().first()
+    )
+
+    if lobby is None:
+        raise not_found("Lobby not found.", code=ErrorCode.LOBBY_NOT_FOUND)
 
     member = get_member(db, lobby_id, user.id)
 
     if member is None or member.role != HOST:
         raise forbidden("Only the host can close this lobby.", code=ErrorCode.NOT_LOBBY_HOST)
 
+    if len(lobby.members) > 1:
+        _reject_if_in_game(lobby_id, "You cannot close the lobby during a game. Use Leave instead")
+
     db.delete(lobby)
     db.commit()
 
 
 def leave_lobby(db: Session, user: User, lobby_id: int) -> None:
-    get_lobby_or_404(db, lobby_id)
+    lobby = (
+        db.query(Lobby).filter(Lobby.id == lobby_id).with_for_update().first()
+    )
+
+    if lobby is None:
+        raise not_found("Lobby not found.", code=ErrorCode.LOBBY_NOT_FOUND)
 
     member = get_member(db, lobby_id, user.id)
 
     if member is None:
         raise forbidden("You are not a member of this lobby.", code=ErrorCode.NOT_LOBBY_MEMBER)
 
-    # The host leaving ends the lobby for everyone rather than leaving it
-    # ownerless; guests are expected to use this path, hosts "close" instead,
-    # but this keeps the endpoint correct either way.
-    if member.role == HOST:
-        db.delete(member.lobby)
+    remaining = [m for m in lobby.members if m.user_id != user.id]
+    if not remaining:
+        db.delete(lobby)
         db.commit()
         return
+
+    if member.role == HOST:
+        remaining[0].role = HOST
 
     db.delete(member)
     db.commit()
@@ -536,6 +564,8 @@ def invite_friend_to_lobby(db: Session, user: User, lobby_id: int, friend_id: in
     if get_member(db, lobby_id, user.id) is None:
         raise forbidden("You are not a member of this lobby.", code=ErrorCode.NOT_LOBBY_MEMBER)
 
+    _reject_if_in_game(lobby_id, "You cannot invite friends during a game.")
+
     if friend_id == user.id:
         raise bad_request("You cannot invite yourself.", code=ErrorCode.CANNOT_INVITE_SELF)
 
@@ -597,9 +627,16 @@ def invite_friend_to_lobby(db: Session, user: User, lobby_id: int, friend_id: in
     return lobby, invitation
 
 
-def get_user_ids_in_a_lobby(user: User, lobby_id: int) -> list[int]:
+def _register_game_session(user: User, lobby_id: int, session: GameSession) -> list[int]:
     with SessionLocal() as db:
-        get_lobby_or_404(db, lobby_id);
+        # Locks the lobby row in the same manner as join, leave and switch do
+        lobby = db.query(Lobby).filter(Lobby.id == lobby_id).with_for_update().first()
+
+        if lobby is None:
+            raise not_found("Lobby not found.", code=ErrorCode.LOBBY_NOT_FOUND)
+
+        if lobby_id in _active_lobbies:
+            raise forbidden("Lobby already runs a game session.", code=ErrorCode.LOBBY_ALREADY_RUNS_GAME_SESSION)
 
         host = get_member(db, lobby_id, user.id)
         if host is None:
@@ -614,18 +651,68 @@ def get_user_ids_in_a_lobby(user: User, lobby_id: int) -> list[int]:
 
         user_ids.append(host.user_id)
 
+        session.allowed_user_list = set(user_ids)
+        _active_lobbies[lobby_id] = session
+        # Nothing was changed: committing only releases the lock
+        db.commit()
         return user_ids
 
 
-async def start_game_session(user: User, lobby_id: int) -> tuple[list[int], GameSession]:
-    user_ids = await asyncio.to_thread(get_user_ids_in_a_lobby, user, lobby_id)
+async def start_game_session(user: User, lobby_id: int, on_ended: Callable[[], Awaitable[None]]) -> tuple[list[int], GameSession]:
+    game_session = game_session_manager.create(set())
 
-    if lobby_id in _active_lobbies:
-        raise forbidden("Lobby already runs a game session.", code=ErrorCode.LOBBY_ALREADY_RUNS_GAME_SESSION)
+    try:
+        user_ids = await asyncio.to_thread(_register_game_session, user, lobby_id, game_session)
+    except Exception:
+        if _active_lobbies.get(lobby_id) is game_session:
+            del _active_lobbies[lobby_id]
+        await game_session_manager.remove_session(game_session.id)
+        raise
 
-    game_session = game_session_manager.create(set(user_ids))
+    async def on_removed() -> None:
+        if _active_lobbies.get(lobby_id) is game_session:
+            del _active_lobbies[lobby_id]
+        await on_ended()
 
-    _active_lobbies[lobby_id] = game_session
-
+    game_session.on_removed = on_removed
     return (user_ids, game_session)
 
+
+def to_lobby_response(lobby: Lobby) -> LobbyResponse:
+    response = LobbyResponse.model_validate(lobby)
+    response.in_game = lobby.id in _active_lobbies
+    return response
+
+
+def load_lobby(lobby_id: int) -> Lobby | None:
+    with SessionLocal() as db:
+        return get_lobby_by_id(db, lobby_id)
+
+
+def get_running_game_session_id(db: Session, user: User, lobby_id: int) -> str:
+    require_lobby_member(db, lobby_id, user.id)
+    session = _active_lobbies.get(lobby_id)
+    if session is None:
+        raise not_found("This lobby has no running game.", code=ErrorCode.LOBBY_NOT_IN_GAME)
+    return session.id
+
+
+def _reject_if_in_game(lobby_id: int, message: str) -> None:
+    if lobby_id in _active_lobbies:
+        raise conflict(message, code=ErrorCode.LOBBY_IN_GAME)
+
+
+async def _leave_lobby_game_session(lobby_id: int, user_id: int) -> None:
+    session = _active_lobbies.get(lobby_id)
+    if session is not None:
+        await session.remove_player(user_id)
+
+
+def leave_lobby_game_session(lobby_id: int, user_id: int) -> None:
+    # Sync-callable from non-async route handlers, like ConnectionManager.notify().
+    # Best-effort: the lobby change is already committed, so a failure here
+    # must not turn the request into a 500.
+    try:
+        anyio.from_thread.run(_leave_lobby_game_session, lobby_id, user_id)
+    except Exception:
+        logger.warning("Failed to remove user %s from the game of lobby %s", user_id, lobby_id, exc_info=True)

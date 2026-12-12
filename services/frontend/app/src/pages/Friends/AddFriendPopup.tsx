@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 import ErrorText from "../../components/ErrorText";
-import { ErrorType, isErrorType, mapFriendsApiError } from "../../utils/errors";
+import { ErrorType, mapFriendsApiError } from "../../utils/errors";
 import { TextInput } from "../../components/TextInput";
 import { PopupButtons } from "../../components/ButtonContainers";
 import { MossButton } from "../../components/Buttons";
 import { PopupType } from "../../utils/utils";
-import { getValidUsername } from "../../utils/usernameCheck";
+import { usernameError } from "../../utils/inputValidation";
 import { useFriends } from "../../contexts/FriendsContext";
 import { useCurrentUser } from "../../contexts/AuthContext";
 
@@ -27,13 +27,12 @@ export default function AddFriendPopup( { setPopupType } : IAddFriendPopup )
 		if ( isSubmitting )
 			return;
 
-		const result: string | ErrorType = getValidUsername(username);
-		if ( isErrorType(result) )
-			return setError(result);
+		const trimmedUsername = username.trim();
+		const validation = usernameError(trimmedUsername);
+		if ( validation !== ErrorType.none )
+			return setError(validation);
 
-		const validUsername = result;
-
-		if ( user.username && validUsername.toLowerCase() === user.username.toLowerCase() )
+		if ( user.username && trimmedUsername.toLowerCase() === user.username.toLowerCase() )
 			return setError(ErrorType.cannotAddSelf);
 
 		setError(ErrorType.none);
@@ -41,7 +40,7 @@ export default function AddFriendPopup( { setPopupType } : IAddFriendPopup )
 
 		try
 		{
-			await addFriend({ username: validUsername });
+			await addFriend({ username: trimmedUsername });
 			setPopupType(PopupType.none);
 		}
 		catch (err)
@@ -57,9 +56,9 @@ export default function AddFriendPopup( { setPopupType } : IAddFriendPopup )
 	return (
 		<>
 			{ error !== ErrorType.none && <ErrorText error={error}/> }
-			<TextInput label="Add new friend:" placeholder="Friend's username" setter={setUsername} id="newUsername" />
+			<TextInput label="Add new friend:" placeholder="Friend's username" setter={setUsername} id="newUsername" autoComplete="off" />
 			<PopupButtons>
-				<MossButton label={isSubmitting ? "Adding..." : "Add"} onClick={ usernameCheck } />
+				<MossButton label={isSubmitting ? "Adding..." : "Add"} onClick={ usernameCheck } disabled={isSubmitting} />
 				<MossButton label="Cancel" onClick={ () => setPopupType(PopupType.none) } />
 			</PopupButtons>
 		</>

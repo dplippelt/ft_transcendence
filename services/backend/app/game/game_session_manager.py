@@ -67,9 +67,15 @@ class GameSessionManager:
             await asyncio.sleep(delay=10)
 
     async def remove_session(self, session_id: str) -> None:
-        if session_id in self.game_sessions:
-            await self.game_sessions[session_id].stop()
-            del self.game_sessions[session_id]
+        session = self.game_sessions.pop(session_id, None)
+        if session is None:
+            return
 
+        await session.stop()
+        if session.on_removed is not None:
+            try:
+                await session.on_removed()
+            except Exception:
+                logger.exception("on_removed callback failed for session %s", session_id)
 
 game_session_manager = GameSessionManager()

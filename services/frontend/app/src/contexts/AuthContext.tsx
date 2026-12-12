@@ -1,12 +1,12 @@
-import {createContext, useContext, useEffect, useCallback, useState,} from "react";
+import {createContext, useContext, useEffect, useCallback, useRef, useState,} from "react";
 import type { ReactNode } from "react";
 
 import {
     loginUser,
     registerUser,
     getCurrentUser,
-    loginWithGoogleCredentials,
-    linkGoogleAccount,
+    startGoogleRedirect as startGoogleRedirectRequest,
+    finishGoogleRedirect as finishGoogleRedirectRequest,
     unlinkGoogleAccount,
     updateUser,
     updatePassword as updatePasswordRequest,
@@ -18,11 +18,13 @@ import {
     disableTwoFactor as disableTwoFactorRequest,
     regenerateTwoFactorRecoveryCodes as regenerateTwoFactorRecoveryCodesRequest,
 } from "../api/authApi";
+import { deleteAccount as deleteAccountRequest } from "../api/usersApi";
 
 import type {
     AuthUser,
     LoginRequest,
     LoginResponse,
+    GoogleRedirectPurpose,
     RegisterRequest,
     UpdateUserRequest,
     PasswordUpdateRequest,
@@ -51,14 +53,20 @@ export interface IAuth
     status: AuthStatus;
 }
 
+export type GoogleRedirectResult =
+    | { purpose: "login"; result: LoginResult }
+    | { purpose: "link" }
+    | { purpose: "setup"; provisioningUri: string };
+
 interface IAuthContext
 {
 	auth: IAuth;
     login: (credentials: LoginRequest) => Promise<LoginResult>;
 	register: (userData: RegisterRequest) => Promise<LoginResult>;
-    loginWithGoogle: (credential: string) => Promise<LoginResult>;
-    loginWithTwoFactor: (challengeToken: string, code: string,) => Promise<void>;
-    loginWithRecoveryCode: (challengeToken: string, recoveryCode: string,) => Promise<void>;
+    startGoogleRedirect: (purpose: GoogleRedirectPurpose, signal?: AbortSignal) => Promise<void>;
+    finishGoogleRedirect: (beforeSession?: () => void) => Promise<GoogleRedirectResult>;
+    loginWithTwoFactor: (challengeToken: string, code: string, beforeSession?: () => void) => Promise<void>;
+    loginWithRecoveryCode: (challengeToken: string, recoveryCode: string, beforeSession?: () => void) => Promise<void>;
     setupTwoFactor: (data: TwoFactorSetupRequest) => Promise<TwoFactorSetupResponse>;
     confirmTwoFactor: (code: string,) => Promise<string[]>;
     disableTwoFactor: (code: string,) => Promise<void>;
@@ -66,8 +74,8 @@ interface IAuthContext
     updateProfile: (data: UpdateUserRequest) => Promise<void>;
     updatePassword: (data: PasswordUpdateRequest) => Promise<void>;
     updateAvatar: (avatar: File) => Promise<void>;
-    linkGoogle: (credential: string) => Promise<void>;
     unlinkGoogle: () => Promise<void>;
+    deleteAccount: () => Promise<void>;
     logout: () => void;
 }
 
@@ -92,7 +100,11 @@ export default function AuthProvider( { children } : {children: ReactNode} )
     const [user, setUser] = useState<AuthUser | null>(null);
     const [status, setStatus] = useState<AuthStatus>("loading");
 
+    // Only the most recent session attempt may update authentication state.
+    const sessionGeneration = useRef(0);
+
     const logout = useCallback(() => {
+        sessionGeneration.current++;
         localStorage.removeItem(ACCESS_TOKEN_KEY);
         setAccessToken(null);
         setUser(null);
@@ -100,8 +112,10 @@ export default function AuthProvider( { children } : {children: ReactNode} )
     }, []);
 
     // expired/invalid token/inactive account -> logout, network/backend 500/temporary restart -> preserve token
-    const establishSession = useCallback(async (token: string) => 
+    const establishSession = useCallback(async (token: string, beforeSession?: () => void) =>
     {
+        const generation = ++sessionGeneration.current;
+        beforeSession?.();
         setStatus("loading");
 
         localStorage.setItem(ACCESS_TOKEN_KEY, token);
@@ -110,11 +124,15 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         try
         {
             const currentUser = await getCurrentUser(token);
+            if (generation !== sessionGeneration.current)
+                return;
             setUser(currentUser);
             setStatus("authenticated");
         }
         catch (error)
         {
+            if (generation !== sessionGeneration.current)
+                return;
             if (error instanceof ApiError && (error.status === 401 || error.status === 403))
                 logout();
             else
@@ -123,7 +141,7 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         }
     }, [logout]);
 
-    const handleLoginResponse = useCallback(async (response: LoginResponse): Promise<LoginResult> =>
+    const handleLoginResponse = useCallback(async (response: LoginResponse, beforeSession?: () => void): Promise<LoginResult> =>
     {
         if ("requires_two_factor" in response)
         {
@@ -133,7 +151,7 @@ export default function AuthProvider( { children } : {children: ReactNode} )
             };
         }
     
-        await establishSession(response.access_token);
+        await establishSession(response.access_token, beforeSession);
     
         return {
             requiresTwoFactor: false,
@@ -173,11 +191,35 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         return response.recovery_codes;
     }, [accessToken]);
 
-    const loginWithGoogle = useCallback(async (credential: string): Promise<LoginResult> =>
+    const startGoogleRedirect = useCallback(async (purpose: GoogleRedirectPurpose, signal?: AbortSignal) =>
     {
-        const response = await loginWithGoogleCredentials(credential);
-        return handleLoginResponse(response);
-    }, [handleLoginResponse]);
+        if (purpose !== "login" && (!accessToken || status !== "authenticated"))
+            throw new Error("No authenticated session");
+
+        const response = await startGoogleRedirectRequest(
+            purpose, purpose === "login" ? undefined : accessToken ?? undefined, signal,
+        );
+        // Aborting fetch alone cannot prevent a redirect if the response
+        // was already received before the caller unmounted.
+        if (!signal?.aborted)
+            window.location.assign(response.authorization_url);
+    }, [accessToken, status]);
+
+    const finishGoogleRedirect = useCallback(async (beforeSession?: () => void): Promise<GoogleRedirectResult> =>
+    {
+        const response = await finishGoogleRedirectRequest(accessToken ?? undefined);
+        if (response.purpose === "login")
+        {
+            // Preserve any existing session until the new login (including 2FA) succeeds.
+            return { purpose: "login", result: await handleLoginResponse(response.login, beforeSession) };
+        }
+        if (response.purpose === "link")
+        {
+            setUser(response.user);
+            return { purpose: "link" };
+        }
+        return { purpose: "setup", provisioningUri: response.setup.provisioning_uri };
+    }, [accessToken, handleLoginResponse]);
 
     useEffect(() =>
     {
@@ -193,22 +235,22 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         });
     }, [establishSession]);
 
-    const loginWithTwoFactor = useCallback(async (challengeToken: string, code: string) =>
+    const loginWithTwoFactor = useCallback(async (challengeToken: string, code: string, beforeSession?: () => void) =>
     {
         const response = await loginWithTwoFactorRequest({
             challenge_token: challengeToken,
             code: code,
         });
-        await establishSession(response.access_token);
+        await establishSession(response.access_token, beforeSession);
     }, [establishSession]);
 
-    const loginWithRecoveryCode = useCallback(async (challengeToken: string, recoveryCode: string) =>
+    const loginWithRecoveryCode = useCallback(async (challengeToken: string, recoveryCode: string, beforeSession?: () => void) =>
     {
         const response = await loginWithRecoveryCodeRequest({
             challenge_token: challengeToken,
             recovery_code: recoveryCode,
         });
-        await establishSession(response.access_token);
+        await establishSession(response.access_token, beforeSession);
     }, [establishSession]);
 
     const disableTwoFactor = useCallback(async (code: string,): Promise<void> => {
@@ -255,16 +297,14 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         setUser(updateUser);
     }, [accessToken, user]);
     
-    const linkGoogle = useCallback(async (credential: string) =>
+    const deleteAccount = useCallback(async () =>
     {
-        if (!accessToken)
+        if (!accessToken || !user)
             throw new Error("No authenticated session");
-        const updatedUser = await linkGoogleAccount(
-            credential,
-            accessToken,
-        );
-        setUser(updatedUser);
-    }, [accessToken]);
+
+        await deleteAccountRequest(user.id, accessToken);
+        logout();
+    }, [accessToken, user, logout]);
 
     const unlinkGoogle = useCallback(async () =>
     {
@@ -315,15 +355,16 @@ export default function AuthProvider( { children } : {children: ReactNode} )
                 auth,
                 login,
                 register,
-                loginWithGoogle,
+                startGoogleRedirect,
+                finishGoogleRedirect,
                 loginWithTwoFactor,
                 loginWithRecoveryCode,
                 setupTwoFactor,
                 confirmTwoFactor,
                 disableTwoFactor,
                 regenerateTwoFactorRecoveryCodes,
-                linkGoogle,
                 unlinkGoogle,
+                deleteAccount,
                 logout,
                 updateProfile,
                 updatePassword,

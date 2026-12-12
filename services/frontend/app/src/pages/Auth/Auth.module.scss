@@ -1,10 +1,13 @@
 @use '../../mixins' as *;
+@use '../../variables' as *;
 
 .window
 {
 	@include window;
 	max-width: min(400px, 90%);
 	display: grid;
+	// Keep the column at the window's width; children (e.g. the Google button) may not stretch it
+	grid-template-columns: minmax(0, 1fr);
 	gap: 0.2rem;
 	text-align: left;
 	align-content: center;
@@ -16,4 +19,25 @@
 	justify-content: center;
 	width: 100%;
     margin: 0.5rem 0;
+}
+
+.legalNotice
+{
+	margin: 0.2rem 0;
+	font-family: $button-font;
+	font-size: 0.5rem;
+	line-height: 1.4;
+	text-align: center;
+	color: $creme-beige-darker;
+}
+
+.legalLink
+{
+	color: $creme-beige-darker;
+	text-decoration: underline;
+
+	&:hover, &:focus-visible
+	{
+		color: $creme-beige;
+	}
 }

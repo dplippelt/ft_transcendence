@@ -48,6 +48,7 @@ interface ITextButton
 	label: string;
 	onClick: () => void;
 	extraStyling?: string;
+	disabled?: boolean;
 }
 
 interface IFriendButton
@@ -158,9 +159,9 @@ export function EditButton( { popupType, setPopupType } : IEditButton )
 	return <MossButton label="Edit" onClick={ () => setPopupType(popupType) } extraStyling={styles.editButton}/>;
 }
 
-export function TextButton( { label, onClick, extraStyling="" } : ITextButton )
+export function TextButton( { label, onClick, extraStyling="", disabled=false } : ITextButton )
 {
-	return <button className={`${styles.textButton} ${extraStyling}`} type="button" onClick={onClick}>{label}</button>
+	return <button className={`${styles.textButton} ${extraStyling}`} type="button" disabled={disabled} onClick={onClick}>{label}</button>
 }
 
 export function SendButton( { onClick } : ISendButton )
@@ -268,8 +269,8 @@ export function JoinButton( { lobbyID } : IJoinButton )
     const user = useCurrentUser();
     const lobby = lobbies[lobbyID];
     const isMember = lobby?.members.some(member => member.user.id === user.id) ?? false;
-
-    const disabled = !lobby ||  (lobby.members.length >= 2 && !isMember);
+    const inGame = lobby?.in_game ?? false;
+    const disabled = !lobby || (!isMember && (lobby.members.length >= 2 || inGame));
 
 	function onClick()
 	{
@@ -278,7 +279,7 @@ export function JoinButton( { lobbyID } : IJoinButton )
 
 	return (
         <MossButton
-            label={isMember ? "Return" : "Join"}
+            label={isMember ? "Return" : inGame ? "In game" : "Join"}
             onClick={onClick}
             extraStyling={styles.joinButton}
             disabled={disabled}

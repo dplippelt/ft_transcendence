@@ -14,7 +14,7 @@ import { AddFriendButton, BackButton, RemoveFriendButton } from "../../component
 import Page from "../../components/Page";
 import { MenuTitle } from "../../components/PageTitle";
 import noAvatar from "../../assets/no_avatar.png";
-import sharedStyle from "./Tab.module.scss";
+import sharedStyle from "./Profile.module.scss";
 import styles from "./PublicProfile.module.scss";
 import SideBar from "../../components/SideBar";
 import Popup from "../../components/Popup";

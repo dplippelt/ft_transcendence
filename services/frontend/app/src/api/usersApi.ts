@@ -10,3 +10,8 @@ export function getUserProfileByUsername(username: string, accessToken: string):
 {
     return apiRequest<PublicUser>(`/users/by-username/${encodeURIComponent(username)}`, {}, accessToken);
 }
+
+export function deleteAccount(userID: number, accessToken: string): Promise<void>
+{
+    return apiRequest<void>(`/users/${userID}`, { method: "DELETE" }, accessToken);
+}

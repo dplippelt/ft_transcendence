@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useChatHistory } from "../contexts/ChatHistoryContext";
 import { useFriends } from "../contexts/FriendsContext";
 import { useLobbies } from "../contexts/LobbiesContext";
@@ -19,13 +20,11 @@ export default function useSessionCleanup()
 	const { resetChatHistory } = useChatHistory();
 	const { resetLobbies } = useLobbies();
 
-	function sessionCleanup()
+	return useCallback(() =>
 	{
 		resetFriends();
 		resetChatHistory();
 		resetLobbies();
 		clearStorageByPrefix(DRAFT_STORAGE_PREFIX);
-	}
-
-	return sessionCleanup;
+	}, [resetFriends, resetChatHistory, resetLobbies]);
 }
