@@ -129,8 +129,9 @@ class GameSimulation:
             player.y = game_player.y
 
             if (
-                player.state != PlayerState.IN_COMBAT
-                and not game_player.in_combat_with is None
+                not (player.state & PlayerState.IN_COMBAT)
+                and user_id not in self.combats
+                and game_player.in_combat_with is not None
             ):
                 self._start_combat(user_id, game_player.in_combat_with)
 
