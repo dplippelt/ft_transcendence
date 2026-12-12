@@ -364,14 +364,16 @@ def leave_lobby(db: Session, user: User, lobby_id: int, *, commit: bool = True) 
     remaining = [m for m in lobby.members if m.user_id != user.id]
     if not remaining:
         db.delete(lobby)
+    else:
+        if member.role == HOST:
+            remaining[0].role = HOST
+        db.delete(member)
+
+    if commit:
         db.commit()
-        return
-
-    if member.role == HOST:
-        remaining[0].role = HOST
-
-    db.delete(member)
-    db.commit()
+    else:
+        # The account deletion workflow owns the transaction.
+        db.flush()
 
 
 def require_lobby_member(db: Session, lobby_id: int, user_id: int) -> LobbyMember:

@@ -1,3 +1,5 @@
+import logging
+
 from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -16,7 +18,11 @@ from app.services.friend_notification_service import (
     notify_friend_requests_changed,
     notify_friendship_changed,
 )
+from app.services.lobby_notification_service import notify_lobby_departure
+from app.services.lobby_service import get_user_lobby_membership, leave_lobby
 from app.services.presence_service import get_friend_ids
+
+logger = logging.getLogger(__name__)
 
 
 def get_active_user_by_id(db: Session, user_id: int) -> User | None:
@@ -129,23 +135,43 @@ def hard_delete_user(db: Session, user_id: int) -> None:
         raise bad_request("Account could not be deleted")
 
 
-# Coordinate the account deletion workflow.
+# Coordinate account deletion. Keep the API on soft deletion until game
+# sessions and active connections are integrated.
 def delete_account(db: Session, user: User) -> None:
     avatar_url = user.avatar_url
     user_id = user.id
 
-    # Capture affected users before cascade deletion.
-    friend_ids = get_friend_ids(user_id, db=db)
-    request_user_ids = get_pending_request_user_ids(user_id, db=db)
+    try:
+        # Serialize deletion with new user-linked database records.
+        db.query(User.id).filter(User.id == user_id).with_for_update().one()
+        friend_ids = get_friend_ids(user_id, db=db)
+        request_user_ids = get_pending_request_user_ids(user_id, db=db)
+        membership = get_user_lobby_membership(db, user_id)
+        lobby_id = membership.lobby_id if membership is not None else None
 
-    hard_delete_user(db, user_id)
+        if lobby_id is not None:
+            leave_lobby(db, user, lobby_id, commit=False)
 
-    # Notify affected users after the deletion has committed.
+        hard_delete_user(db, user_id)
+    except IntegrityError:
+        db.rollback()
+        raise bad_request("Account could not be deleted")
+    except Exception:
+        db.rollback()
+        raise
+
+    # The database transaction is committed. A filesystem failure cannot
+    # undo it and must not prevent notifying surviving users.
+    try:
+        delete_local_avatar(avatar_url)
+    except OSError:
+        logger.warning("Failed to remove avatar for deleted user %s", user_id, exc_info=True)
+
+    if lobby_id is not None:
+        notify_lobby_departure(db, lobby_id)
+
     notify_friendship_changed(friend_ids)
     notify_friend_requests_changed(request_user_ids - friend_ids)
-
-    # Remove the avatar after the database transaction has succeeded.
-    delete_local_avatar(avatar_url)
 
 
 def update_user_avatar(db: Session, user: User, avatar_url: str) -> User:
