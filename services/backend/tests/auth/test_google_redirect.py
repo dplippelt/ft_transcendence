@@ -9,6 +9,8 @@ from app.api.v1 import auth
 from app.core.security import decode_token
 from app.models.auth_account import AuthAccount
 from app.models.google_oauth_flow import GoogleOAuthFlow
+from app.models.user import User
+from app.services.user_service import delete_account
 
 PREFIX = "/auth/google/redirect"
 ORIGIN = auth.settings.frontend_origin
@@ -340,3 +342,36 @@ def test_https_cookie_path(client, google, monkeypatch):
     assert response.status_code == 200
     assert "Secure" in response.headers["set-cookie"]
     assert "Path=/api/auth/google/redirect" in response.headers["set-cookie"]
+
+
+def test_deleted_google_account_can_register_again(client, google, db):
+    credentials, _ = google
+    params = start(client)
+    credentials["nonce"] = params["nonce"]
+    assert callback(client, params["state"]).status_code == 303
+    assert finish(client).status_code == 200
+    old_user_id = db.query(AuthAccount).filter_by(provider="google").one().user_id
+
+    delete_account(db, db.get(User, old_user_id))
+
+    params = start(client)
+    credentials["nonce"] = params["nonce"]
+    assert callback(client, params["state"]).status_code == 303
+    response = finish(client)
+    assert response.status_code == 200, response.text
+    account = db.query(AuthAccount).filter_by(provider="google").one()
+    assert account.provider_account_id == credentials["sub"]
+    assert account.user_id != old_user_id
+    assert decode_token(response.json()["login"]["access_token"])["sub"] == str(account.user_id)
+
+
+def test_deleted_account_cannot_finish_pending_google_link(client, google, db, user, auth_headers):
+    params = start(client, "link", auth_headers)
+    google[0]["nonce"] = params["nonce"]
+    assert callback(client, params["state"]).status_code == 303
+
+    delete_account(db, user)
+
+    response = finish(client, auth_headers)
+    assert response.status_code == 401
+    assert not google[1]
