@@ -1,8 +1,29 @@
 import { useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { matchPath, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import useSessionCleanup from "../hooks/useSessionCleanup";
-import { buildRoute, RouteParamKey, RouteParamValue, RoutePath } from "../utils/utils";
+import { buildRoute, requiresGameLogin, RouteParam, RouteParamKey, RouteParamValue, RoutePath } from "../utils/utils";
+
+// Keep in sync with the routes wrapped by ProtectedRoute in App.tsx.
+const protectedRoutes = [
+    RoutePath.completeProfile,
+    RoutePath.mainMenu,
+    RoutePath.multiplayer,
+    RoutePath.mpLobby + RouteParam.lobbyID,
+    RoutePath.mpBrowser,
+    RoutePath.friends,
+    RoutePath.profile,
+    RoutePath.playerProfile,
+    RoutePath.settings,
+];
+
+function requiresAuthentication(pathname: string, search: string): boolean
+{
+    if (pathname === RoutePath.game)
+        return requiresGameLogin(new URLSearchParams(search).get(RouteParamKey.type));
+
+    return protectedRoutes.some(route => matchPath(route, pathname) !== null);
+}
 
 export default function SessionExpirationHandler()
 {
@@ -18,7 +39,7 @@ export default function SessionExpirationHandler()
             sessionCleanup();
     }, [sessionExpired, sessionCleanup]);
 
-    // navigate to login
+    // navigate to login only from routes that require authentication
     useEffect(() =>
     {
         if (!sessionExpired)
@@ -30,15 +51,15 @@ export default function SessionExpirationHandler()
         if (location.pathname === RoutePath.googleCallback)
             return;
 
-        // Wait for the navigation to commit before clearing the flag.
-        // Otherwise ProtectedRoute can redirect again without the notice.
-        const loginRoute = buildRoute(RoutePath.auth, { [RouteParamKey.mode]: RouteParamValue.login });
-        if (location.pathname + location.search === loginRoute && location.state?.sessionExpired === true)
+        // Public pages (including login after a redirect) need no further
+        // navigation. Acknowledge only after reaching a public route.
+        if (!requiresAuthentication(location.pathname, location.search))
         {
             acknowledgeSessionExpiration();
             return;
         }
 
+        const loginRoute = buildRoute(RoutePath.auth, { [RouteParamKey.mode]: RouteParamValue.login });
         navigate(loginRoute, {
             replace: true,
             state: { sessionExpired: true },

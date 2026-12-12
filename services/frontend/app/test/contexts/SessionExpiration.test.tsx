@@ -1,6 +1,6 @@
 import { act, StrictMode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "../../src/api/http";
 import { getWebSocketTicket } from "../../src/api/authApi";
@@ -54,16 +54,19 @@ describe("Central session expiration", () =>
     let container: HTMLDivElement;
     let root: Root;
     let path: string;
+    let navigate: ReturnType<typeof useNavigate>;
     let gameRef: React.RefObject<Phaser.Game | null>;
 
     function Capture()
     {
         const value = useAuth();
         const location = useLocation();
+        const navigateTo = useNavigate();
         useEffect(() => {
             current = value;
             path = location.pathname + location.search;
-        }, [value, location]);
+            navigate = navigateTo;
+        }, [value, location, navigateTo]);
         return null;
     }
 
@@ -83,8 +86,14 @@ describe("Central session expiration", () =>
                         <Routes>
                             <Route element={<ProtectedRoute />}>
                                 <Route path="/profile" element={<p>Profile</p>} />
+                                <Route path="/profile/:userID" element={<p>Player profile</p>} />
+                                <Route path="/multiplayer/lobby/:lobbyID" element={<p>Lobby</p>} />
                             </Route>
+                            <Route path="/" element={<p>Landing page</p>} />
+                            <Route path="/privacy" element={<p>Privacy Policy</p>} />
+                            <Route path="/terms" element={<p>Terms of Service</p>} />
                             <Route path="/game" element={<p>Game</p>} />
+                            <Route path="*" element={<p>Page not found</p>} />
                             <Route path="/auth" element={<Auth />} />
                             <Route path="/auth/google/callback" element={<p>Google callback</p>} />
                         </Routes>
@@ -126,7 +135,13 @@ describe("Central session expiration", () =>
         vi.unstubAllGlobals();
     });
 
-    it.each(["/profile", "/game"])(
+    it.each([
+        "/profile",
+        "/profile/42",
+        "/multiplayer/lobby/7",
+        getPathToGame(parseInt(DEFAULT_OPS_MASK, 2), GameType.LocalCoop),
+        getPathToGame(parseInt(DEFAULT_OPS_MASK, 2), GameType.OnlineCoop, "123"),
+    ])(
         "clears an invalid session and redirects from %s with a notice", async route =>
         {
             await render(route);
@@ -145,6 +160,73 @@ describe("Central session expiration", () =>
             expect(cleanup).toHaveBeenCalledTimes(1);
         },
     );
+
+    it.each([
+        "/",
+        "/privacy",
+        "/terms",
+        "/auth?mode=login",
+        "/auth?mode=signup",
+        "/unknown-page",
+        "/game",
+        getPathToGame(parseInt(DEFAULT_OPS_MASK, 2), GameType.SinglePlayer),
+    ])("clears the session without redirecting from %s", async route =>
+    {
+        await render(route);
+        expect(current.auth.status).toBe("authenticated");
+
+        fetchMock.mockResolvedValueOnce(errorResponse(401, "INVALID_TOKEN"));
+        await request();
+
+        expect(current.auth.status).toBe("unauthenticated");
+        expect(current.auth.user).toBeNull();
+        expect(current.auth.accessToken).toBeNull();
+        expect(current.sessionExpired).toBe(false);
+        expect(localStorage.getItem("accessToken")).toBeNull();
+        expect(path).toBe(route);
+        expect(container.textContent).not.toContain(message);
+        expect(cleanup).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays on the landing page when a stored token has expired on reload", async () =>
+    {
+        fetchMock.mockImplementation(async () => errorResponse(401, "INVALID_TOKEN"));
+        await render("/");
+
+        expect(current.auth.status).toBe("unauthenticated");
+        expect(current.sessionExpired).toBe(false);
+        expect(localStorage.getItem("accessToken")).toBeNull();
+        expect(path).toBe("/");
+        expect(container.textContent).not.toContain(message);
+        expect(cleanup).toHaveBeenCalledTimes(1);
+
+        // Visiting a protected page later is a normal guest redirect.
+        await act(async () => { navigate("/profile"); });
+        expect(path).toBe("/auth?mode=login");
+        expect(container.textContent).not.toContain(message);
+    });
+
+    it("destroys a background multiplayer game without leaving a public page", async () =>
+    {
+        await render(getPathToGame(parseInt(DEFAULT_OPS_MASK, 2), GameType.OnlineCoop, "123"), true);
+        expect(gameMocks.start).toHaveBeenCalledTimes(1);
+
+        await act(async () => { navigate("/privacy"); });
+        expect(gameRef.current).not.toBeNull();
+        expect(gameMocks.destroy).not.toHaveBeenCalled();
+
+        fetchMock.mockResolvedValueOnce(errorResponse(401, "INVALID_TOKEN"));
+        await request();
+
+        expect(current.auth.status).toBe("unauthenticated");
+        expect(current.sessionExpired).toBe(false);
+        expect(gameMocks.destroy).toHaveBeenCalledExactlyOnceWith(true);
+        expect(gameRef.current).toBeNull();
+        expect(gameMocks.start).toHaveBeenCalledTimes(1);
+        expect(path).toBe("/privacy");
+        expect(container.textContent).not.toContain(message);
+        expect(cleanup).toHaveBeenCalledTimes(1);
+    });
 
     it("destroys the running multiplayer game when its session expires", async () =>
     {
