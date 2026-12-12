@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from math import inf
+from typing import Self
 
 from app.game.math_utils.vector2 import Vector2
 
@@ -12,6 +13,9 @@ class Box:
     def move(self, delta: Vector2) -> None:
         self.min.add(delta)
         self.max.add(delta)
+
+    def clone(self) -> Self:
+        return type(self)(self.min.clone(), self.max.clone())
 
 @dataclass
 class Body:
