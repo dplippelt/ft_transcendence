@@ -162,7 +162,7 @@ export default class MultiGameScene extends Scene implements INetworkScene {
     for (const state of enemies) {
       let enemy = this.enemies.get(state.enemy_id);
       if (!enemy) {
-        enemy = new EnemyMulti(this, state);
+        enemy = new EnemyMulti(this, state, this.dungeon);
         this.enemies.set(state.enemy_id, enemy);
       }
       enemy.applyState(state);
