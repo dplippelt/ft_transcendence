@@ -344,7 +344,7 @@ def close_lobby(db: Session, user: User, lobby_id: int) -> None:
     db.commit()
 
 
-def leave_lobby(db: Session, user: User, lobby_id: int) -> None:
+def leave_lobby(db: Session, user: User, lobby_id: int, *, commit: bool = True) -> None:
     lobby = (
         db.query(Lobby).filter(Lobby.id == lobby_id).with_for_update().first()
     )
