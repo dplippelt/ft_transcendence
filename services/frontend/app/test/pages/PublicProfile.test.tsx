@@ -377,4 +377,28 @@ describe("PublicProfile", () =>
         expect(mocks.removeFriend).toHaveBeenCalledExactlyOnceWith("2");
         expect(container.textContent).not.toContain("Are you sure");
     });
+
+    it("closes an open popup when navigating to another player", async () =>
+    {
+        await render("/profile/bob");
+        await act(async () => { button("Add friend").click(); });
+        expect(container.textContent).toContain("Send bob a friend request?");
+
+        mockProfile({ id: 3, username: "carol", display_name: "Carol", avatar_url: null });
+        await act(async () => { navigate("/profile/carol"); });
+
+        expect(container.textContent).toContain("Carol");
+        expect(container.textContent).not.toContain("friend request?");
+    });
+
+    it("keeps an open popup when the viewed player renames themselves", async () =>
+    {
+        await render("/profile/bob");
+        await act(async () => { button("Add friend").click(); });
+
+        mockProfile({ ...player, username: "new_bob" });
+        await receiveProfileChange(2);
+
+        expect(container.textContent).toContain("Send new_bob a friend request?");
+    });
 });
