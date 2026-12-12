@@ -215,6 +215,12 @@ export function getOperatorsMask( ops: number ) : string
 	return ops.toString(2).padStart(5, "0");
 }
 
+export function requiresGameLogin( gameType: string | null ) : boolean
+{
+    return gameType === RouteParamValue.localCoop
+        || gameType === RouteParamValue.onlineCoop;
+}
+
 export function isValidGameType( gameType: string ) : boolean
 {
 	switch (gameType)

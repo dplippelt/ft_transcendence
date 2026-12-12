@@ -11,10 +11,11 @@ import styles from "./ProtectedRoute.module.scss";
 
 export default function ProtectedRoute()
 {
-    const { auth } = useAuth();
+    const { auth, sessionExpired } = useAuth();
     const location = useLocation();
 
-    if (auth.status === "loading")
+    // SeesionExpirationHandler owns the redirect and its notice.
+    if(sessionExpired || auth.status === "loading")
         return <Background />;
 
     if (auth.status === "error")
