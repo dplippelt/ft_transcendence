@@ -226,6 +226,21 @@
 	}
 }
 
+.requestButton
+{
+	position: relative;
+
+	& > .sideBarRequestCount
+	{
+		opacity: 100%;
+		top: 0.1rem;
+		right: -0.40rem;
+		min-width: 0.6rem;
+		height: 0.6rem;
+		font-size: 0.4rem;
+	}
+}
+
 .sideBarButton
 {
 	background: none;
