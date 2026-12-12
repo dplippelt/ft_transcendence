@@ -50,6 +50,17 @@ export class ApiError extends Error
     }
 }
 
+type SessionInvalidationListener = (accessToken: string) => void;
+
+const sessionInvalidationListeners = new Set<SessionInvalidationListener>();
+
+// Keep the transport independent of React. AuthProvider owns the session state.
+export function subscribeSessionInvalidation(listener: SessionInvalidationListener): () => void
+{
+    sessionInvalidationListeners.add(listener);
+    return () => sessionInvalidationListeners.delete(listener);
+}
+
 function getApiError(error: BackendError | undefined,): { message: string; code?: string; validationErrors?: ValidationError[]; }
 {
     if (typeof error?.detail === "string")
@@ -109,6 +120,16 @@ export async function apiRequest<T>(
     if (!response.ok)
     {
         const apiError = getApiError(responseData as BackendError | undefined);
+
+        // Not every 401/403 means the application's session has ended.
+        if (accessToken && (
+            (response.status === 401 && apiError.code === "INVALID_TOKEN") ||
+            (response.status === 403 && apiError.code === "ACCOUNT_INACTIVE")
+        ))
+        {
+            for (const listener of sessionInvalidationListeners)
+                listener(accessToken);
+        }
     
         throw new ApiError(
             response.status,

@@ -1,4 +1,4 @@
-import { Link, Navigate, useSearchParams, useNavigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import { useState } from "react";
 import { MenuTitle } from "../../components/PageTitle";
 import styles from "./Auth.module.scss";
@@ -382,12 +382,18 @@ function SignupForm({ onTwoFactorRequired }: TwoFactorRequiredProps)
 
 function Login({ onTwoFactorRequired }: TwoFactorRequiredProps)
 {
+    const location = useLocation();
     return (
         <>
             <Background/>
             <Page>
-                <MenuTitle title="Login"/>
-
+                <MenuTitle title="Login" />
+                {/* Display the reason for arriving at the login page. */}
+                {location.state?.sessionExpired === true &&
+                    <p role="status">
+                        Your session has expired. Please log in again.
+                    </p>
+                }
                 <LoginForm onTwoFactorRequired={onTwoFactorRequired}/>
             </Page>
         </>

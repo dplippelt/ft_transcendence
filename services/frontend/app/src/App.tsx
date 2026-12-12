@@ -24,6 +24,7 @@ import HowToPlay from "./pages/HowToPlay/HowToPlay"
 import PrivacyPolicy from "./pages/Legal/PrivacyPolicy";
 import TermsOfService from "./pages/Legal/TermsOfService";
 import KeyboardWarning from "./components/KeyboardWarning";
+import SessionExpirationHandler from "./components/SessionExpirationHandler";
 
 export default function App()
 {
@@ -66,6 +67,7 @@ export default function App()
       <LobbyInviteNotifications />
       <MultiGameLauncher />
       <KeyboardWarning />
+      <SessionExpirationHandler />
     </BrowserRouter>
     </ActiveGameContext.Provider>
   )

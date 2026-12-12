@@ -32,7 +32,7 @@ import type {
     TwoFactorSetupResponse,
 } from "../api/authApi";
 
-import { ApiError } from "../api/http";
+import { ApiError, subscribeSessionInvalidation } from "../api/http";
 
 const ACCESS_TOKEN_KEY = "accessToken";
 
@@ -77,6 +77,8 @@ interface IAuthContext
     unlinkGoogle: () => Promise<void>;
     deleteAccount: () => Promise<void>;
     logout: () => void;
+    sessionExpired: boolean;
+    acknowledgeSessionExpiration: () => void;
 }
 
 const AuthContext = createContext<IAuthContext | null>(null);
@@ -99,16 +101,50 @@ export default function AuthProvider( { children } : {children: ReactNode} )
 
     const [user, setUser] = useState<AuthUser | null>(null);
     const [status, setStatus] = useState<AuthStatus>("loading");
-
+    const [sessionExpired, setSessionExpired] = useState(false);
+    const sessionToken = useRef(accessToken);
     // Only the most recent session attempt may update authentication state.
     const sessionGeneration = useRef(0);
 
-    const logout = useCallback(() => {
+    const clearSession = useCallback((expired: boolean) => {
         sessionGeneration.current++;
-        localStorage.removeItem(ACCESS_TOKEN_KEY);
+        // Another tab may already have stored a newer token. And expired request
+        // from this tab must not erase that newer credential.
+        if (!expired || localStorage.getItem(ACCESS_TOKEN_KEY) === sessionToken.current)
+            localStorage.removeItem(ACCESS_TOKEN_KEY)
+        sessionToken.current = null;
+        setSessionExpired(expired);
         setAccessToken(null);
         setUser(null);
         setStatus("unauthenticated");
+    }, []);
+
+    const logout = useCallback(() => clearSession(false), [clearSession]);
+    const expireSession = useCallback(() => clearSession(true), [clearSession]);
+    const acknowledgeSessionExpiration = useCallback(() => setSessionExpired(false), []);
+
+    useEffect(() =>
+    {
+        const unsubscribe = subscribeSessionInvalidation(token =>
+        {
+            if (sessionToken.current === token)
+                expireSession();
+        });
+        return unsubscribe;
+    }, [expireSession]);
+
+    // A request belongs to both a token and a particular session lifetime.
+    const getSessionGeneration = useCallback((token: string | null): number =>
+    {
+        if (!token || sessionToken.current !== token)
+            throw new Error("No authenticated session");
+        return sessionGeneration.current;
+    }, []);
+
+    const requireCurrentSession = useCallback((generation: number) =>
+    {
+        if (generation !== sessionGeneration.current)
+            throw new Error("Authentication session changed");
     }, []);
 
     // expired/invalid token/inactive account -> logout, network/backend 500/temporary restart -> preserve token
@@ -118,28 +154,27 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         beforeSession?.();
         setStatus("loading");
 
+        sessionToken.current = token;
         localStorage.setItem(ACCESS_TOKEN_KEY, token);
         setAccessToken(token);
 
         try
         {
             const currentUser = await getCurrentUser(token);
-            if (generation !== sessionGeneration.current)
-                return;
+            requireCurrentSession(generation);
             setUser(currentUser);
             setStatus("authenticated");
+            setSessionExpired(false);
         }
         catch (error)
         {
-            if (generation !== sessionGeneration.current)
-                return;
-            if (error instanceof ApiError && (error.status === 401 || error.status === 403))
-                logout();
-            else
+            // Invalidation or a newer login already owns the state. Still reject
+            // this attempt so its caller cannot navigate as if login succeeded.
+            if (generation === sessionGeneration.current)
                 setStatus("error");
             throw error;
         }
-    }, [logout]);
+    }, [requireCurrentSession]);
 
     const handleLoginResponse = useCallback(async (response: LoginResponse, beforeSession?: () => void): Promise<LoginResult> =>
     {
@@ -179,17 +214,22 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         if (!accessToken)
             throw new Error("No authenticated session");
 
-        return setupTwoFactorRequest(data, accessToken);
-    }, [accessToken]);
+        const generation = getSessionGeneration(accessToken);
+        const response = await setupTwoFactorRequest(data, accessToken);
+        requireCurrentSession(generation);
+        return response;
+    }, [accessToken, getSessionGeneration, requireCurrentSession]);
 
     const confirmTwoFactor = useCallback(async (code: string): Promise<string[]> =>
     {
         if (!accessToken)
             throw new Error("No authenticated session");
+        const generation = getSessionGeneration(accessToken);
         const response = await confirmTwoFactorRequest({ code }, accessToken);
+        requireCurrentSession(generation);
         setUser(response.user);
         return response.recovery_codes;
-    }, [accessToken]);
+    }, [accessToken, getSessionGeneration, requireCurrentSession]);
 
     const startGoogleRedirect = useCallback(async (purpose: GoogleRedirectPurpose, signal?: AbortSignal) =>
     {
@@ -207,19 +247,24 @@ export default function AuthProvider( { children } : {children: ReactNode} )
 
     const finishGoogleRedirect = useCallback(async (beforeSession?: () => void): Promise<GoogleRedirectResult> =>
     {
+        const generation = sessionGeneration.current;
         const response = await finishGoogleRedirectRequest(accessToken ?? undefined);
         if (response.purpose === "login")
         {
             // Preserve any existing session until the new login (including 2FA) succeeds.
             return { purpose: "login", result: await handleLoginResponse(response.login, beforeSession) };
         }
+        // Linking and setup belong to the authenticated session that started
+        // the request. A Google login may still succeed after an old session expires.
+        requireCurrentSession(generation);
+        getSessionGeneration(accessToken);
         if (response.purpose === "link")
         {
             setUser(response.user);
             return { purpose: "link" };
         }
         return { purpose: "setup", provisioningUri: response.setup.provisioning_uri };
-    }, [accessToken, handleLoginResponse]);
+    }, [accessToken, handleLoginResponse, getSessionGeneration, requireCurrentSession]);
 
     useEffect(() =>
     {
@@ -256,17 +301,21 @@ export default function AuthProvider( { children } : {children: ReactNode} )
     const disableTwoFactor = useCallback(async (code: string,): Promise<void> => {
         if (!accessToken)
             throw new Error("No authenticated session");
+        const generation = getSessionGeneration(accessToken);
         const updatedUser = await disableTwoFactorRequest({ code }, accessToken);
+        requireCurrentSession(generation);
         setUser(updatedUser);
-    }, [accessToken]);
+    }, [accessToken, getSessionGeneration, requireCurrentSession]);
 
     const regenerateTwoFactorRecoveryCodes = useCallback(async (code: string,): Promise<string[]> =>
     {
         if (!accessToken)
             throw new Error("No authenticated session");
+        const generation = getSessionGeneration(accessToken);
         const response = await regenerateTwoFactorRecoveryCodesRequest({ code }, accessToken);
+        requireCurrentSession(generation);
         return response.recovery_codes;
-    }, [accessToken]);
+    }, [accessToken, getSessionGeneration, requireCurrentSession]);
 
     const auth: IAuth = {accessToken, user,status,};
     
@@ -275,27 +324,31 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         if (!accessToken || !user)
             throw new Error("No authenticated session");
     
+        const generation = getSessionGeneration(accessToken);
         const updatedUser = await updateUser(
             data,
             accessToken,
         );
-    
+
+        requireCurrentSession(generation);
         setUser(updatedUser);
-    }, [accessToken, user]);
+    }, [accessToken, user, getSessionGeneration, requireCurrentSession]);
 
     const updateAvatar = useCallback(async (avatar: File) =>
     {
         if (!accessToken || !user)
             throw new Error("No authenticated session");
 
-        const updateUser = await updateAvatarRequest(
+        const generation = getSessionGeneration(accessToken);
+        const updatedUser = await updateAvatarRequest(
             user.id,
             avatar,
             accessToken,
         );
 
-        setUser(updateUser);
-    }, [accessToken, user]);
+        requireCurrentSession(generation);
+        setUser(updatedUser);
+    }, [accessToken, user, getSessionGeneration, requireCurrentSession]);
     
     const deleteAccount = useCallback(async () =>
     {
@@ -310,24 +363,29 @@ export default function AuthProvider( { children } : {children: ReactNode} )
     {
         if (!accessToken)
             throw new Error("No authenticated session");
+        const generation = getSessionGeneration(accessToken);
         const updatedUser = await unlinkGoogleAccount(
             accessToken,
         );
+        requireCurrentSession(generation);
         setUser(updatedUser);
-    }, [accessToken]);
+    }, [accessToken, getSessionGeneration, requireCurrentSession]);
 
     const refreshUser = useCallback(async () =>
-        {
-            if (!accessToken)
-                return;
-            const refreshedUser = await getCurrentUser(accessToken,);
-            setUser(refreshedUser);
-        }, [accessToken]);
+    {
+        if (!accessToken)
+            return;
+        const generation = getSessionGeneration(accessToken);
+        const refreshedUser = await getCurrentUser(accessToken);
+        requireCurrentSession(generation);
+        setUser(refreshedUser);
+    }, [accessToken, getSessionGeneration, requireCurrentSession]);
 
     const updatePassword = useCallback(async (data: PasswordUpdateRequest) =>
     {
         if (!accessToken)
             throw new Error("No authenticated session");
+        const generation = getSessionGeneration(accessToken);
         try
         {
             const updatedUser = await updatePasswordRequest(
@@ -335,17 +393,19 @@ export default function AuthProvider( { children } : {children: ReactNode} )
                 accessToken,
             );
     
+            requireCurrentSession(generation);
             setUser(updatedUser);
         }
         catch (error)
         {
-            if (error instanceof ApiError && (error.code === "PASSWORD_ALREADY_SET"))
+            if (generation === sessionGeneration.current &&
+                error instanceof ApiError && error.code === "PASSWORD_ALREADY_SET")
             {
                 await refreshUser();
             }
             throw error;
         }
-    }, [accessToken, refreshUser]);
+    }, [accessToken, refreshUser, getSessionGeneration, requireCurrentSession]);
 
 
 	return (
@@ -366,6 +426,8 @@ export default function AuthProvider( { children } : {children: ReactNode} )
                 unlinkGoogle,
                 deleteAccount,
                 logout,
+                sessionExpired,
+                acknowledgeSessionExpiration,
                 updateProfile,
                 updatePassword,
                 updateAvatar,
