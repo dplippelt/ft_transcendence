@@ -43,7 +43,7 @@ function Buttons( { loggedIn, isOnline, gameResult, cleanupGame } :IButtons )
     const buttonText = isOnline ? "Back to lobby" : "Exit game";
 
 	function startNewGame() { cleanupGame(); }
-	function exitGame() 
+	function exitGame()
     {
         if (isOnline)
         {

@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.schemas.user import USERNAME_PATTERN, PublicUserResponse
 
@@ -19,7 +19,15 @@ FriendUserResponse = PublicUserResponse
 
 # schemas for sending a friend request
 class FriendRequestCreate(BaseModel):
-    username: str = Field(min_length=3, max_length=50, pattern=USERNAME_PATTERN)
+    username: str | None = Field(default=None, min_length=3, max_length=50, pattern=USERNAME_PATTERN)
+    user_id: int | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def require_one_recipient_identifier(self):
+        if (self.username is None) == (self.user_id is None):
+            raise ValueError("Provide exactly one of username or user_id")
+
+        return self
 
 
 # schemas represents a pending or handled friend request

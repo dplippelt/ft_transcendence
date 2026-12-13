@@ -24,10 +24,12 @@
 
 @mixin menuWindow
 {
+	@include scrollbarHoriz();
+
 	max-width: min(800px, 90%);
 	height: max(500px, 60vh);
 	display: grid;
-	overflow: hidden;
+	overflow-y: hidden;
 	row-gap: 1rem;
 	padding: 2rem;
 	font-family: $text-font;
@@ -53,6 +55,14 @@
 {
 	overflow-y: auto;
 	min-height: 0;
+	scrollbar-width: thin;
+	color-scheme: dark;
+}
+
+@mixin scrollbarHoriz
+{
+	overflow-x: auto;
+	min-width: 0;
 	scrollbar-width: thin;
 	color-scheme: dark;
 }
