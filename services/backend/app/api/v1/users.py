@@ -9,12 +9,12 @@ from app.core.exceptions import bad_request, not_found
 from app.core.websocket_manager import connection_manager
 from app.schemas.identifiers import ResourceId
 from app.schemas.user import PublicUserResponse, UserResponse, UserUpdate
-from app.services.avatar_service import AVATAR_DIR, delete_local_avatar, is_valid_avatar
+from app.services.avatar_service import AVATAR_DIR, is_valid_avatar
 from app.services.friend_notification_service import notify_friend_profile_changed
 from app.services.lobby_notification_service import notify_lobby_member_updated
 from app.services.user_service import (
     ErrorCode,
-    deactivate_user,
+    delete_account,
     get_active_user_by_id,
     get_active_user_by_username,
     update_user_avatar,
@@ -79,12 +79,7 @@ def get_user_by_username(username: str, _current_user: CompletedUser, db: DbSess
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_user(self_user: SelfUser, db: DbSession):
-    avatar_url = self_user.avatar_url
-
-    deactivate_user(db, self_user)
-
-    delete_local_avatar(avatar_url)
-
+    delete_account(db, self_user)
 
 
 @router.put("/{user_id}/avatar", response_model=UserResponse)

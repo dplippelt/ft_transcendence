@@ -220,6 +220,9 @@ def test_hard_deletion_closes_all_chat_tabs(ws_client, app, db, user, auth_heade
 
         assert user_id not in connection_manager.active_connections
         assert connection_manager.is_online(other_id)
+        # The surviving connection receives the account deletion notification.
+        assert surviving.receive_json() == {"type": "account_deleted", "user_id": user_id,}
+
         # Prove the surviving connection is still able to receive messages.
         assert surviving.receive_json() == {"type": "test"}
 

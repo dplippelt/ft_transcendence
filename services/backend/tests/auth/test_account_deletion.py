@@ -147,7 +147,9 @@ def test_hard_delete_rolls_back_before_removing_avatar(db, user, monkeypatch, tm
         raise IntegrityError("DELETE FROM users", {}, Exception("constraint failure"))
 
     invalidate = Mock()
+    broadcast = Mock()
     monkeypatch.setattr(connection_manager, "invalidate_user_connections", invalidate)
+    monkeypatch.setattr(connection_manager, "notify_all", broadcast)
     monkeypatch.setattr(db, "commit", fail_commit)
     with pytest.raises(HTTPException) as exc:
         delete_account(db, user)
@@ -157,6 +159,21 @@ def test_hard_delete_rolls_back_before_removing_avatar(db, user, monkeypatch, tm
     assert db.query(AuthAccount).filter_by(user_id=user_id).count() == 1
     assert avatar.exists()
     invalidate.assert_not_called()
+    broadcast.assert_not_called()
+
+
+def test_account_deleted_notification_after_commit(db, user, monkeypatch):
+    user_id = user.id
+
+    def check_committed_deletion(_payload):
+        assert db.get(User, user_id) is None
+
+    broadcast = Mock(side_effect=check_committed_deletion)
+    monkeypatch.setattr(connection_manager, "notify_all", broadcast)
+
+    delete_account(db, user)
+
+    broadcast.assert_called_once_with({"type": "account_deleted", "user_id": user_id})
 
 
 def test_avatar_cleanup_failure_does_not_undo_account_deletion(db, user, monkeypatch, caplog):

@@ -180,6 +180,10 @@ def delete_account(db: Session, user: User) -> None:
     except OSError:
         logger.warning("Failed to remove avatar for deleted user %s", user_id, exc_info=True)
 
+    # The account is gone: consumers can discard cached profile and chat
+    # data without fetching a user that no longer exists.
+    connection_manager.notify_all({"type": "account_deleted", "user_id": user_id})
+
     if lobby_id is not None:
         notify_lobby_departure(db, lobby_id)
 
