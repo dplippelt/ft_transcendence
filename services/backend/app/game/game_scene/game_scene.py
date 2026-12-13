@@ -17,7 +17,8 @@ from app.schemas.game import (
 )
 
 MIN_SPEED: float = 1e-6
-SPEED: float = 7.0
+PLAYER_SPEED: float = 7.0
+ENEMY_SPEED: float = 6.0
 SHELL_WIDTH: float = 0.01
 
 class EntityType(IntEnum):
@@ -68,13 +69,13 @@ class GameScene:
         self.dungeon_seed = getrandbits(32)
         self.dungeon = Dungeon()
         self.physics_world = PhysicsWorld()
+        self.entities: dict[int, Entity] = {}
+        self.player_inputs: dict[int, Vector2] = {}
+
         self.dungeon.generate(
             self.dungeon_seed, self.dungeon_config, self.physics_world
         )
-
-        self.last_entity_id = 0
-        self.entities: dict[int, Entity] = {}
-        self.player_inputs: dict[int, Vector2] = {}
+        self.__spawn_enemies()
 
     def create_player(self) -> PlayerState:
         spawn_point = self.dungeon.get_player_spawn_point()
@@ -88,7 +89,7 @@ class GameScene:
                 position=spawn_point,
                 box=Box(min=min, max=max),
             ),
-            speed=SPEED,
+            speed=PLAYER_SPEED,
         )
         self.physics_world.add_body(player.body)
         self.entities[player.id] = player
@@ -227,3 +228,18 @@ class GameScene:
             n = result.normal
             into = remaining.x * n.x + remaining.y * n.y
             velocity = Vector2(remaining.x - into * n.x, remaining.y - into * n.y)
+
+    def __spawn_enemies(self) -> None:
+        spawn_points: list[Vector2] = self.dungeon.get_enemy_spawn_points()
+
+        hit_box = Box(min=Vector2(.20, .65), max=Vector2(.80, .90))
+        for point in spawn_points:
+            hit_box_clone = hit_box.clone()
+            hit_box_clone.move(point)
+            enemy = Entity(
+                EntityType.ENEMY,
+                Body(is_static=False, position=point.clone(), box=hit_box_clone),
+                ENEMY_SPEED
+            )
+            self.entities[enemy.id] = enemy
+            self.physics_world.add_body(enemy.body)
