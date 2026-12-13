@@ -82,8 +82,7 @@ class GameScene:
         if player.state == EntityState.IN_COMBAT:
             self.combat_over(player_id, False)
         else:
-            player.state = EntityState.DEAD
-            self.physics_world.remove_body(player.body)
+            self._kill_entity(player_id)
 
     def set_player_input(self, player_id: int, direction: Direction) -> None:
         player_entity = self.entities.get(player_id)
