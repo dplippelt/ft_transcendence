@@ -1,38 +1,43 @@
-from app.game.dungeon.dungeon import Dungeon
-from app.game.game_scene.game_scene import Entity, EntityState, EntityType, GameScene
-from app.game.game_scene.physics_world import Body, PhysicsWorld
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from app.game.dungeon.dungeon_models import Room
+from app.game.game_scene.game_models import Entity, EntityState, EntityType
+from app.game.game_scene.physics_world import Body
 from app.game.math_utils.vector2 import Vector2
+
+if TYPE_CHECKING:
+    from app.game.game_scene.game_scene import GameScene
+
+EXCLUDE_STATIC = False
 
 
 class WorldContext:
-    def __init__(
-        self, game_scene: GameScene, physics_world: PhysicsWorld, dungeon: Dungeon
-    ):
-        self.physics_world = physics_world
-        self.dungeon = dungeon
+    def __init__(self, game_scene: GameScene):
         self.game_scene = game_scene
+        self.dungeon = game_scene.dungeon
+        self.physics_world = game_scene.physics_world
 
     def is_entity_alive(self, entity_id: int) -> bool:
         entity = self.game_scene.entities.get(entity_id)
         return entity is not None and entity.state == EntityState.ALIVE
 
-    def has_nearby_players(self, entity: Entity, radius: float) -> bool:
-        # TODO: must be in the same room!
-        bodies = self.physics_world.circle_overlap(entity.body.position, radius, False)
-        for body in bodies:
-            if body is entity.body or body.entity_id < 1:
-                continue
+    def has_nearby_players(self, entity: Entity, room: Room, radius: float) -> bool:
+        return len(self.get_nearby_players(entity, room, radius)) > 0
 
-            if self.game_scene.entities[body.entity_id].type == EntityType.PLAYER:
-                return True
-
-        return False
-
-    def get_nearby_players(self, entity: Entity, radius: float) -> list[Entity]:
-        bodies = self.physics_world.circle_overlap(entity.body.position, radius, False)
+    def get_nearby_players(
+        self, entity: Entity, room: Room, radius: float
+    ) -> list[Entity]:
+        bodies = self.physics_world.circle_overlap(
+            entity.body.position, radius, EXCLUDE_STATIC
+        )
         players: list[Entity] = []
         for other in bodies:
             if other is entity.body or other.entity_id < 1:
+                continue
+
+            if not room.aabb.is_point_within(other.position.to_vector2int()):
                 continue
 
             entity = self.game_scene.entities[other.entity_id]
