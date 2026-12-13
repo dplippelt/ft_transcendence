@@ -25,7 +25,7 @@ DEBUG_ACTIONS_ENABLED = True # TODO: remove when combats start from enemy collis
 from app.game.combat.combat_manager import TICKS_PER_SECOND
 
 FINISHED_COMBAT_TICKS = 1 * TICKS_PER_SECOND
-
+MAX_INPUT_BACKLOG = 3 # actions allowed to wait in the queue
 
 class GameSimulation:
     def __init__(self, game_id: str):
@@ -52,6 +52,8 @@ class GameSimulation:
             queue = self.player_actions.get(user_id)
             if not queue:
                 continue
+            while len(queue) > MAX_INPUT_BACKLOG and queue[0].action.type is ActionType.NONE:
+                player.sequence = queue.popleft().sequence
             player_action = queue.popleft()
             self._apply_action(user_id, player_action.action)
             player.sequence = player_action.sequence
