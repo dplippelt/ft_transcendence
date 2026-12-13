@@ -10,7 +10,7 @@ import PublicProfile from "./pages/Profile/PublicProfile"
 import Auth from "./pages/Auth/Auth"
 import GoogleRedirectCallback from "./pages/Auth/GoogleRedirectCallback";
 import Friends from "./pages/Friends/Friends"
-import { RouteParam, RoutePath } from "./utils/utils"
+import { RegistryKey, RouteParam, RoutePath, type GameType } from "./utils/utils"
 import Multiplayer from "./pages/Multiplayer/Multiplayer"
 import Lobby from "./pages/Multiplayer/Lobby"
 import LobbiesBrowser from "./pages/Multiplayer/LobbiesBrowser"
@@ -24,11 +24,16 @@ import HowToPlay from "./pages/HowToPlay/HowToPlay"
 import PrivacyPolicy from "./pages/Legal/PrivacyPolicy";
 import TermsOfService from "./pages/Legal/TermsOfService";
 import KeyboardWarning from "./components/KeyboardWarning";
+import SessionExpirationHandler from "./components/SessionExpirationHandler";
 
 export default function App()
 {
   const gameRef = useRef<Phaser.Game | null>(null);
-  const hasActiveGame = useCallback(() => gameRef.current !== null, []);
+  const hasActiveGame = useCallback((gameType?: GameType) =>
+  {
+    const game = gameRef.current;
+    return game !== null && (gameType === undefined || game.registry.get(RegistryKey.gameURL)?.gameType === gameType);
+  }, []);
 
   // Event emitted from the PhaserGame component
   const currentScene = (scene: Phaser.Scene) => {
@@ -66,6 +71,7 @@ export default function App()
       <LobbyInviteNotifications />
       <MultiGameLauncher />
       <KeyboardWarning />
+      <SessionExpirationHandler />
     </BrowserRouter>
     </ActiveGameContext.Provider>
   )

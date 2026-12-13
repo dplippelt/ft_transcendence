@@ -63,7 +63,7 @@ export enum RoutePath
 	mpBrowser = "/multiplayer/browser",
 	friends = "/friends",
 	profile = "/profile",
-	playerProfile = "/profile/:userID",
+	playerProfile = "/profile/:username",
 	howToPlay = "/how-to-play",
 	settings = "/settings",
 	game = "/game",
@@ -213,6 +213,12 @@ export function isValidOpsMaskStr( value: string ) : value is OpsMaskStr
 export function getOperatorsMask( ops: number ) : string
 {
 	return ops.toString(2).padStart(5, "0");
+}
+
+export function requiresGameLogin( gameType: string | null ) : boolean
+{
+    return gameType === RouteParamValue.localCoop
+        || gameType === RouteParamValue.onlineCoop;
 }
 
 export function isValidGameType( gameType: string ) : boolean

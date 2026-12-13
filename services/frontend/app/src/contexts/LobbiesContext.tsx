@@ -55,10 +55,15 @@ const MAX_LOBBY_MEMBERS = 2;
 
 type LobbyID = string;
 type Lobbies = Record<LobbyID, LobbyData>;
+// Empty lobby object has 3 meanings. LobbyListStatus distinguish between them
+// "ready" doesn't mean the user has joined a lobby, it means we have successfully obtained lobby info
+type LobbyListStatus = "loading" | "ready" | "error";
 
 interface ILobbiesContext
 {
     lobbies: Lobbies;
+    currentLobby: LobbyData | undefined;
+    lobbyListStatus: LobbyListStatus;
     lobbyInvites: LobbyInvite[];
     resetLobbies: () => void;
     refreshLobbies: () => Promise<void>;
@@ -184,7 +189,20 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
     const [lobbies, setLobbies] = useState<Lobbies>({});
     const [lobbyInvites, setLobbyInvites] = useState<LobbyInvite[]>([]);
     const [startedMultiGame, setStartedMultiGame] = useState<StartedMultiGame | null>(null);
-
+    // Included token and id to ensure lobby info belongs to specific user instead of global loading status
+    const [lobbySnapshot, setLobbySnapshot] = useState<{
+        token: string;
+        userID: number | undefined;
+        status: "ready" | "error";
+    } | null>(null);
+    // Never use a snapshot belonging to a different authentication session.
+    const lobbyListStatus: LobbyListStatus = canUseLobbies && lobbySnapshot &&
+        lobbySnapshot.token === auth.accessToken && lobbySnapshot.userID === auth.user?.id
+        ? lobbySnapshot.status : "loading";
+    // whenever lobbies changes, currentLobby is derived again during rendering instead of using useState
+    const currentLobby = canUseLobbies ? Object.values(lobbies).find(lobby =>
+        lobby.members.some(member => member.user.id === auth.user?.id)
+    ) : undefined;
     const lobbyVersionRef = useRef(0);
     const lastLobbySwitchVersionRef = useRef(0);
     const lobbyRevisionsRef = useRef<Record<LobbyID, number>>({});
@@ -212,6 +230,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         inviteVersionRef.current = 0;
         inviteRevisionsRef.current = {};
         setLobbies({});
+        setLobbySnapshot(null);
         setLobbyInvites([]);
         setStartedMultiGame(null);
     }, []);
@@ -226,14 +245,29 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         const startedAt = lobbyVersionRef.current;
         const inviteVersionAtStart = inviteVersionRef.current;
         const refreshID = ++nextRefreshIDRef.current;
-        const lobbyList = await getLobbies(accessToken);
-
-        if (session !== sessionRef.current ||
-            startedAt < lastLobbySwitchVersionRef.current ||
-            refreshID < lastAppliedRefreshIDRef.current)
+        const isCurrentRefresh = () => session === sessionRef.current &&
+            accessTokenRef.current === accessToken &&
+            startedAt >= lastLobbySwitchVersionRef.current &&
+            refreshID >= lastAppliedRefreshIDRef.current;
+        let lobbyList: ILobbyResponse[];
+        try
+        {
+            lobbyList = await getLobbies(accessToken);
+        }
+        catch (error)
+        {
+            if (isCurrentRefresh())
+            {
+                lastAppliedRefreshIDRef.current = refreshID;
+                setLobbySnapshot({ token: accessToken, userID: auth.user?.id, status: "error" });
+            }
+            throw error;
+        }
+        if (!isCurrentRefresh())
             return;
 
         lastAppliedRefreshIDRef.current = refreshID;
+        setLobbySnapshot({ token: accessToken, userID: auth.user?.id, status: "ready" });
         // Remove stale invites present when the request started, but preserve
         // invites received or refreshed while the snapshot was in flight.
         const joinableIDs = new Set(
@@ -246,9 +280,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         );
         setLobbyInvites(previous =>
         {
-            if (session !== sessionRef.current ||
-                startedAt < lastLobbySwitchVersionRef.current ||
-                refreshID < lastAppliedRefreshIDRef.current)
+            if (!isCurrentRefresh())
                 return previous;
 
             return previous.filter(invite =>
@@ -258,9 +290,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         });
         setLobbies(previous =>
         {
-            if (session !== sessionRef.current ||
-                startedAt < lastLobbySwitchVersionRef.current ||
-                refreshID < lastAppliedRefreshIDRef.current)
+            if (!isCurrentRefresh())
                 return previous;
 
             return mergeLobbySnapshot(
@@ -270,7 +300,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
                 startedAt,
             );
         });
-    }, [canUseLobbies, auth.accessToken, auth.user?.id]);
+    }, [canUseLobbies, auth.accessToken, auth.user?.id, accessTokenRef]);
 
     const loadLobby = useCallback(async (lobbyID: LobbyID): Promise<LobbyData> =>
     {
@@ -701,6 +731,8 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
 
     const value = useMemo(() => ({
         lobbies,
+        currentLobby,
+        lobbyListStatus,
         lobbyInvites,
         startedMultiGame,
         resetLobbies,
@@ -721,6 +753,8 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         clearStartedMultiGame,
     }), [
         lobbies,
+        currentLobby,
+        lobbyListStatus,
         lobbyInvites,
         startedMultiGame,
         resetLobbies,

@@ -48,12 +48,14 @@ export function getOutgoingFriendRequests(accessToken: string): Promise<FriendRe
     return apiRequest<FriendRequestResponse[]>("/friends/requests/outgoing", {}, accessToken);
 }
 
-export function sendFriendRequest(username: string, accessToken: string): Promise<FriendRequestResponse>
+export type FriendRequestTarget = { username: string } | { user_id: number };
+
+export function sendFriendRequest(target: FriendRequestTarget, accessToken: string): Promise<FriendRequestResponse>
 {
     return apiRequest<FriendRequestResponse>("/friends/requests",
         {
             method: "POST",
-            body: JSON.stringify({ username }),
+            body: JSON.stringify(target),
         },
         accessToken,
     );

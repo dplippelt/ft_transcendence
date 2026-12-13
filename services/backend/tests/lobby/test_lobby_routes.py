@@ -1,5 +1,8 @@
 import secrets
 from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
 
 import app.api.v1.lobbies as lobbies_module
 from app.core.exceptions import ErrorCode
@@ -715,28 +718,133 @@ def test_switch_route_requires_invitation_even_for_public_lobby(
     assert any(m["user"]["id"] == user.id for m in client.get(f"/lobbies/{source['id']}", headers=auth_headers).json()["members"])
 
 
-def test_actual_sent_invitation_allows_switch(client, db, auth_headers, user, make_user, make_auth_headers, monkeypatch):
+@pytest.fixture()
+def invite_flow(client, db, auth_headers, user, make_user, make_auth_headers, monkeypatch):
     from app.models.friendship import Friendship
     from app.services import lobby_service
+
     monkeypatch.setattr(lobby_service, "_recent_invites", {})
     monkeypatch.setattr(lobby_service, "_invite_send_times", {})
+    now = utc_now()
+    monkeypatch.setattr(lobby_service, "utc_now", lambda: now)
+
     guest = make_user()
     db.add(Friendship(user_a_id=min(user.id, guest.id), user_b_id=max(user.id, guest.id)))
     db.commit()
     lobby = client.post("/lobbies", json={"name": "Invite target"}, headers=auth_headers).json()
+    lobby_id = lobby["id"]
+    guest_headers = make_auth_headers(guest)
     payloads = []
+
     def capture(user_id, event, fields):
-        payloads.append((user_id, event, fields()))
+        payloads.append(fields())
         return True
+
     monkeypatch.setattr(connection_manager, "notify_safely", capture)
-    sent = client.post(f"/lobbies/{lobby['id']}/invite", json={"friend_id": guest.id}, headers=auth_headers)
-    assert sent.status_code == 200
-    invite_token = payloads[0][2]["invitation_id"]
-    response = client.post(
-        f"/lobbies/{lobby['id']}/switch",
-        json={"invitation_id": invite_token},
-        headers=make_auth_headers(guest),
+
+    def send():
+        return client.post(f"/lobbies/{lobby_id}/invite", json={"friend_id": guest.id}, headers=auth_headers)
+
+    def accept(token, *, confirmed=False):
+        return client.post(
+            f"/lobbies/{lobby_id}/switch",
+            json={"invitation_id": token, "confirmed": confirmed},
+            headers=guest_headers,
+        )
+
+    def leave():
+        return client.post(f"/lobbies/{lobby_id}/leave", headers=guest_headers)
+
+    def advance(seconds):
+        nonlocal now
+        now += timedelta(seconds=seconds)
+
+    return SimpleNamespace(
+        send=send, accept=accept, leave=leave, advance=advance,
+        payloads=payloads, guest=guest, guest_headers=guest_headers, lobby_id=lobby_id,
     )
+
+
+def test_actual_sent_invitation_allows_switch(db, invite_flow):
+    assert invite_flow.send().status_code == 200
+    invite_token = invite_flow.payloads[0]["invitation_id"]
+    response = invite_flow.accept(invite_token)
     assert response.status_code == 200
-    assert any(m["user"]["id"] == guest.id for m in response.json()["members"])
+    assert any(m["user"]["id"] == invite_flow.guest.id for m in response.json()["members"])
     assert db.get(LobbyInvitation, invite_token).used_at is not None
+
+    assert invite_flow.leave().status_code == 204
+    assert invite_flow.send().status_code == 200
+    assert invite_flow.payloads[1]["invitation_id"] != invite_token
+
+    # The new invitation is unanswered, so it has its own cooldown.
+    repeat = invite_flow.send()
+    assert repeat.status_code == 409
+    assert repeat.json()["detail"]["code"] == ErrorCode.INVITE_ALREADY_SENT
+
+
+def test_accepting_older_invitation_keeps_newer_cooldown(invite_flow):
+    assert invite_flow.send().status_code == 200
+    old_token = invite_flow.payloads[0]["invitation_id"]
+    invite_flow.advance(30)
+    assert invite_flow.send().status_code == 200
+    new_token = invite_flow.payloads[1]["invitation_id"]
+
+    assert invite_flow.accept(old_token).status_code == 200
+    assert invite_flow.accept(old_token).status_code == 200  # Idempotent retry.
+    assert invite_flow.leave().status_code == 204
+    repeat = invite_flow.send()
+    assert repeat.status_code == 409
+    assert repeat.json()["detail"]["code"] == ErrorCode.INVITE_ALREADY_SENT
+
+    assert invite_flow.accept(new_token).status_code == 200
+    assert invite_flow.leave().status_code == 204
+    assert invite_flow.send().status_code == 200
+
+
+def test_failed_acceptance_keeps_cooldown(client, db, invite_flow):
+    assert invite_flow.send().status_code == 200
+    token = invite_flow.payloads[0]["invitation_id"]
+    assert client.post("/lobbies", json={"name": "Other lobby"}, headers=invite_flow.guest_headers).status_code == 201
+
+    response = invite_flow.accept(token)
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == ErrorCode.LOBBY_SWITCH_CONFIRMATION_REQUIRED
+    assert db.get(LobbyInvitation, token).used_at is None
+    repeat = invite_flow.send()
+    assert repeat.status_code == 409
+    assert repeat.json()["detail"]["code"] == ErrorCode.INVITE_ALREADY_SENT
+
+    assert invite_flow.accept(token, confirmed=True).status_code == 200
+    assert invite_flow.leave().status_code == 204
+    assert invite_flow.send().status_code == 200
+
+
+def test_acceptance_preserves_sender_rate_limit(invite_flow):
+    from app.services.lobby_service import INVITE_RATE_LIMIT_MAX
+
+    for _ in range(INVITE_RATE_LIMIT_MAX):
+        assert invite_flow.send().status_code == 200
+        assert invite_flow.accept(invite_flow.payloads[-1]["invitation_id"]).status_code == 200
+        assert invite_flow.leave().status_code == 204
+
+    repeat = invite_flow.send()
+    assert repeat.status_code == 409
+    assert repeat.json()["detail"]["code"] == ErrorCode.INVITE_RATE_LIMIT_EXCEEDED
+
+
+def test_accepting_invitation_while_already_in_lobby_clears_cooldown(client, invite_flow):
+    assert invite_flow.send().status_code == 200
+    token = invite_flow.payloads[0]["invitation_id"]
+    join = client.post(f"/lobbies/{invite_flow.lobby_id}/join", headers=invite_flow.guest_headers)
+    assert join.status_code == 200
+    # An ordinary join does not consume the invitation or reset its cooldown.
+    assert invite_flow.leave().status_code == 204
+    repeat = invite_flow.send()
+    assert repeat.status_code == 409
+    assert repeat.json()["detail"]["code"] == ErrorCode.INVITE_ALREADY_SENT
+
+    assert client.post(f"/lobbies/{invite_flow.lobby_id}/join", headers=invite_flow.guest_headers).status_code == 200
+    assert invite_flow.accept(token).status_code == 200
+    assert invite_flow.leave().status_code == 204
+    assert invite_flow.send().status_code == 200

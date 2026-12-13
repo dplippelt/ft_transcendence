@@ -14,3 +14,10 @@
     @include profileInfo;
     grid-template-columns: max-content minmax(0, 1fr);
 }
+
+.friendship
+{
+	display: flex;
+	flex-direction: row;
+	column-gap: 1rem;
+}
