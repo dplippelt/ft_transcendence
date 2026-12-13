@@ -1,5 +1,5 @@
 import { useContext, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../contexts/AuthContext";
 import { ActiveGameContext } from "../contexts/ActiveGameContext";
@@ -22,6 +22,7 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
 {
     const { currentLobby: membership, switchToInvitedLobby, dismissLobbyInvite } = useLobbies();
     const navigate = useNavigate();
+    const location = useLocation();
     const hasActiveGame = useContext(ActiveGameContext);
     const [joining, setJoining] = useState(false);
     const [confirmation, setConfirmation] = useState<{
@@ -67,7 +68,10 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
             // Confirming closure of a local game is not consent to leave an
             // unknown server-side lobby. Let the server request that separately.
             await switchToInvitedLobby(String(invite.lobby_id), invite.invitation_id, confirmation?.leaveLobby ?? false);
-            navigate(`${RoutePath.mpLobby}/${invite.lobby_id}`);
+            // Switching from a lobby or game replaces it, so history never leads back to the old lobby.
+            const fromLobbyOrGame = location.pathname.startsWith(RoutePath.mpLobby)
+                || location.pathname.startsWith(RoutePath.game);
+            navigate(`${RoutePath.mpLobby}/${invite.lobby_id}`, { replace: fromLobbyOrGame });
         }
         catch (cause)
         {

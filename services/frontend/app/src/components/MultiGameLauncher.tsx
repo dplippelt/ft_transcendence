@@ -25,7 +25,7 @@ export default function MultiGameLauncher() {
             parseInt(DEFAULT_OPS_MASK, 2), 
             GameType.OnlineCoop, 
             startedMultiGame.gameSessionId
-        ));
+        ), { replace: true }); // the game takes the lobby's place in history
 
         clearStartedMultiGame();
 

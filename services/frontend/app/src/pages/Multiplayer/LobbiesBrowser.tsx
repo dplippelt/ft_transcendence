@@ -235,7 +235,7 @@ function Buttons()
 {
 	return (
 		<BottomButtons>
-			<BackButton to={RoutePath.multiplayer} />
+			<BackButton fallback={RoutePath.multiplayer} />
 		</BottomButtons>
 	);
 }
