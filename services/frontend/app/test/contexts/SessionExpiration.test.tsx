@@ -2,7 +2,7 @@ import { act, StrictMode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiRequest } from "../../src/api/http";
+import { apiRequest, invalidateSession } from "../../src/api/http";
 import { getWebSocketTicket } from "../../src/api/authApi";
 import { getLobbyGame } from "../../src/api/lobbyApi";
 import AuthProvider, { useAuth } from "../../src/contexts/AuthContext";
@@ -510,6 +510,78 @@ describe("Central session expiration", () =>
         expect(current.auth.status).toBe("unauthenticated");
         expect(path).toBe("/auth/google/callback");
         expect(cleanup).toHaveBeenCalledTimes(1);
+    });
+
+    it("clears the session in another connected tab after account deletion", async () =>
+    {
+        await render();
+        const requestsBeforeClose = fetchMock.mock.calls.length;
+        await act(async () => invalidateSession("session-a", "websocket"));
+        expect(current.auth.status).toBe("unauthenticated");
+        expect(path).toBe("/auth?mode=login");
+        expect(cleanup).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledTimes(requestsBeforeClose);
+    });
+
+    it("allows the initiating tab to finish normal deletion if the socket closes first", async () =>
+    {
+        await render();
+        let resolve!: (response: Response) => void;
+        fetchMock.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
+        let deletion!: Promise<void>;
+        await act(async () => { deletion = current.deleteAccount(); });
+        await act(async () => invalidateSession("session-a", "websocket"));
+        expect(current.auth.status).toBe("authenticated");
+        expect(cleanup).not.toHaveBeenCalled();
+
+        localStorage.setItem("accessToken", "newer-tab-token");
+        await act(async () =>
+        {
+            resolve(new Response(null, { status: 204 }));
+            await deletion;
+        });
+        expect(current.auth.status).toBe("unauthenticated");
+        expect(current.sessionExpired).toBe(false);
+        expect(localStorage.getItem("accessToken")).toBe("newer-tab-token");
+        expect(container.textContent).not.toContain(message);
+    });
+
+    it("expires the initiating tab if its deletion response is lost after terminal closure", async () =>
+    {
+        await render();
+        let reject!: (error: Error) => void;
+        fetchMock.mockReturnValueOnce(new Promise<Response>((_done, fail) => { reject = fail; }));
+        let deletion!: Promise<void>;
+        await act(async () => { deletion = current.deleteAccount(); });
+        await act(async () => invalidateSession("session-a", "websocket"));
+        await act(async () =>
+        {
+            reject(new Error("Response lost"));
+            await expect(deletion).rejects.toThrow("Response lost");
+        });
+        expect(current.auth.status).toBe("unauthenticated");
+        expect(cleanup).toHaveBeenCalledTimes(1);
+        expect(container.textContent).toContain(message);
+    });
+
+    it("does not let an old deletion response clear a newer login", async () =>
+    {
+        await render();
+        let resolve!: (response: Response) => void;
+        fetchMock.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
+        const deletion = current.deleteAccount().catch(error => error);
+        await act(async () => invalidateSession("session-a", "websocket"));
+
+        fetchMock.mockResolvedValueOnce(json({ access_token: "session-b", token_type: "bearer" }));
+        await act(async () => { await current.login({ email: "b@example.com", password: "password" }); });
+        await act(async () =>
+        {
+            resolve(new Response(null, { status: 204 }));
+            expect(await deletion).toBeInstanceOf(Error);
+        });
+        expect(current.auth.user).toEqual(nextUser);
+        expect(current.auth.accessToken).toBe("session-b");
+        expect(localStorage.getItem("accessToken")).toBe("session-b");
     });
 
     it("does not show an expiration notice for manual logout", async () =>

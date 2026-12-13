@@ -9,8 +9,9 @@ import {
 import type { ReactNode } from "react";
 
 import { useAuth } from "./AuthContext";
-import { ApiError, getWsUrl } from "../api/http";
+import { ApiError, getWsUrl, invalidateSession } from "../api/http";
 import { getWebSocketTicket } from "../api/authApi";
+import { WebSocketCloseCode } from "../game/network/utils";
 
 // The structure of a message received from the backend
 // Unknown instead of any -> force to check the type before using the value
@@ -121,7 +122,12 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
                 // reconnecting with the same access token.
                 if (error instanceof ApiError && (error.status === 401 || error.status === 403))
                 {
-                    console.warn("WebSocket authentication rejected");
+                    // apiRequest has already invalidated these expected
+                    // authentication failures. Keep diagnostics for other denials.
+                    const sessionInvalidated = (error.status === 401 && error.code === "INVALID_TOKEN") ||
+                        (error.status === 403 && error.code === "ACCOUNT_INACTIVE");
+                    if (!sessionInvalidated)
+                        console.warn("WebSocket authentication rejected");
                     return;
                 }
 
@@ -202,7 +208,13 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
 
                 socket = null;
 
-                if (event.code !== 1008) // WebSocket policy violated
+                if (event.code === WebSocketCloseCode.SESSION_INVALIDATED)
+                {
+                    invalidateSession(token, "websocket");
+                    return;
+                }
+
+                if (event.code !== WebSocketCloseCode.POLICY_VIOLATION) // WebSocket policy violated
                     scheduleReconnect(token);
             });
         }

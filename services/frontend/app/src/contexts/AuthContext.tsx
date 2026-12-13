@@ -106,11 +106,15 @@ export default function AuthProvider( { children } : {children: ReactNode} )
     // Only the most recent session attempt may update authentication state.
     const sessionGeneration = useRef(0);
 
-    const clearSession = useCallback((expired: boolean) => {
+    // The deletion response and terminal chat close can arrive in either order.
+    const pendingDeletion = useRef<{ generation: number; invalidated: boolean } | null>(null);
+    // Additional argument prevents account deletion in one tab from removing
+    // a newer authentication token stored by another tab.
+    const clearSession = useCallback((expired: boolean, preserveOtherToken = false) => {
         sessionGeneration.current++;
-        // Another tab may already have stored a newer token. And expired request
-        // from this tab must not erase that newer credential.
-        if (!expired || localStorage.getItem(ACCESS_TOKEN_KEY) === sessionToken.current)
+        // Expiration or account deletion in this tab must not erase a newer
+        // credential already stored by another tab.
+        if ((!expired && !preserveOtherToken) || localStorage.getItem(ACCESS_TOKEN_KEY) === sessionToken.current)
             localStorage.removeItem(ACCESS_TOKEN_KEY)
         sessionToken.current = null;
         setSessionExpired(expired);
@@ -125,10 +129,21 @@ export default function AuthProvider( { children } : {children: ReactNode} )
 
     useEffect(() =>
     {
-        const unsubscribe = subscribeSessionInvalidation(token =>
+        const unsubscribe = subscribeSessionInvalidation((token, source) =>
         {
-            if (sessionToken.current === token)
-                expireSession();
+            if (sessionToken.current !== token)
+                return;
+
+            const deletion = pendingDeletion.current;
+            if (source === "websocket" && deletion?.generation === sessionGeneration.current)
+            {
+                // The initiating tab should finish the normal deletion flow
+                // (cleanup and landing page) when its DELETE response arrives.
+                deletion.invalidated = true;
+                return;
+            }
+
+            expireSession();
         });
         return unsubscribe;
     }, [expireSession]);
@@ -355,9 +370,30 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         if (!accessToken || !user)
             throw new Error("No authenticated session");
 
-        await deleteAccountRequest(user.id, accessToken);
-        logout();
-    }, [accessToken, user, logout]);
+        const generation = getSessionGeneration(accessToken);
+        const deletion = { generation, invalidated: false };
+        pendingDeletion.current = deletion;
+        try
+        {
+            await deleteAccountRequest(user.id, accessToken);
+            requireCurrentSession(generation);
+            // Do not erase a newer token stored by another tab.
+            clearSession(false, true);
+        }
+        catch (error)
+        {
+            // If the server closed our socket but the DELETE response failed
+            // (e.g. a lost response), do not retain the invalid session.
+            if (deletion.invalidated && generation === sessionGeneration.current)
+                expireSession();
+            throw error;
+        }
+        finally
+        {
+            if (pendingDeletion.current === deletion)
+                pendingDeletion.current = null;
+        }
+    }, [accessToken, user, getSessionGeneration, requireCurrentSession, clearSession, expireSession]);
 
     const unlinkGoogle = useCallback(async () =>
     {
