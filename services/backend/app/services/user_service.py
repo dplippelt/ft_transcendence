@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ErrorCode, bad_request
+from app.core.websocket_manager import connection_manager
 from app.db.utils import commit_or_bad_request
 from app.models.auth_account import AuthAccount
 from app.models.two_factor_recovery_code import (
@@ -136,7 +137,7 @@ def hard_delete_user(db: Session, user_id: int) -> None:
 
 
 # Coordinate account deletion. Keep the API on soft deletion until game
-# sessions and active connections are integrated.
+# session cleanup and frontend integration are complete.
 def delete_account(db: Session, user: User) -> None:
     avatar_url = user.avatar_url
     user_id = user.id
@@ -159,6 +160,18 @@ def delete_account(db: Session, user: User) -> None:
     except Exception:
         db.rollback()
         raise
+
+    # The database transaction is committed. Revoke active chat sockets
+    # before notifying surviving users. Never do this on rollback.
+    connection_manager.invalidate_user_connections(user_id)
+
+    # TODO: Game-server owner: integrate permanent player removal here,
+    # before publishing the lobby departure. Reuse leave_lobby_game_session
+    # where appropriate (lobby_id is captured before deletion). Revoke
+    # join/resume authorization, remove player and physics/input state,
+    # close game sockets, preserve remaining players, and terminate sessions
+    # with no authorized players. Also handle disconnected/resumable players.
+    # Do not enable the hard-deletion endpoint until this is implemented.
 
     # The database transaction is committed. A filesystem failure cannot
     # undo it and must not prevent notifying surviving users.

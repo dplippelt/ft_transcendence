@@ -1,8 +1,10 @@
+import anyio
 from fastapi import APIRouter, WebSocket, status
 
 from app.api.dependencies import CompletedUser, CurrentUserIdWS, DbSession
 from app.core.exceptions import ErrorCode, not_found
 from app.core.websocket_manager import connection_manager
+from app.db.database import SessionLocal
 from app.schemas.chat import ChatMessageCreate, ChatMessageResponse
 from app.schemas.identifiers import ResourceId
 from app.services.chat_service import (
@@ -92,6 +94,15 @@ def mark_as_read(friend_id: ResourceId, current_user: CompletedUser, db: DbSessi
         )
 
 
+def _can_keep_chat_connection(user_id: int) -> bool:
+    # The ticket may have been redeemed just before account deletion. Check
+    # again after registration, in a fresh session, so deletion either sees
+    # the registered socket or this check observes the committed deletion.
+    with SessionLocal() as db:
+        user = get_active_user_by_id(db, user_id)
+        return user is not None and user.username is not None
+
+
 @router.websocket("/ws")
 async def chat_websocket(websocket: WebSocket, current_user_id: CurrentUserIdWS):
     await connection_manager.connect(current_user_id, websocket)
@@ -101,6 +112,11 @@ async def chat_websocket(websocket: WebSocket, current_user_id: CurrentUserIdWS)
     # loop exits (clean disconnect, unexpected frame, cancellation, etc.) --
     # not just on WebSocketDisconnect.
     try:
+        # Run synchronous code from async code
+        if not await anyio.to_thread.run_sync(_can_keep_chat_connection, current_user_id):
+            await connection_manager.close_user_connections(current_user_id)
+            return
+
         while True:
             message = await websocket.receive()
 

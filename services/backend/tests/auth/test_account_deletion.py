@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import Mock
 
 import pyotp
 import pytest
@@ -7,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.api.v1 import users
 from app.core.security import create_two_factor_challenge_token
+from app.core.websocket_manager import connection_manager
 from app.models.auth_account import AuthAccount
 from app.models.google_oauth_flow import GoogleOAuthFlow
 from app.models.two_factor_recovery_code import TwoFactorRecoveryCode
@@ -144,6 +146,8 @@ def test_hard_delete_rolls_back_before_removing_avatar(db, user, monkeypatch, tm
     def fail_commit():
         raise IntegrityError("DELETE FROM users", {}, Exception("constraint failure"))
 
+    invalidate = Mock()
+    monkeypatch.setattr(connection_manager, "invalidate_user_connections", invalidate)
     monkeypatch.setattr(db, "commit", fail_commit)
     with pytest.raises(HTTPException) as exc:
         delete_account(db, user)
@@ -152,6 +156,7 @@ def test_hard_delete_rolls_back_before_removing_avatar(db, user, monkeypatch, tm
     assert db.get(User, user_id) is not None
     assert db.query(AuthAccount).filter_by(user_id=user_id).count() == 1
     assert avatar.exists()
+    invalidate.assert_not_called()
 
 
 def test_avatar_cleanup_failure_does_not_undo_account_deletion(db, user, monkeypatch, caplog):

@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+import anyio
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
@@ -10,8 +11,13 @@ from app.api import dependencies
 from app.api.v1 import chat
 from app.core.security import decode_token
 from app.core.settings import get_settings
-from app.core.websocket_manager import connection_manager
+from app.core.websocket_manager import (
+    SESSION_INVALIDATED_CLOSE_CODE,
+    connection_manager,
+)
+from app.models.user import User
 from app.models.websocket_ticket import WebSocketTicket
+from app.services.user_service import delete_account
 
 
 @pytest.fixture()
@@ -21,11 +27,9 @@ def ws_client(app, db, monkeypatch):
 
     # WS authentication deliberately opens its own short-lived session,
     # rather than using get_db. Give it the test database, not the real DB.
-    monkeypatch.setattr(
-        dependencies,
-        "SessionLocal",
-        sessionmaker(bind=db.get_bind()),
-    )
+    session_factory = sessionmaker(bind=db.get_bind())
+    monkeypatch.setattr(dependencies, "SessionLocal", session_factory)
+    monkeypatch.setattr(chat, "SessionLocal", session_factory)
     connection_manager.active_connections.clear()
 
     with TestClient(app) as client:
@@ -184,3 +188,64 @@ def test_missing_origin_does_not_consume_ticket(ws_client, user, auth_headers):
     assert exc.value.code == 1008
     with _connect(ws_client, ticket):
         assert user.id in connection_manager.active_connections
+
+
+def test_hard_deletion_closes_all_chat_tabs(ws_client, app, db, user, auth_headers, make_user, make_auth_headers):
+    user_id = user.id
+    other = make_user()
+    other_id = other.id
+    first_ticket = _get_ticket(ws_client, auth_headers)
+    second_ticket = _get_ticket(ws_client, auth_headers)
+    unused_ticket = _get_ticket(ws_client, auth_headers)
+    other_ticket = _get_ticket(ws_client, make_auth_headers(other))
+
+    # Exercise the new service from a synchronous request worker, without
+    # enabling hard deletion at the production endpoint ahead of game cleanup.
+    @app.delete("/test-delete-account", status_code=204)
+    def delete_test_account():
+        delete_account(db, user)
+        # Deliver an unrelated notification via the normal worker-thread bridge.
+        assert connection_manager.notify(other_id, {"type": "test"})
+
+    with (
+        _connect(ws_client, first_ticket) as first,
+        _connect(ws_client, second_ticket) as second,
+        _connect(ws_client, other_ticket) as surviving,
+    ):
+        assert ws_client.delete("/test-delete-account").status_code == 204
+        for socket in (first, second):
+            with pytest.raises(WebSocketDisconnect) as exc:
+                socket.receive_json()
+            assert exc.value.code == SESSION_INVALIDATED_CLOSE_CODE
+
+        assert user_id not in connection_manager.active_connections
+        assert connection_manager.is_online(other_id)
+        # Prove the surviving connection is still able to receive messages.
+        assert surviving.receive_json() == {"type": "test"}
+
+    assert db.get(User, user_id) is None
+    assert ws_client.post("/auth/ws-ticket", headers=auth_headers).status_code == 401
+    with pytest.raises(WebSocketDisconnect), _connect(ws_client, unused_ticket):
+        pass
+
+
+def test_chat_connection_rechecks_account_after_ticket_redemption(ws_client, db, user, auth_headers, monkeypatch):
+    user_id = user.id
+    ticket = _get_ticket(ws_client, auth_headers)
+    original_connect = connection_manager.connect
+
+    async def connect_after_deletion(connecting_user_id, websocket):
+        # The dependency has already redeemed the ticket, but the socket
+        # has not yet been registered. Simulate deletion in that gap.
+        await anyio.to_thread.run_sync(delete_account, db, user)
+        await original_connect(connecting_user_id, websocket)
+
+    monkeypatch.setattr(connection_manager, "connect", connect_after_deletion)
+
+    with _connect(ws_client, ticket) as socket:
+        with pytest.raises(WebSocketDisconnect) as exc:
+            socket.receive_json()
+        assert exc.value.code == SESSION_INVALIDATED_CLOSE_CODE
+
+    assert user_id not in connection_manager.active_connections
+    assert db.get(User, user_id) is None
