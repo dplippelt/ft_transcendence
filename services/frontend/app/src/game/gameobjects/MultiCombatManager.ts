@@ -249,7 +249,7 @@ export default class MultiCombatManager implements ICombatView {
   }
 
   enableDraw() {
-    this.events.emit(CombatEvents.COMPLETEFILLHAND);
+    EventBus.emit(CombatEvent.completeFillHand);
   }
 
   sendInitPlayerHP() {
