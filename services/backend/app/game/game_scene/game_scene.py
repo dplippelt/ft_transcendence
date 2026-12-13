@@ -4,7 +4,7 @@ from random import getrandbits
 from typing import ClassVar
 
 from app.game.dungeon.dungeon import Dungeon
-from app.game.dungeon.dungeon_models import DungeonConfig
+from app.game.dungeon.dungeon_models import DungeonConfig, Room
 from app.game.game_scene.physics_world import Body, Box, CollisionData, PhysicsWorld
 from app.game.math_utils.bounding_box import Bound2D
 from app.game.math_utils.vector2 import Vector2
@@ -32,6 +32,24 @@ class EntityState(IntEnum):
     DEAD = auto()
     GHOST = auto()
 
+class FiniteStateType(IntEnum):
+    IDLE = auto()
+    WANDER = auto()
+    CHASE = auto()
+    COMBAT = auto()
+    RECALL = auto()
+    DEAD = auto()
+
+@dataclass
+class Blackboard:
+    min_wait_time: float
+    max_wait_time: float
+    search_radius: float
+    chase_radius: float
+    stopping_distance: float
+    room: Room
+    wait_time: float = field(init=False, default=0.0)
+    target: Vector2 | Body | None = field(init=False, default=None)
 
 @dataclass
 class Entity:
@@ -40,6 +58,8 @@ class Entity:
     body: Body
     speed: float
     state: EntityState = field(init=False, default=EntityState.ALIVE)
+    fsm_state: FiniteStateType = field(init=False, default=FiniteStateType.IDLE)
+    blackboard: Blackboard | None = field(default=None)
     combat_entity_id: int = field(init=False, default=-1)
     _counter: ClassVar[int] = 0
 
@@ -113,6 +133,20 @@ class GameScene:
         dy = int(direction & Direction.DOWN != 0) - int(direction & Direction.UP != 0)
 
         self.player_inputs[player_id] = Vector2(dx, dy)
+
+    def combat_start(self, player_id: int, enemy_id: int):
+        player = self.entities.get(player_id)
+        if player is None or player.type != EntityType.PLAYER or player.state != EntityState.ALIVE:
+            return
+
+        enemy = self.entities.get(enemy_id)
+        if enemy is None or enemy.type != EntityType.ENEMY or enemy.state != EntityState.ALIVE:
+            return
+
+        player.combat_entity_id = enemy.id
+        enemy.combat_entity_id = player.id
+        player.state = EntityState.IN_COMBAT
+        enemy.state = EntityState.IN_COMBAT
 
     def combat_over(self, player_id: int, has_won: bool) -> None:
         player = self.entities.get(player_id)
@@ -231,15 +265,26 @@ class GameScene:
 
     def __spawn_enemies(self) -> None:
         spawn_points: list[Vector2] = self.dungeon.get_enemy_spawn_points()
-
         hit_box = Box(min=Vector2(.20, .65), max=Vector2(.80, .90))
         for point in spawn_points:
+            room = self.dungeon.position_to_room(point)
+            if room is None:
+                continue
+
             hit_box_clone = hit_box.clone()
             hit_box_clone.move(point)
             enemy = Entity(
-                EntityType.ENEMY,
-                Body(is_static=False, position=point.clone(), box=hit_box_clone),
-                ENEMY_SPEED
+                type=EntityType.ENEMY,
+                body=Body(is_static=False, position=point.clone(), box=hit_box_clone),
+                speed=ENEMY_SPEED,
+                blackboard=Blackboard(
+                    min_wait_time=2.0,
+                    max_wait_time=5.0,
+                    search_radius=3.0,
+                    chase_radius=4.0,
+                    stopping_distance=0.25,
+                    room=room
+                )
             )
             self.entities[enemy.id] = enemy
             self.physics_world.add_body(enemy.body)
