@@ -9,7 +9,8 @@ from app.schemas.game import GameSnapshot
 
 CLIENT_TIMEOUT = 10.0
 EMPTY_SESSION = 0
-SEND_TIMEOUT = 0.1
+SEND_TIMEOUT = 5.0 # only to detect a dead connection: a slow client no longer blocks the game loop
+CLOSE_TIMEOUT = 1.0
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +21,8 @@ class Connection:
         self.websocket: WebSocket = websocket
         self.last_seen: float = last_seen
         self.failed: bool = False
-        self._latest: dict[str, Any] | None = None
+        self._latest_data: dict[str, Any] | None = None
+        self._close_request: tuple[int, str] | None = None
         self._ready: asyncio.Event = asyncio.Event()
         self._sender: asyncio.Task[None] = asyncio.create_task(self._send_loop())
 
@@ -31,23 +33,33 @@ class Connection:
         self.last_seen = monotonic()
 
     def push_snapshot(self, snapshot: GameSnapshot) -> None:
-        self._latest = snapshot.model_dump(mode="json")
+        if self._close_request is not None:
+            return
+        self._latest_data = snapshot.model_dump(mode="json")
+        self._ready.set()
+
+    def request_close(self, code: int, reason: str) -> None:
+        if self._close_request is None:
+            self._close_request = (code, reason)
         self._ready.set()
 
     async def _send_loop(self) -> None:
         try:
-            while True:
+            while self._close_request is None:
                 await self._ready.wait()
                 self._ready.clear()
-                data, self._latest = self._latest, None
-                if data is None:
-                    continue
-                await asyncio.wait_for(self.websocket.send_json(data), timeout=SEND_TIMEOUT)
-        except asyncio.CancelledError:
-            raise
+                data, self._latest_data = self._latest_data, None
+                if data is not None and self._close_request is None:
+                    await asyncio.wait_for(self.websocket.send_json(data), timeout=SEND_TIMEOUT)
         except Exception:
             logger.exception(f"Failed to send snapshot to {self.user_id}")
             self.failed = True
+            self._close_request = (status.WS_1013_TRY_AGAIN_LATER, "server send failed")
+        code, reason = self._close_request
+        try:
+            await asyncio.wait_for(self.websocket.close(code=code, reason=reason), timeout=CLOSE_TIMEOUT)
+        except Exception:
+            logger.exception(f"Failed to close websocket from {self.user_id}")
 
     def stop(self) -> None:
         self._sender.cancel()
@@ -72,16 +84,10 @@ class SessionConnectionManager:
             return False
 
         self.connections[user_id] = Connection(user_id, websocket, monotonic())
-        if previous is None:
-            return True
 
-        previous.stop()
-        try:
-            await previous.websocket.close(
-                code=status.WS_1000_NORMAL_CLOSURE, reason="new connection is made"
-            )
-        except Exception:
-            logger.exception(f"Failed to close previous websocket from {user_id}")
+        if previous is not None:
+            previous.request_close(status.WS_1000_NORMAL_CLOSURE, "new connection is made")
+
         return True
 
     def remove_connection(self, user_id: int, websocket: WebSocket) -> None:
@@ -90,7 +96,7 @@ class SessionConnectionManager:
         self.connections[user_id].stop()
         del self.connections[user_id]
 
-    async def close_connection(
+    def close_connection(
         self, user_id: int, websocket: WebSocket | None = None, code: int = status.WS_1013_TRY_AGAIN_LATER, reason: str = "connection time out"
     ) -> None:
         connection = self.connections.get(user_id)
@@ -101,23 +107,13 @@ class SessionConnectionManager:
             return
 
         # Remove first: while close() is awaited, the connection must no longer look connected
-        self.connections[user_id].stop()
         del self.connections[user_id]
 
-        try:
-            await connection.websocket.close(
-                code=code, reason=reason
-            )
-        except Exception:
-            logger.exception(f"Failed to close websocket from {user_id}")
+        connection.request_close(code, reason)
 
-    async def drop_connections(self, reason: str) -> None:
+    def drop_connections(self, reason: str) -> None:
         for connection in self.connections.values():
-            connection.stop()
-            try:
-                await connection.websocket.close(code=status.WS_1000_NORMAL_CLOSURE, reason=reason)
-            except Exception:
-                logger.exception(f"Failed to drop websocket from {connection.user_id}")
+            connection.request_close(status.WS_1000_NORMAL_CLOSURE, reason)
 
         self.connections.clear()
 
@@ -137,12 +133,12 @@ class SessionConnectionManager:
             return
         self.connections[user_id].update_last_seen()
 
-    async def time_out_inactive_users(self) -> list[int]:
+    def time_out_inactive_users(self) -> list[int]:
         timed_out_users = []
         user_ids = list(self.connections.keys())
         for user_id in user_ids:
             if self.connections[user_id].is_timed_out():
-                await self.close_connection(user_id)
+                self.close_connection(user_id)
                 timed_out_users.append(user_id)
 
         return timed_out_users
