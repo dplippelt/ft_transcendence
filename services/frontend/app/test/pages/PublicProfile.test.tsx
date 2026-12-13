@@ -401,4 +401,20 @@ describe("PublicProfile", () =>
 
         expect(container.textContent).toContain("Send new_bob a friend request?");
     });
+
+    it("does not show the renamed player's profile when visiting their old username", async () =>
+    {
+        await render("/profile/bob");
+        await act(async () => { button("Add friend").click(); });
+        mockProfile({ ...player, username: "new_bob" });
+        await receiveProfileChange(2);
+        expect(container.textContent).toContain("Send new_bob a friend request?");
+
+        // Someone else may have claimed "bob": wait for that lookup instead of showing new_bob
+        mocks.getUserProfileByUsername.mockReturnValueOnce(new Promise<PublicUser>(() => {}));
+        await act(async () => { navigate("/profile/bob"); });
+
+        expect(container.textContent).toContain("Loading profile...");
+        expect(container.textContent).not.toContain("friend request?");
+    });
 });

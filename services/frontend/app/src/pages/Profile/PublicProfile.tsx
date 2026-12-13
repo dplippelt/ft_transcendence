@@ -24,8 +24,8 @@ import RemoveFriendPopup from "../Friends/RemoveFriendPopup";
 interface IProfileResult
 {
     username: string;
-    // The URL username this result was fetched for. Differs from username right after a rename,
-    // until the router has caught up with the redirect to the new name.
+    // The URL username this result was fetched for. Differs from username only during a rename,
+    // until the router has caught up with the redirect to the new name (then it's reset to username).
     requestedUsername: string;
     viewerID: number;
     user?: PublicUser;
@@ -207,7 +207,18 @@ export default function PublicProfile()
         return <Navigate to={RoutePath.profile} replace />;
 
     const matchesURL = ( name: string ) => name.toLowerCase() === username.toLowerCase();
-    const profileResult = validUsername && result && ( matchesURL(result.username) || matchesURL(result.requestedUsername) ) && result.viewerID === currentUser.id ? result : null;
+
+    // The router has caught up with a rename redirect: stop accepting the old name, so that it
+    // can't show this user's profile (or keep their popup) if the old name is visited again
+    if ( result && result.requestedUsername !== result.username && matchesURL(result.username) )
+        setResult({ ...result, requestedUsername: result.username });
+
+    const resultMatchesPage = validUsername
+                                && result
+                                && ( matchesURL(result.username) || matchesURL(result.requestedUsername) )
+                                && result.viewerID === currentUser.id;
+
+    const profileResult = resultMatchesPage ? result : null;
 
     return (
         <>
