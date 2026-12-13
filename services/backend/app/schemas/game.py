@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.game.math_utils.bounding_box import Bound2D
 from app.schemas import combat
 
 
@@ -20,7 +21,7 @@ class ActionType(IntEnum):
     DRAW_CARD = auto()
     PLAY_CARDS = auto()
     LEAVE = auto()
-    DEBUG_START_COMBAT = 99 # TODO: remove when combats start from enemy collisions
+    DEBUG_START_COMBAT = 99  # TODO: remove when combats start from enemy collisions
 
 
 class Direction(IntFlag):
@@ -63,8 +64,8 @@ class PlayerAction(BaseModel):
 
 
 class Entity(BaseModel):
-    x: int
-    y: int
+    x: float
+    y: float
 
 
 class Player(Entity):
@@ -80,14 +81,26 @@ class Enemy(Entity):
     fsm_state: EnemyFSMState
 
 
+class DungeonConfigState(BaseModel):
+    room_count: Bound2D
+    room_width: Bound2D
+    room_height: Bound2D
+    door_count: Bound2D
+
+
+class GameSceneState(BaseModel):
+    dungeon_seed: int
+    dungeon_config: DungeonConfigState
+    enemies: list[Enemy]
+
+
 class GameSnapshot(BaseModel):
     type: Literal["game.snapshot"]
     game_id: str
     ticks_per_second: int
     tick_id: int
     state: GameState
-    dungeon_seed: int
     user_player_id: int
     players: list[Player]
-    enemies: list[Enemy]
+    game_scene: GameSceneState
     combat: list[combat.CombatState]
