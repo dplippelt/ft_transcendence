@@ -44,6 +44,7 @@ import {
 } from "../../utils/errors";
 
 import { useCurrentUser, } from "../../contexts/AuthContext";
+import { useOperators } from "../../contexts/OperatorContext";
 
 interface IHostButtons
 {
@@ -173,6 +174,7 @@ function StartGameButton({ lobbyID }: ILobbyWindow)
     const numPlayers = lobbies[lobbyID] ?.members.length ?? 0;
     const [startPending, setStartPending] = useState(false);
     const startDisabled = numPlayers !== 2 || startPending;
+    const { operators } = useOperators();
 
 
 	async function onStartGame()
@@ -183,7 +185,7 @@ function StartGameButton({ lobbyID }: ILobbyWindow)
         setStartPending(true);
         try
         {
-            await lobbyStartGame(lobbyID);
+            await lobbyStartGame(lobbyID, operators);
         }
         catch (error)
         {

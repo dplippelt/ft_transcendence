@@ -1,9 +1,6 @@
 from collections import deque
 from uuid import uuid4
 
-from app.game.combat.card_deck import Operator
-
-# Keep a finished combat in the snapshot for a while, so the client sees combat_end.
 from app.game.combat.combat_manager import TICKS_PER_SECOND, CombatManager, EnemyLevel
 from app.game.game_scene.game_scene import GameScene
 from app.schemas.combat import CombatPlayerStatus, CombatResult
@@ -17,11 +14,11 @@ from app.schemas.game import (
     PlayerState,
 )
 
-FINISHED_COMBAT_TICKS = 1 * TICKS_PER_SECOND
+FINISHED_COMBAT_TICKS = 1 * TICKS_PER_SECOND # Keep a finished combat in the snapshot for a while, so the client sees combat_end.
 
 
 class GameSimulation:
-    def __init__(self, game_id: str):
+    def __init__(self, game_id: str, ops_mask: int | None = None):
         self.game_id: str = game_id
         self.tick_id: int = 0
         self.game_state: GameState = GameState.PAUSED
@@ -32,6 +29,7 @@ class GameSimulation:
 
         self.combats: dict[int, CombatManager] = {}  # key: user_id
         self._combat_finished_at: dict[int, int] = {}
+        self.ops_mask: int | None = ops_mask
 
     def tick(self, delta_time: float) -> None:
         self.tick_id += 1
@@ -79,10 +77,8 @@ class GameSimulation:
             player_id=player.player_id,
             enemy_id=enemy_id,
             player=CombatPlayerStatus(hp=player.hp, max_hp=player.hp, mp=player.mp),
-            enemy=EnemyLevel.EASY.value,  # TODO should be from the enemy's level
-            operators=list(
-                Operator
-            ),  # TODO should be the operators chosen in the lobby(ops mask)
+            enemy=EnemyLevel.EASY.value, #TODO should be from the enemy's level
+            ops_mask=self.ops_mask
         )
         combat.start(self.tick_id)
         self.combats[user_id] = combat
