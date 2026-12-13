@@ -3,7 +3,7 @@ import random
 from functools import reduce
 from typing import NamedTuple
 
-from .vector2 import Vector2
+from .vector2 import Vector2Int
 
 
 class Weight(NamedTuple):
@@ -19,8 +19,8 @@ def randomf(min: int, max: int) -> int:
     return min + math.floor(__random() * (max - min))
 
 
-def random_point(min: Vector2, max: Vector2) -> Vector2:
-    return Vector2(randomf(min.x, max.x), randomf(min.y, max.y))
+def random_point(min: Vector2Int, max: Vector2Int) -> Vector2Int:
+    return Vector2Int(randomf(min.x, max.x), randomf(min.y, max.y))
 
 
 # source: https://blog.bruce-hill.com/a-faster-weighted-random-choice
@@ -29,8 +29,6 @@ def weighted_random(weights: list[Weight]) -> Weight:
         lambda sum, curr: sum + curr.weight, weights, 0
     )
 
-    print("\n".join([str(w) for w in weights]))
-    print()
     for element in weights:
         remaining -= element.weight
         if remaining < 0:
