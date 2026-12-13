@@ -21,7 +21,6 @@ class EntityState(IntEnum):
     ALIVE = auto()
     IN_COMBAT = auto()
     DEAD = auto()
-    GHOST = auto()
 
 
 class FiniteStateType(IntEnum):

@@ -178,7 +178,7 @@ class GameScene:
     def _get_enemy_states(self) -> list[Enemy]:
         enemies: list[Enemy] = []
         for entity in self.entities.values():
-            if entity.type != EntityType.ENEMY or entity.state != EntityState.ALIVE:
+            if entity.type != EntityType.ENEMY or entity.state == EntityState.DEAD:
                 continue
 
             enemies.append(
