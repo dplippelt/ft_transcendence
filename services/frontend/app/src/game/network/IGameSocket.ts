@@ -79,7 +79,6 @@ export interface SnapshotEnemy {
   enemy_id: number;
   x: number;
   y: number;
-  fsm_state: number;
 }
 
 interface DungeonConfigState {

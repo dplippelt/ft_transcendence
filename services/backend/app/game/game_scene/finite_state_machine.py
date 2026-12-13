@@ -61,8 +61,9 @@ class FiniteStateMachine:
 
     def update(self, dt: float) -> None:
         if (
-            self.entity.state & EntityState.DEAD
-        ) or self.entity.fsm_state == FiniteStateType.DEAD:
+            self.entity.state == EntityState.DEAD
+            or self.entity.fsm_state == FiniteStateType.DEAD
+        ):
             self.change_state(FiniteStateType.DEAD)
             return
 

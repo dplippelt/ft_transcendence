@@ -81,10 +81,6 @@ class ChaseState(FiniteState):
         blackboard.target = players[0].body if len(players) > 0 else None
 
     @override
-    def exit(self, entity: Entity, blackboard: Blackboard, world: WorldContext) -> None:
-        blackboard.target = None
-
-    @override
     def update(
         self, entity: Entity, blackboard: Blackboard, world: WorldContext, dt: float
     ) -> FiniteStateType | None:

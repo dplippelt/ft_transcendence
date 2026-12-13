@@ -46,7 +46,6 @@ class GameSimulation:
             self._apply_action(user_id, player_action.action)
             player.sequence = player_action.sequence
 
-        # 2. TODO (Jose: movement, enemies, collisions -> start combats)
         self.game_scene.update(delta_time)
         self._game_player_update()
 
