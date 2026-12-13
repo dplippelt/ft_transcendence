@@ -74,6 +74,17 @@ class GameScene:
             else None,
         )
 
+    def remove_player(self, player_id: int) -> None:
+        player = self.entities.get(player_id)
+        if player is None or player.type != EntityType.PLAYER:
+            return
+
+        if player.state == EntityState.IN_COMBAT:
+            self.combat_over(player_id, False)
+        else:
+            player.state = EntityState.DEAD
+            self.physics_world.remove_body(player.body)
+
     def set_player_input(self, player_id: int, direction: Direction) -> None:
         player_entity = self.entities.get(player_id)
         if player_entity is None or player_entity.type != EntityType.PLAYER:

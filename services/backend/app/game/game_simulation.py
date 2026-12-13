@@ -161,10 +161,13 @@ class GameSimulation:
         self.players[user_id].state &= ~PlayerState.CONNECTED
 
     def remove_player(self, user_id: int) -> None:
-        self.players.pop(user_id, None)
+        player = self.players.pop(user_id, None)
         self.player_actions.pop(user_id, None)
         self.combats.pop(user_id, None)
         self._combat_finished_at.pop(user_id, None)
+
+        if player is not None:
+            self.game_scene.remove_player(player.player_id)
 
     def enqueue_player_action(self, user_id: int, player_action: PlayerAction):
         assert user_id in self.players, f"user {user_id} not listed"
