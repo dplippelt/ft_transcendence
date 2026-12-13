@@ -1,14 +1,11 @@
 from abc import ABC, abstractmethod
 
-from app.game.dungeon.dungeon import Dungeon
-from app.game.game_scene.game_scene import (
+from app.game.game_scene.game_models import (
     Blackboard,
     Entity,
     EntityState,
     FiniteStateType,
-    GameScene,
 )
-from app.game.game_scene.physics_world import PhysicsWorld
 from app.game.game_scene.world_context import WorldContext
 
 
@@ -34,9 +31,7 @@ class FiniteStateMachine:
         self,
         entity: Entity,
         states: dict[FiniteStateType, FiniteState],
-        game_scene: GameScene,
-        physics_world: PhysicsWorld,
-        dungeon: Dungeon,
+        world_context: WorldContext,
     ):
         if entity.blackboard is None:
             raise TypeError(
@@ -45,9 +40,7 @@ class FiniteStateMachine:
 
         self.entity: Entity = entity
         self.blackboard: Blackboard = entity.blackboard
-        self.world_context: WorldContext = WorldContext(
-            game_scene, physics_world, dungeon
-        )
+        self.world_context: WorldContext = world_context
         self.states: dict[FiniteStateType, FiniteState] = states
 
         self.states[entity.fsm_state].enter(

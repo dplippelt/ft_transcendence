@@ -2,7 +2,7 @@ import random
 from typing import override
 
 from app.game.game_scene.finite_state_machine import FiniteState
-from app.game.game_scene.game_scene import (
+from app.game.game_scene.game_models import (
     Blackboard,
     Entity,
     EntityState,
@@ -32,7 +32,7 @@ class IdleState(FiniteState):
     def update(
         self, entity: Entity, blackboard: Blackboard, world: WorldContext, dt: float
     ) -> FiniteStateType | None:
-        if world.has_nearby_players(entity, blackboard.search_radius):
+        if world.has_nearby_players(entity, blackboard.room, blackboard.search_radius):
             return FiniteStateType.CHASE
 
         blackboard.wait_time -= dt
@@ -58,7 +58,7 @@ class WanderState(FiniteState):
     def update(
         self, entity: Entity, blackboard: Blackboard, world: WorldContext, dt: float
     ) -> FiniteStateType | None:
-        if world.has_nearby_players(entity, blackboard.search_radius):
+        if world.has_nearby_players(entity, blackboard.room, blackboard.search_radius):
             return FiniteStateType.CHASE
 
         if world.move_towards(
@@ -75,7 +75,9 @@ class ChaseState(FiniteState):
     def enter(
         self, entity: Entity, blackboard: Blackboard, world: WorldContext
     ) -> None:
-        players = world.get_nearby_players(entity, blackboard.search_radius)
+        players = world.get_nearby_players(
+            entity, blackboard.room, blackboard.search_radius
+        )
         blackboard.target = players[0].body if len(players) > 0 else None
 
     @override
@@ -168,7 +170,6 @@ class CombatState(FiniteState):
 class DeadState(FiniteState):
     key = FiniteStateType.DEAD
 
-    # TODO: Call clean-up logic here?
     @override
     def enter(
         self, entity: Entity, blackboard: Blackboard, world: WorldContext
