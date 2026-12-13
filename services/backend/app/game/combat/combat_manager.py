@@ -44,7 +44,7 @@ class CombatConfig:
     player_turn_ticks: int = 30 * TICKS_PER_SECOND
     enemy_turn_ticks: int = 1 * TICKS_PER_SECOND
     redraw_cost: int = 1
-    max_events: int = 32 # Events kept in the state; must cover what can happen between two snapshots.
+    max_events: int = 4 # Events kept in the state; must cover what can happen between two snapshots.
     max_deal_attempts: int = 100
     deck: CardDeckConfig = DEFAULT_DECK_CONFIG
 

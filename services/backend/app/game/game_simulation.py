@@ -209,5 +209,5 @@ class GameSimulation:
             user_player_id=self.players[user_id].player_id,
             players=list(self.players.values()),
             enemies=self.enemies,
-            combat=[combat.get_state() for combat in self.combats.values()],
+            combat=[self.combats[user_id].get_state()] if user_id in self.combats else []
         )
