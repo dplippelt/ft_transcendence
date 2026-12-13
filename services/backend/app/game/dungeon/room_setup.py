@@ -105,6 +105,7 @@ class RoomSetup:
     def __pick_exit(self, entrance: RoomNode, map: Map) -> RoomNode:
         map.room_graph.reset_nodes()
         entrance.visited = True
+        entrance.score = 0
 
         max_depth: float = 1
         max_size: float = 1
