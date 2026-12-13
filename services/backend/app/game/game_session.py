@@ -37,11 +37,12 @@ class GameSession:
         self,
         id: str,
         allowed_user_list: set[int] | None = None,
+        ops_mask: int | None = None,
     ):
         self.id: str = id
         self.connection_manager: SessionConnectionManager = SessionConnectionManager()
         self.allowed_user_list: set[int] | None = allowed_user_list
-        self.game: GameSimulation = GameSimulation(self.id)
+        self.game: GameSimulation = GameSimulation(self.id, ops_mask)
         self.state: SessionState = SessionState.INITIALIZE
         self.task: asyncio.Task[None] | None = None
         self.lock: asyncio.Lock = asyncio.Lock()

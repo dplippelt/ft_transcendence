@@ -3,7 +3,6 @@ import random
 import pytest
 
 from app.game.combat import executor
-from app.game.combat.card import Operator
 from app.game.combat.combat_manager import CombatConfig, CombatManager, EnemyLevel
 from app.schemas.combat import (
     CombatAction,
@@ -18,7 +17,7 @@ from app.schemas.combat import (
 
 START = 100
 CONFIG = CombatConfig()
-OPERATORS = list(Operator)
+OPERATOR_MASK = 0b11111
 NORMAL = EnemyLevel.NORMAL.value
 
 
@@ -38,7 +37,7 @@ def make_combat(
         enemy_id=3,
         player=CombatPlayerStatus(hp=hp, max_hp=hp, mp=mp),
         enemy=enemy,
-        operators=OPERATORS,
+        ops_mask=OPERATOR_MASK,
         config=config,
     )
     combat.start(START)
@@ -70,7 +69,7 @@ def test_state_before_start_is_an_error():
         enemy_id=3,
         player=CombatPlayerStatus(hp=10, max_hp=10, mp=5),
         enemy=NORMAL,
-        operators=OPERATORS,
+        ops_mask=OPERATOR_MASK,
     )
     assert not combat.is_started()
     with pytest.raises(RuntimeError):
@@ -283,7 +282,7 @@ def test_returned_state_does_not_change_afterwards():
 
 def test_templates_are_not_modified():
     player = CombatPlayerStatus(hp=10, max_hp=10, mp=5)
-    combat = CombatManager("c1", 7, 3, player, EnemyLevel.EASY.value, OPERATORS)
+    combat = CombatManager("c1", 7, 3, player, EnemyLevel.EASY.value, OPERATOR_MASK)
     combat.start(START)
     card_ids = find_formula(combat, hit=True)
     assert card_ids is not None

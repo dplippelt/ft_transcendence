@@ -44,6 +44,7 @@ import {
 } from "../../utils/errors";
 
 import { useCurrentUser, } from "../../contexts/AuthContext";
+import { useOperators } from "../../contexts/OperatorContext";
 
 interface IHostButtons
 {
@@ -60,7 +61,7 @@ interface IGuestButtons
 
 interface IPlayer
 {
-	userID?: number;
+  profileName?: string | null;
 	username: string;
 	avatar: string;
 	alt: string;
@@ -76,7 +77,7 @@ interface ILobbyWindow
 	lobbyID: string;
 }
 
-function Player( { userID, username, avatar, alt }: IPlayer,)
+function Player( { profileName, username, avatar, alt }: IPlayer,)
 {
 	const isMobile = useIsMobile(480);
 
@@ -93,8 +94,8 @@ function Player( { userID, username, avatar, alt }: IPlayer,)
 		</div>
 	</>;
 
-	if ( userID )
-		return <Link to={`${RoutePath.profile}/${userID}`} className={`${styles.player} ${styles.playerLink}`}>{playerInfo}</Link>;
+	if ( profileName )
+		return <Link to={`${RoutePath.profile}/${profileName}`} className={`${styles.player} ${styles.playerLink}`}>{playerInfo}</Link>;
 
 	return <div className={styles.player}>{playerInfo}</div>;
 }
@@ -130,14 +131,14 @@ function Players({ lobbyID }: IPlayers,)
 	return (
 		<div className={styles.players}>
 			<Player
-				userID={host?.user.id}
+				profileName={host?.user.username}
 				username={ username(host, "Host",) }
 				avatar={ host?.user.avatar_url ?? noAvatar }
 				alt="Host avatar"
 			/>
 
 			<Player
-				userID={secondPlayer?.user.id}
+				profileName={secondPlayer?.user.username}
 				username={ username(secondPlayer,"Waiting...",) }
 				avatar={ secondPlayer ?.user.avatar_url ?? noAvatar }
 				alt="Player 2 avatar"
@@ -173,6 +174,7 @@ function StartGameButton({ lobbyID }: ILobbyWindow)
     const numPlayers = lobbies[lobbyID] ?.members.length ?? 0;
     const [startPending, setStartPending] = useState(false);
     const startDisabled = numPlayers !== 2 || startPending;
+    const { operators } = useOperators();
 
 
 	async function onStartGame()
@@ -183,7 +185,7 @@ function StartGameButton({ lobbyID }: ILobbyWindow)
         setStartPending(true);
         try
         {
-            await lobbyStartGame(lobbyID);
+            await lobbyStartGame(lobbyID, operators);
         }
         catch (error)
         {
@@ -441,7 +443,7 @@ export default function Lobby()
 
     if (joinStatus === JoinStatus.failed)
         return <Navigate to={RoutePath.mpBrowser} replace />;
-    
+
     if (!lobby)
     {
         const path = location.state?.from ?? RoutePath.mainMenu;

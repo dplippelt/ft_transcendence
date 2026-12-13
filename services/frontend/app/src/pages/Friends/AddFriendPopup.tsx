@@ -40,7 +40,7 @@ export default function AddFriendPopup( { setPopupType } : IAddFriendPopup )
 
 		try
 		{
-			await addFriend(trimmedUsername);
+			await addFriend({ username: trimmedUsername });
 			setPopupType(PopupType.none);
 		}
 		catch (err)

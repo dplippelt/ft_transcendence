@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import type React from "react";
 import styles from "./Buttons.module.scss";
 import { PopupType, AvatarSize, MobilePosition, RoutePath, SortBy } from "../utils/utils";
-import { ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ChevronLeft, Dot, Menu, MessageCircle, MessageCircleWarning, RefreshCcw, SendHorizontal, UserMinus } from "lucide-react";
+import { ArrowDown01, ArrowDown10, ArrowDownAZ, ArrowDownZA, ChevronLeft, Dot, Menu, CircleUserRound, MessageCircle, MessageCircleWarning, RefreshCcw, SendHorizontal, UserMinus, UserPlus, User } from "lucide-react";
 import Avatar from "./Avatar";
 import { useChatHistory } from "../contexts/ChatHistoryContext";
 import { useLobbies } from "../contexts/LobbiesContext";
@@ -68,6 +68,12 @@ interface ISendButton
 
 interface IActionButton
 {
+	onClick: () => void;
+}
+
+interface IRequestButton
+{
+	requestCount: number;
 	onClick: () => void;
 }
 
@@ -183,7 +189,7 @@ export function FriendButton( { username, friendID, avatar, isOnline, panel, onC
 	}
 
 	return (
-		<button className={styles.friendButton} type="button" onClick={onClick}>
+		<button className={styles.friendButton} type="button" title="Open chat" onClick={onClick}>
 			<Avatar src={avatar} alt={`${username}'s avatar`} size={AvatarSize.smaller} />
 			<span className={`${styles.presenceIndicator} ${isOnline ? styles.online : styles.offline}`} aria-label={isOnline ? "Online" : "Offline"} title={isOnline ? "Online" : "Offline"} />
 			<div className={usernameStyle()}>{username}</div>
@@ -193,11 +199,23 @@ export function FriendButton( { username, friendID, avatar, isOnline, panel, onC
 	)
 }
 
-export function ChatButton( { onClick } : IActionButton )
+export function ProfileButton( { onClick } : IActionButton )
 {
 	return (
-		<button className={styles.actionButton} type="button" aria-label="Open chat" title="Open chat" onClick={onClick}>
-			<MessageCircle size={20} />
+		<button className={styles.actionButton} type="button" aria-label="Open user profile" title="Open user profile" onClick={onClick}>
+			<CircleUserRound size={20} />
+		</button>
+	);
+}
+
+export function RequestButton( { requestCount, onClick } : IRequestButton )
+{
+	return (
+		<button className={`${styles.actionButton} ${styles.requestButton}`} type="button" aria-label="Open friend requests" title="Open friend requests" onClick={onClick}>
+			{ requestCount > 0
+					?	<User size={24} />
+					: <UserPlus size={24} /> }
+			{ requestCount > 0 && <span className={styles.sideBarRequestCount}>{ requestCount > 99 ? "99+" : requestCount }</span> }
 		</button>
 	);
 }
@@ -207,6 +225,15 @@ export function RemoveFriendButton( { onClick } : IActionButton )
 	return (
 		<button className={styles.actionButton} type="button" aria-label="Remove user from friends list" title="Remove friend" onClick={onClick}>
 			<UserMinus size={20} />
+		</button>
+	);
+}
+
+export function AddFriendButton( { onClick } : IActionButton )
+{
+	return (
+		<button className={styles.actionButton} type="button" aria-label="Add user to friends" title="Add user to friends" onClick={onClick}>
+			<UserPlus size={20} />
 		</button>
 	);
 }

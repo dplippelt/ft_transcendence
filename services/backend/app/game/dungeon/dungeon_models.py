@@ -4,7 +4,7 @@ from typing import NamedTuple, Self
 
 from app.game.math_utils.bounding_box import Bound2D, BoundingBox
 from app.game.math_utils.random_util import randomf
-from app.game.math_utils.vector2 import Vector2
+from app.game.math_utils.vector2 import Vector2Int
 
 
 class Direction(IntFlag):
@@ -46,13 +46,13 @@ class Tile(StrEnum):
 
 @dataclass
 class TileNode:
-    position: Vector2
+    position: Vector2Int
     type: TileNodeType
 
 
 @dataclass
 class Door:
-    position: Vector2
+    position: Vector2Int
     direction: Direction
 
 
@@ -72,8 +72,8 @@ class Room:
         return cls(
             id=id,
             aabb=BoundingBox(
-                min=Vector2(0, 0),
-                size=Vector2(
+                min=Vector2Int(0, 0),
+                size=Vector2Int(
                     randomf(width.min, width.max + 1),
                     randomf(height.min, height.max + 1),
                 ),

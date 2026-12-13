@@ -6,7 +6,7 @@ from enum import Enum
 from itertools import count
 
 from app.game.combat import executor
-from app.game.combat.card import Card, Number, Operator
+from app.game.combat.card import Card, Number, operators_from_mask
 from app.game.combat.card_deck import DEFAULT_DECK_CONFIG, CardDeck, CardDeckConfig
 from app.game.combat.card_hand import CardHand
 from app.game.combat.turn_manager import TurnConfig, TurnManager
@@ -58,7 +58,7 @@ class CombatManager:
             enemy_id: int,
             player: CombatPlayerStatus,
             enemy: CombatEnemyStatus,
-            operators: list[Operator],
+            ops_mask: int | None,
             config: CombatConfig = DEFAULT_COMBAT_CONFIG,
         ) -> None:
         self.combat_id = combat_id
@@ -71,7 +71,7 @@ class CombatManager:
         self.result: CombatResult | None = None
         self.target_numbers: list[Number | None] = [None, None, None]
 
-        self._deck = CardDeck(operators, config.deck)
+        self._deck = CardDeck(operators_from_mask(ops_mask), config.deck)
         self._hand = CardHand(config.hand_size)
         self._turn_manager = TurnManager(TurnConfig(config.player_turn_ticks, config.enemy_turn_ticks))
         self._event_seq = count(1)
