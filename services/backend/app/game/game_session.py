@@ -10,7 +10,7 @@ from fastapi import WebSocket, status
 from app.schemas.game import GameSnapshot, PlayerAction
 
 from .game_simulation import GameSimulation
-from .session_connection_manager import Connection, SessionConnectionManager
+from .session_connection_manager import SessionConnectionManager
 
 SESSION_TIMEOUT = 140.0
 
@@ -114,25 +114,16 @@ class GameSession:
     async def broadcast(self) -> None:
         async with self.lock:
             connected_users = self.connection_manager.get_user_connections()
-
-        failed_deliveries: list[Connection] = []
-        for user in connected_users:
-            if user.user_id not in self.game.players:
-                continue # removed (left the lobby) while broadcasting
-            delivered = await user.send_snapshot(self.game.get_snapshot(user.user_id))
-            if not delivered:
-                failed_deliveries.append(user)
-
-        if not failed_deliveries:
-            return
-
-        async with self.lock:
-            for user in failed_deliveries:
-                await self.connection_manager.close_connection(
-                    user.user_id, user.websocket
-                )
-                if not self.connection_manager.is_user_connected(user.user_id):
-                    self.game.disconnect_player(user.user_id)
+            for user in connected_users:
+                if user.failed:
+                    await self.connection_manager.close_connection(
+                        user.user_id, user.websocket
+                    )
+                    if not self.connection_manager.is_user_connected(user.user_id):
+                        self.game.disconnect_player(user.user_id)
+                    continue
+                if user.user_id in self.game.players:
+                    user.push_snapshot(self.game.get_snapshot(user.user_id))
 
             if self.connection_manager.is_empty():
                 self.state = SessionState.WAITING_FOR_PLAYERS
@@ -147,7 +138,7 @@ class GameSession:
                 self.state = SessionState.WAITING_FOR_PLAYERS
 
     async def game_loop(self):
-        # [To Jose] The elapsed real time is accumulated, and as many fixed ticks are run as that
+        # The elapsed real time is accumulated, and as many fixed ticks are run as that
         # time requires (the same approach as the client's MultiGameManagerScene).
         # Sleeping only yields to the event loop until the next tick is due: if it
         # oversleeps, the extra time stays in the elapsed_time and is caught up on the

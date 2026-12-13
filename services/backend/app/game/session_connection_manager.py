@@ -1,7 +1,7 @@
 import asyncio
 import logging
-from dataclasses import dataclass
 from time import monotonic
+from typing import Any
 
 from fastapi import WebSocket, status
 
@@ -14,11 +14,15 @@ SEND_TIMEOUT = 0.1
 logger = logging.getLogger(__name__)
 
 
-@dataclass
 class Connection:
-    user_id: int
-    websocket: WebSocket
-    last_seen: float
+    def __init__(self, user_id: int, websocket: WebSocket, last_seen: float) -> None:
+        self.user_id: int = user_id
+        self.websocket: WebSocket = websocket
+        self.last_seen: float = last_seen
+        self.failed: bool = False
+        self._latest: dict[str, Any] | None = None
+        self._ready: asyncio.Event = asyncio.Event()
+        self._sender: asyncio.Task[None] = asyncio.create_task(self._send_loop())
 
     def is_timed_out(self):
         return monotonic() - self.last_seen > CLIENT_TIMEOUT
@@ -26,16 +30,27 @@ class Connection:
     def update_last_seen(self):
         self.last_seen = monotonic()
 
-    async def send_snapshot(self, snapshot: GameSnapshot) -> bool:
+    def push_snapshot(self, snapshot: GameSnapshot) -> None:
+        self._latest = snapshot.model_dump(mode="json")
+        self._ready.set()
+
+    async def _send_loop(self) -> None:
         try:
-            await asyncio.wait_for(
-                self.websocket.send_json(snapshot.model_dump(mode="json")),
-                timeout=SEND_TIMEOUT,
-            )
+            while True:
+                await self._ready.wait()
+                self._ready.clear()
+                data, self._latest = self._latest, None
+                if data is None:
+                    continue
+                await asyncio.wait_for(self.websocket.send_json(data), timeout=SEND_TIMEOUT)
+        except asyncio.CancelledError:
+            raise
         except Exception:
             logger.exception(f"Failed to send snapshot to {self.user_id}")
-            return False
-        return True
+            self.failed = True
+
+    def stop(self) -> None:
+        self._sender.cancel()
 
     def __eq__(self, other: object) -> bool:
         if isinstance(other, Connection):
@@ -60,6 +75,7 @@ class SessionConnectionManager:
         if previous is None:
             return True
 
+        previous.stop()
         try:
             await previous.websocket.close(
                 code=status.WS_1000_NORMAL_CLOSURE, reason="new connection is made"
@@ -71,6 +87,7 @@ class SessionConnectionManager:
     def remove_connection(self, user_id: int, websocket: WebSocket) -> None:
         if not self.is_user_connected(user_id, websocket):
             return
+        self.connections[user_id].stop()
         del self.connections[user_id]
 
     async def close_connection(
@@ -84,6 +101,7 @@ class SessionConnectionManager:
             return
 
         # Remove first: while close() is awaited, the connection must no longer look connected
+        self.connections[user_id].stop()
         del self.connections[user_id]
 
         try:
@@ -95,6 +113,7 @@ class SessionConnectionManager:
 
     async def drop_connections(self, reason: str) -> None:
         for connection in self.connections.values():
+            connection.stop()
             try:
                 await connection.websocket.close(code=status.WS_1000_NORMAL_CLOSURE, reason=reason)
             except Exception:
