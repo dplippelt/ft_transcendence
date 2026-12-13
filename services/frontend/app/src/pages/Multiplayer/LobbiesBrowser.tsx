@@ -143,7 +143,7 @@ function Lobbies({ lobbiesArr }: ILobbies,)
 								{lobby.members.filter(member => member.role === "host").map(host =>
 									<Link
 										key={host.user.id}
-										to={`${RoutePath.profile}/${host.user.id}`}
+										to={`${RoutePath.profile}/${host.user.username}`}
 										className={styles.hostName}
 										title={`View ${host.user.username ?? host.user.display_name ?? "player"}'s profile`}
 									>

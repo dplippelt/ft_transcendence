@@ -16,7 +16,7 @@ import
 	cancelFriendRequest,
 	removeFriend as removeFriendRequest,
 } from "../api/friendsApi";
-import type { PublicUser } from "../api/friendsApi";
+import type { FriendRequestTarget, PublicUser } from "../api/friendsApi";
 
 export interface IFriendData
 {
@@ -66,7 +66,7 @@ interface IFriendsContext
 	setActiveFriendID: React.Dispatch<React.SetStateAction<string | undefined>>;
 	resetFriends: () => void;
 	refreshFriends: () => Promise<void>;
-	addFriend: ( username: string ) => Promise<void>;
+	addFriend: ( target: FriendRequestTarget ) => Promise<void>;
 	removeFriend: ( friendID: string ) => Promise<void>;
 	acceptRequest: ( requestId: number ) => Promise<void>;
 	rejectRequest: ( requestId: number ) => Promise<void>;
@@ -309,14 +309,14 @@ export default function FriendsProvider( { children } : {children: ReactNode} )
         });
     }
 
-	async function addFriend( username: string )
+	async function addFriend( target: FriendRequestTarget )
 	{
         const requestToken = auth.accessToken;
         const sessionRevision = sessionRevisionRef.current;
 
         if (!canUseFriends || !requestToken || accessTokenRef.current !== requestToken)
             return;
-        const request = await sendFriendRequest(username, requestToken);
+        const request = await sendFriendRequest(target, requestToken);
         // Sending a reverse request automatically accepts the existing one.
         await refreshAfterMutation(
             requestToken,
