@@ -13,7 +13,7 @@ export default function useGameStartRestriction()
     const { currentLobby, lobbyListStatus, startedMultiGame, refreshLobbies } = useLobbies();
     const hasActiveGame = useContext(ActiveGameContext);
 
-    const getSinglePlayerRestriction = useCallback((): ErrorType =>
+    const getOfflineGameRestriction = useCallback((): ErrorType =>
     {
         if (auth.status === "loading")
             return ErrorType.gameStartCheckingSession;
@@ -22,7 +22,7 @@ export default function useGameStartRestriction()
 
         if (hasActiveGame(GameType.OnlineCoop) ||
             (auth.status === "authenticated" && (currentLobby || startedMultiGame)))
-            return ErrorType.singlePlayerBlockedByMultiplayer;
+            return ErrorType.offlineGameBlockedByMultiplayer;
 
         if (auth.status === "unauthenticated")
             return ErrorType.none;
@@ -36,5 +36,5 @@ export default function useGameStartRestriction()
         return ErrorType.none;
     }, [auth.status, auth.user?.username, currentLobby, lobbyListStatus, startedMultiGame, hasActiveGame]);
 
-    return { getSinglePlayerRestriction, refreshLobbies };
+    return { getOfflineGameRestriction, refreshLobbies };
 }

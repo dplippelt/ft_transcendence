@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActiveGameContext } from "../../src/contexts/ActiveGameContext";
 import PhaserGame from "../../src/pages/PhaserGame/PhaserGame";
 import MainMenu from "../../src/pages/MainMenu/MainMenu";
+import Multiplayer from "../../src/pages/Multiplayer/Multiplayer";
 import MultiGameLauncher from "../../src/components/MultiGameLauncher";
 import LobbyInviteNotifications from "../../src/components/LobbyInviteNotifications";
 import { ApiError } from "../../src/api/http";
@@ -79,6 +80,7 @@ vi.mock("../../src/components/Page", () => ({
 }));
 vi.mock("../../src/components/PageTitle", () => ({
     AppTitle: () => <h1>Menu</h1>,
+    MenuTitle: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 vi.mock("../../src/components/SideBar", () => ({ default: () => null }));
 vi.mock("../../src/components/Popup", () => ({
@@ -99,7 +101,7 @@ vi.mock("../../src/components/Buttons", () => {
     return { MenuButton: Button, MossButton: Button };
 });
 
-describe("Single-player start restriction", () =>
+describe("Offline game start restriction", () =>
 {
     const ops = parseInt(DEFAULT_OPS_MASK, 2);
     const singlePlayer = getPathToGame(ops, GameType.SinglePlayer);
@@ -140,6 +142,7 @@ describe("Single-player start restriction", () =>
                         <LobbyInviteNotifications />
                         <Routes>
                             <Route path="/main-menu" element={<MainMenu />} />
+                            <Route path="/multiplayer" element={<Multiplayer />} />
                             <Route path="*" element={null} />
                         </Routes>
                     </MemoryRouter>
@@ -194,18 +197,21 @@ describe("Single-player start restriction", () =>
         expect(location).toBe(singlePlayer);
     });
 
-    it("allows an authenticated player with a confirmed empty membership", async () =>
+    it.each([singlePlayer, localCoop])("allows an authenticated player with a confirmed empty membership (%s)", async gamePath =>
     {
-        await render(singlePlayer);
+        await render(gamePath);
         expect(mocks.start).toHaveBeenCalledTimes(1);
     });
 
-    it.each([false, true])("blocks direct single-player access for a lobby member (in_game=%s)", async inGame =>
+    it.each([
+        [singlePlayer, false], [singlePlayer, true],
+        [localCoop, false], [localCoop, true],
+    ] as const)("blocks direct offline game access to %s for a lobby member (in_game=%s)", async (gamePath, inGame) =>
     {
         mocks.currentLobby = { id: 7, in_game: inGame };
-        await render(singlePlayer);
+        await render(gamePath);
         expect(mocks.start).not.toHaveBeenCalled();
-        expect(mocks.setError).toHaveBeenCalledWith(ErrorType.singlePlayerBlockedByMultiplayer);
+        expect(mocks.setError).toHaveBeenCalledWith(ErrorType.offlineGameBlockedByMultiplayer);
         expect(location).toBe("/main-menu");
     });
 
@@ -217,11 +223,11 @@ describe("Single-player start restriction", () =>
         expect(location).toBe("/main-menu");
     });
 
-    it("waits for authentication and a fresh lobby snapshot before starting", async () =>
+    it.each([singlePlayer, localCoop])("waits for authentication and a fresh lobby snapshot before starting (%s)", async gamePath =>
     {
         mocks.auth.status = "loading";
         mocks.lobbyListStatus = "loading";
-        await render(singlePlayer);
+        await render(gamePath);
         expect(mocks.start).not.toHaveBeenCalled();
         mocks.auth.status = "authenticated";
         await render();
@@ -229,13 +235,13 @@ describe("Single-player start restriction", () =>
         mocks.lobbyListStatus = "ready";
         await render();
         expect(mocks.start).toHaveBeenCalledTimes(1);
-        expect(location).toBe(singlePlayer);
+        expect(location).toBe(gamePath);
     });
 
-    it("waits for the initial snapshot and blocks if membership is discovered", async () =>
+    it.each([singlePlayer, localCoop])("waits for the initial snapshot and blocks if membership is discovered (%s)", async gamePath =>
     {
         mocks.lobbyListStatus = "loading";
-        await render(singlePlayer);
+        await render(gamePath);
         expect(mocks.start).not.toHaveBeenCalled();
         mocks.lobbyListStatus = "ready";
         mocks.currentLobby = { id: 7, in_game: false };
@@ -244,83 +250,147 @@ describe("Single-player start restriction", () =>
         expect(location).toBe("/main-menu");
     });
 
-    it("blocks on a lobby snapshot error and retries from the main menu", async () =>
+    it.each([
+        ["/main-menu", "New game", singlePlayer],
+        ["/multiplayer", "Local co-op", localCoop],
+    ])("blocks on a lobby snapshot error and retries from the game menu (%s)", async (menuPath, buttonLabel, gamePath) =>
     {
         mocks.lobbyListStatus = "error";
-        await render(singlePlayer);
+        await render(gamePath);
         expect(mocks.start).not.toHaveBeenCalled();
         expect(location).toBe("/main-menu");
         expect(mocks.setError).toHaveBeenCalledWith(ErrorType.gameStartLobbyUnavailable);
-        await click("New game");
+        await act(async () => navigate(menuPath));
+        await click(buttonLabel);
         expect(mocks.refreshLobbies).toHaveBeenCalledTimes(1);
         expect(container.textContent).not.toContain("Start");
         mocks.lobbyListStatus = "ready";
         await render();
-        await click("New game");
+        await click(buttonLabel);
         await click("Start");
         expect(mocks.start).toHaveBeenCalledTimes(1);
+        expect(location).toBe(gamePath);
     });
 
-    it("does not treat a failed auth restoration as a guest session", async () =>
+    it.each([singlePlayer, localCoop])("does not treat a failed auth restoration as a guest session (%s)", async gamePath =>
     {
         mocks.auth.status = "error";
-        await render(singlePlayer);
+        await render(gamePath);
         expect(mocks.start).not.toHaveBeenCalled();
         expect(location).toBe("/main-menu");
     });
 
-    it("blocks the menu button when the user belongs to a waiting lobby", async () =>
+    it.each([
+        ["/main-menu", "New game"],
+        ["/multiplayer", "Local co-op"],
+    ])("blocks the menu button when the user belongs to a waiting lobby (%s)", async (menuPath, buttonLabel) =>
     {
         mocks.currentLobby = { id: 7, in_game: false };
-        await render();
-        await click("New game");
+        await render(menuPath);
+        await click(buttonLabel);
         expect(container.textContent).not.toContain("Start");
-        expect(mocks.setError).toHaveBeenCalledWith(ErrorType.singlePlayerBlockedByMultiplayer);
+        expect(mocks.setError).toHaveBeenCalledWith(ErrorType.offlineGameBlockedByMultiplayer);
     });
 
-    it("rechecks membership before confirming an already-open operator popup", async () =>
+    it.each([
+        ["/main-menu", "New game"],
+        ["/multiplayer", "Local co-op"],
+    ])("rechecks membership before confirming an already-open operator popup (%s)", async (menuPath, buttonLabel) =>
     {
-        await render();
-        await click("New game");
+        await render(menuPath);
+        await click(buttonLabel);
         mocks.currentLobby = { id: 7, in_game: false };
         await render();
         await click("Start");
         expect(mocks.saveOperators).not.toHaveBeenCalled();
         expect(mocks.start).not.toHaveBeenCalled();
         expect(container.querySelector("[data-error]")?.getAttribute("data-error"))
-            .toBe(String(ErrorType.singlePlayerBlockedByMultiplayer));
+            .toBe(String(ErrorType.offlineGameBlockedByMultiplayer));
     });
 
-    it("returns to the active online game without destroying it", async () =>
+    it.each([singlePlayer, localCoop])("returns to the active online game without destroying it (%s)", async gamePath =>
     {
         // An active browser game is sufficient even before the lobby list loads.
         mocks.lobbyListStatus = "loading";
         await render(online);
         const runningGame = gameRef.current;
         expect(mocks.start).toHaveBeenCalledTimes(1);
-        await act(async () => navigate(singlePlayer));
+        await act(async () => navigate(gamePath));
         expect(location).toBe(online);
         expect(gameRef.current).toBe(runningGame);
         expect(mocks.destroy).not.toHaveBeenCalled();
         expect(mocks.start).toHaveBeenCalledTimes(1);
     });
 
-    it("does not start single-player while an online launch is queued", async () =>
+    it.each([singlePlayer, localCoop])("does not start an offline game while an online launch is queued (%s)", async gamePath =>
     {
         mocks.startedMultiGame = { lobbyId: "7", gameSessionId: "123" };
-        await render(singlePlayer);
+        await render(gamePath);
         expect(mocks.start).not.toHaveBeenCalled();
         expect(location).toBe("/main-menu");
     });
 
-    it("leaves local co-op and online resume unchanged", async () =>
+    it("preserves online resume when the user belongs to a running online lobby", async () =>
     {
         mocks.currentLobby = { id: 7, in_game: true };
-        await render(localCoop);
-        expect(mocks.start).toHaveBeenCalledTimes(1);
-        await act(async () => navigate(online));
+        await render(online);
         expect(location).toBe(online);
-        expect(mocks.start).toHaveBeenCalledTimes(2);
+        expect(mocks.start).toHaveBeenCalledTimes(1);
+    });
+
+    it("allows local co-op through the multiplayer menu after leaving an online lobby", async () =>
+    {
+        mocks.currentLobby = { id: 7, in_game: false };
+        await render("/multiplayer");
+        await click("Local co-op");
+        expect(mocks.start).not.toHaveBeenCalled();
+        mocks.currentLobby = undefined;
+        await render();
+        await click("Local co-op");
+        await click("Start");
+        expect(location).toBe(localCoop);
+        expect(mocks.start).toHaveBeenCalledTimes(1);
+        expect(gameRef.current?.registry.get(RegistryKey.gameURL)?.gameType).toBe(GameType.LocalCoop);
+    });
+
+    it("preserves the guest fallback from local co-op to single-player", async () =>
+    {
+        mocks.auth = { status: "unauthenticated", accessToken: null, user: null };
+        mocks.lobbyListStatus = "loading";
+        await render(localCoop);
+        expect(location).toBe(singlePlayer);
+        expect(mocks.start).toHaveBeenCalledTimes(1);
+    });
+
+    it("blocks returning to a closed local co-op game through browser history after joining a lobby", async () =>
+    {
+        await render(localCoop);
+        await act(async () => navigate("/multiplayer"));
+        expect(gameRef.current).toBeNull();
+        mocks.currentLobby = { id: 7, in_game: false };
+        await act(async () => navigate(-1));
+        expect(location).toBe("/main-menu");
+        expect(mocks.start).toHaveBeenCalledTimes(1);
+        expect(mocks.setError).toHaveBeenCalledWith(ErrorType.offlineGameBlockedByMultiplayer);
+    });
+
+    it("blocks a malformed local co-op URL before normalization", async () =>
+    {
+        mocks.currentLobby = { id: 7, in_game: false };
+        await render("/game?type=coop");
+        expect(mocks.start).not.toHaveBeenCalled();
+        expect(location).toBe("/main-menu");
+    });
+
+    it.each([[singlePlayer, localCoop], [localCoop, singlePlayer]])(
+        "does not treat a different offline mode as the running game (%s -> %s)", async (from, to) =>
+    {
+        await render(from);
+        mocks.currentLobby = { id: 7, in_game: false };
+        await act(async () => navigate(to));
+        expect(location).toBe("/main-menu");
+        expect(mocks.setError).toHaveBeenCalledWith(ErrorType.offlineGameBlockedByMultiplayer);
+        expect(mocks.start).toHaveBeenCalledTimes(1);
     });
 
     const invitation: LobbyInvite = {
@@ -350,12 +420,12 @@ describe("Single-player start restriction", () =>
         expect(mocks.destroy).not.toHaveBeenCalled();
     });
 
-    it("waits for the invitation switch to succeed, even if membership arrives first", async () =>
+    it.each([singlePlayer, localCoop])("waits for the invitation switch to succeed, even if membership arrives first (%s)", async gamePath =>
     {
         mocks.lobbyInvites = [invitation];
         let resolve!: () => void;
         mocks.switchToInvitedLobby.mockReturnValue(new Promise<void>(r => { resolve = r; }));
-        await render(singlePlayer);
+        await render(gamePath);
         const runningGame = gameRef.current;
 
         await click("Join");
@@ -365,7 +435,7 @@ describe("Single-player start restriction", () =>
         // A live lobby update may precede the HTTP response and navigation.
         mocks.currentLobby = { id: 8, name: invitation.lobby_name, in_game: false };
         await render();
-        expect(location).toBe(singlePlayer);
+        expect(location).toBe(gamePath);
         expect(gameRef.current).toBe(runningGame);
         expect(mocks.destroy).not.toHaveBeenCalled();
         expect(mocks.setError).not.toHaveBeenCalled();
