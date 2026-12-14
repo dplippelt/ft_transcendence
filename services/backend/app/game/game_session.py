@@ -7,7 +7,7 @@ from time import monotonic
 
 from fastapi import WebSocket, status
 
-from app.schemas.game import GameSnapshot, PlayerAction
+from app.schemas.game import GameSnapshot, GameState, PlayerAction
 
 from .game_simulation import GameSimulation
 from .session_connection_manager import Connection, SessionConnectionManager
@@ -158,8 +158,11 @@ class GameSession:
         FIXED_TIME_STEP: float = 1.0 / 20.0
         # Upper bound of ticks run in one loop iteration, to avoid a long burst after a pause
         MAX_TICKS_PER_LOOP = 5
+        GAME_OVER_LINGER = 5.0
+
         elapsed_time = 0.0
         previous = monotonic()
+        game_over_at: float | None = None
 
         while True:
             if self.is_over():
@@ -180,6 +183,13 @@ class GameSession:
 
             if ticks > 0:
                 await self.broadcast()
+
+            if self.game.game_state is GameState.GAME_OVER:
+                game_over_at = monotonic() if game_over_at is None else game_over_at
+                if monotonic() - game_over_at > GAME_OVER_LINGER:
+                    async with self.lock:
+                        await self.connection_manager.drop_connections("Game over")
+                    break
 
             await asyncio.sleep(delay=max(0, FIXED_TIME_STEP - elapsed_time))
 
