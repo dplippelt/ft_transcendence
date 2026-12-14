@@ -399,7 +399,7 @@ export default function Lobby()
 function LobbyPage()
 {
 	const { error, setError } = useError();
-	const { lobbies, loadLobby, joinLobby, } = useLobbies();
+	const { lobbies, lobbyListStatus, loadLobby, joinLobby, } = useLobbies();
 	const { lobbyID } = useParams();
 	const user = useCurrentUser();
 	const location = useLocation();
@@ -408,6 +408,10 @@ function LobbyPage()
 	const host = lobby ? getHost(lobby) : undefined;
 	const isMember = lobby?.members.some( member => member.user.id === user.id,) ?? false;
     const isHost = host?.user.id === user.id;
+    // LobbyPage is keyed by location.key. Capture the entry's initial snapshot
+    // so membership changes during a normal visit do not restart the entry effect.
+    const [skipHistoryLoad] = useState(() =>
+        isHistoryTraversal && lobbyListStatus === "ready" && !isMember);
 	const [isExiting, setIsExiting] = useState(false);
 	const [joinStatus, setJoinStatus,] = useState<JoinStatus>(JoinStatus.pending,);
 	const [popupType,setPopupType,] = useState<PopupType>(PopupType.none,);
@@ -420,6 +424,13 @@ function LobbyPage()
 			setJoinStatus(JoinStatus.failed,);
 			return;
 		}
+        // A history entry cannot create a new membership. If the current
+        // snapshot already confirms no membership, avoid an unnecessary GET.
+        if (skipHistoryLoad)
+        {
+            setJoinStatus(JoinStatus.failed);
+            return;
+        }
 		let cancelled = false;
 
 		async function enterLobby()
@@ -453,7 +464,11 @@ function LobbyPage()
 			{
 				if (cancelled)
 					return;
-				setError(mapLobbyApiError(error),);
+                const mapped = mapLobbyApiError(error);
+                // The lobby may have disappeared since the last snapshot.
+                // Only silence the expected not-found error on history traversal.
+                if (!isHistoryTraversal || mapped !== ErrorType.lobbyDoesNotExist)
+                    setError(mapped);
 				setJoinStatus(JoinStatus.failed,);
 			}
 		}
@@ -464,7 +479,7 @@ function LobbyPage()
 		{
 			cancelled = true;
 		};
-	}, [lobbyID, user.id, loadLobby, joinLobby, setError, isHistoryTraversal]);
+	}, [lobbyID, user.id, loadLobby, joinLobby, setError, isHistoryTraversal, skipHistoryLoad]);
 
 	if (isExiting)
         return <Background/>;
