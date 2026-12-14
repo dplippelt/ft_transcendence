@@ -13,6 +13,7 @@ from app.schemas.lobby import (
     LobbyMessageCreate,
     LobbyMessageResponse,
     LobbyResponse,
+    LobbyStartGameRequest,
     LobbySwitchRequest,
 )
 from app.services.lobby_notification_service import (
@@ -156,11 +157,11 @@ def invite(
 
 
 @router.post("/{lobby_id}/start", response_model=LobbyGameResponse, status_code=status.HTTP_201_CREATED)
-async def start_game(lobby_id: ResourceId, current_user: CompletedUser):
+async def start_game(lobby_id: ResourceId, body: LobbyStartGameRequest, current_user: CompletedUser):
     async def on_ended():
         await notify_lobby_game_state(lobby_id)
 
-    user_ids, game_session = await start_game_session(current_user, lobby_id, on_ended)
+    user_ids, game_session = await start_game_session(current_user, lobby_id, on_ended, body.ops_mask)
 
     await notify_game_start(user_ids, lobby_id, game_session)
 
