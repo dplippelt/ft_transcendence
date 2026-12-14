@@ -125,14 +125,14 @@ export function inviteToLobby(lobbyId: number, friendId: number, accessToken: st
         accessToken);
 }
 
-export function lobbyStartGame(lobbyId: number, accessToken: string): Promise<ILobbyGame>
+export function lobbyStartGame(lobbyId: number, opsMask: number, accessToken: string): Promise<ILobbyGame>
 {
     return apiRequest<ILobbyGame>(`/lobbies/${lobbyId}/start`, 
         {
             method: "POST",
+            body: JSON.stringify({ ops_mask: opsMask }),
         },
         accessToken);
-
 }
 
 export function getLobbyGame(lobbyId: number, accessToken: string): Promise<ILobbyGame>
