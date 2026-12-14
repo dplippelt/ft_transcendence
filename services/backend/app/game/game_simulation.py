@@ -33,6 +33,9 @@ class GameSimulation:
         self.ops_mask: int | None = ops_mask
 
     def tick(self, delta_time: float) -> None:
+        if self.game_state == GameState.GAME_OVER:
+            return
+
         self.tick_id += 1
 
         # 1. one action per player per tick
@@ -55,6 +58,7 @@ class GameSimulation:
 
         # 4. finished combats: copy hp/mp back, remove after a grace period
         self._clean_up_combats()
+        self._check_game_over()
 
     def _apply_action(self, user_id: int, action: Action):
         combat = self.combats.get(user_id)
@@ -113,6 +117,16 @@ class GameSimulation:
         elif state.result is CombatResult.WIN:
             self.game_scene.combat_over(player.player_id, True)
 
+    def _check_game_over(self) -> None:
+        if self.combats:
+            return
+
+        for player in self.players.values():
+            if player.state & PlayerState.ALIVE:
+                return
+
+        self.game_state = GameState.GAME_OVER
+        
     def _game_player_update(self):
         for user_id, player in self.players.items():
             if not (player.state & PlayerState.ALIVE):
