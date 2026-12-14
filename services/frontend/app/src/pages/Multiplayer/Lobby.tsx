@@ -5,6 +5,7 @@ import React, {
 } from "react";
 import {
 	Link,
+	Navigate,
 	useLocation,
 	useParams,
 } from "react-router-dom";
@@ -37,6 +38,7 @@ import {
 } from "../../contexts/LobbiesContext";
 
 import { useError, } from "../../contexts/ErrorContext";
+import { useHistoryTraversal } from "../../contexts/HistoryTraversalContext";
 import useBack from "../../hooks/useBack";
 import {
 	ErrorType,
@@ -60,7 +62,7 @@ interface IGuestButtons
 
 interface IPlayer
 {
-  profileName?: string | null;
+    profileName?: string | null;
 	username: string;
 	avatar: string;
 	alt: string;
@@ -386,11 +388,20 @@ function GoBackRedirect({ fallback }: { fallback: string })
 
 export default function Lobby()
 {
+    const { key } = useLocation();
+    // Reset the entry's join status before rendering a different history entry.
+    // Without resetting, local states belong to the prev lobby.
+    return <LobbyPage key={key} />;
+}
+
+function LobbyPage()
+{
 	const { error, setError } = useError();
 	const { lobbies, loadLobby, joinLobby, } = useLobbies();
 	const { lobbyID } = useParams();
 	const user = useCurrentUser();
 	const location = useLocation();
+    const isHistoryTraversal = useHistoryTraversal();
 	const lobby = lobbyID ? lobbies[lobbyID] : undefined
 	const host = lobby ? getHost(lobby) : undefined;
 	const isMember = lobby?.members.some( member => member.user.id === user.id,) ?? false;
@@ -421,7 +432,15 @@ export default function Lobby()
 				const alreadyMember = loadedLobby.members.some( member => member.user.id === user.id,);
 
 				if (!alreadyMember)
+                {
+                    // Visiting an old history entry is not an explicit Join.
+                    if (isHistoryTraversal)
+                    {
+                        setJoinStatus(JoinStatus.failed);
+                        return;
+                    }
                     await joinLobby(lobbyID!);
+                }
 
 				if (!cancelled)
 				{
@@ -443,7 +462,7 @@ export default function Lobby()
 		{
 			cancelled = true;
 		};
-	}, [lobbyID, user.id, loadLobby, joinLobby, setError,]);
+	}, [lobbyID, user.id, loadLobby, joinLobby, setError, isHistoryTraversal]);
 
 	if (isExiting)
         return <Background/>;
@@ -458,7 +477,13 @@ export default function Lobby()
     }
 
     if (joinStatus === JoinStatus.failed)
-        return <GoBackRedirect fallback={RoutePath.mpBrowser} />;
+    {
+        // Replace a stale entry rather than stepping back again (which can
+        // skip pages or repeatedly bounce between invalid history entries).
+        return isHistoryTraversal
+            ? <Navigate to={RoutePath.mpBrowser} replace />
+            : <GoBackRedirect fallback={RoutePath.mpBrowser} />;
+    }
 
     if (!lobby)
     {
