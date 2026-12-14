@@ -2,6 +2,8 @@ import { act, StrictMode, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HistoryTraversalProvider } from "../../src/contexts/HistoryTraversalContext";
+import { EventBus } from "../../src/game/EventBus";
 import { ActiveGameContext } from "../../src/contexts/ActiveGameContext";
 import PhaserGame from "../../src/pages/PhaserGame/PhaserGame";
 import MainMenu from "../../src/pages/MainMenu/MainMenu";
@@ -10,7 +12,7 @@ import LobbyInviteNotifications from "../../src/components/LobbyInviteNotificati
 import { ApiError } from "../../src/api/http";
 import type { LobbyInvite } from "../../src/contexts/LobbiesContext";
 import { ErrorType } from "../../src/utils/errors";
-import { DEFAULT_OPS_MASK, GameType, getPathToGame, RegistryKey, type GameURL } from "../../src/utils/utils";
+import { DEFAULT_OPS_MASK, GameEvent, GameState, GameType, getPathToGame, RegistryKey, type GameURL } from "../../src/utils/utils";
 
 const mocks = vi.hoisted(() => ({
     auth: {
@@ -72,13 +74,13 @@ vi.mock("../../src/game/EventBus", () => ({
 vi.mock("../../src/components/Game/GameUI", () => ({ default: () => null }));
 vi.mock("../../src/components/Game/CombatUI", () => ({ default: () => null }));
 vi.mock("../../src/components/Game/GameBackground", () => ({ default: () => null }));
-vi.mock("../../src/components/Game/GameOver", () => ({ default: () => null }));
 vi.mock("../../src/components/Background", () => ({ default: () => null }));
 vi.mock("../../src/components/Page", () => ({
     default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("../../src/components/PageTitle", () => ({
     AppTitle: () => <h1>Menu</h1>,
+    MenuTitle: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
 vi.mock("../../src/components/SideBar", () => ({ default: () => null }));
 vi.mock("../../src/components/Popup", () => ({
@@ -134,6 +136,7 @@ describe("Single-player start restriction", () =>
             <StrictMode>
                 <ActiveGameContext.Provider value={hasActiveGame}>
                     <MemoryRouter initialEntries={[initialPath]}>
+                      <HistoryTraversalProvider>
                         <Capture />
                         <PhaserGame gameRef={gameRef} />
                         {launcher && <MultiGameLauncher />}
@@ -142,6 +145,7 @@ describe("Single-player start restriction", () =>
                             <Route path="/main-menu" element={<MainMenu />} />
                             <Route path="*" element={null} />
                         </Routes>
+                      </HistoryTraversalProvider>
                     </MemoryRouter>
                 </ActiveGameContext.Provider>
             </StrictMode>,
@@ -321,6 +325,84 @@ describe("Single-player start restriction", () =>
         await act(async () => navigate(online));
         expect(location).toBe(online);
         expect(mocks.start).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(["single", "local", "online"])("does not restart a destroyed %s game on Forward", async kind =>
+    {
+        const path = kind === "single" ? singlePlayer : kind === "local" ? localCoop : online;
+        await render();
+        await act(async () => navigate(path));
+        expect(mocks.start).toHaveBeenCalledTimes(1);
+        await act(async () => navigate(-1));
+        expect(gameRef.current).toBeNull();
+        await act(async () => navigate(1));
+        expect(mocks.start).toHaveBeenCalledTimes(1);
+        expect(location).toBe(kind === "online" ? "/multiplayer" : "/main-menu");
+    });
+
+    it("does not restart the initial game entry on Back after exiting", async () =>
+    {
+        await render(singlePlayer);
+        await act(async () => navigate("/main-menu"));
+        expect(gameRef.current).toBeNull();
+        await act(async () => navigate(-1));
+        expect(mocks.start).toHaveBeenCalledTimes(1);
+        expect(location).toBe("/main-menu");
+    });
+
+    it("resumes the same running game from browser history", async () =>
+    {
+        await render(singlePlayer);
+        const runningGame = gameRef.current;
+        await act(async () => navigate("/profile"));
+        await act(async () => navigate(-1));
+        expect(location).toBe(singlePlayer);
+        expect(gameRef.current).toBe(runningGame);
+        expect(mocks.start).toHaveBeenCalledTimes(1);
+        expect(mocks.destroy).not.toHaveBeenCalled();
+        await act(async () => navigate(1));
+        expect(location).toBe("/profile");
+        expect(gameRef.current).toBe(runningGame);
+    });
+
+    it.each([
+        [GameState.won, "Play again"],
+        [GameState.lost, "Try again"],
+    ] as const)("allows explicit replay after returning to a %s game via history", async (result, label) =>
+    {
+        await render(singlePlayer);
+        await act(async () => navigate("/profile"));
+        await act(async () => navigate(-1));
+        const stateListener = vi.mocked(EventBus.addListener).mock.calls.find(([event]) => event === GameEvent.gameState)?.[1];
+        expect(stateListener).toBeDefined();
+        await act(async () => { stateListener!(result); });
+        await click(label);
+        expect(location).toBe(singlePlayer);
+        expect(mocks.start).toHaveBeenCalledTimes(2);
+        expect(mocks.destroy).toHaveBeenCalledTimes(1);
+
+        // The replay permission must not survive leaving and revisiting this entry.
+        await act(async () => navigate("/main-menu"));
+        expect(gameRef.current).toBeNull();
+        await act(async () => navigate(-1));
+        expect(location).toBe("/main-menu");
+        expect(mocks.start).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not destroy a newer running game when revisiting a different game URL", async () =>
+    {
+        await render(singlePlayer);
+        await act(async () => navigate("/main-menu"));
+        await act(async () => navigate(online));
+        const runningGame = gameRef.current;
+        // Profile preserves the new game. An older game URL is then reached
+        // through a POP from a separate history entry (see below).
+        await act(async () => navigate("/profile"));
+        await act(async () => navigate(-3));
+        expect(location).toBe(online);
+        expect(gameRef.current).toBe(runningGame);
+        expect(mocks.start).toHaveBeenCalledTimes(2);
+        expect(mocks.destroy).toHaveBeenCalledTimes(1);
     });
 
     const invitation: LobbyInvite = {

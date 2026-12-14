@@ -11,7 +11,7 @@ import ProtectedRoute from "../../src/components/ProtectedRoute";
 import SessionExpirationHandler from "../../src/components/SessionExpirationHandler";
 import Auth from "../../src/pages/Auth/Auth";
 import PhaserGame from "../../src/pages/PhaserGame/PhaserGame";
-import { DEFAULT_OPS_MASK, GameType, getPathToGame } from "../../src/utils/utils";
+import { DEFAULT_OPS_MASK, GameType, getPathToGame, RegistryKey, type GameURL } from "../../src/utils/utils";
 import { ErrorType } from "../../src/utils/errors";
 
 const gameMocks = vi.hoisted(() => ({
@@ -128,7 +128,10 @@ describe("Central session expiration", () =>
     {
         vi.resetAllMocks();
         gameRef = { current: null };
-        gameMocks.start.mockReturnValue({ destroy: gameMocks.destroy });
+        gameMocks.start.mockImplementation((_parent: string, options: { gameURL: GameURL }) => ({
+            registry: { get: (key: string) => key === RegistryKey.gameURL ? options.gameURL : undefined },
+            destroy: gameMocks.destroy,
+        }));
         globalThis.IS_REACT_ACT_ENVIRONMENT = true;
         vi.stubGlobal("fetch", fetchMock);
         localStorage.setItem("accessToken", "session-a");
