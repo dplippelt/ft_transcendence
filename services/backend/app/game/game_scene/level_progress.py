@@ -8,6 +8,7 @@ logger = logging.getLogger(__name__)
 
 class LevelState(IntEnum):
     ONGOING = auto()
+    LEVEL_CLEARED = auto()
     LEVEL_WON = auto()
     LEVEL_LOST = auto()
 
@@ -41,10 +42,11 @@ class LevelProgress:
 
         self.__enemies_left -= 1
         if self.__enemies_left == 0:
+            self.level_state = LevelState.LEVEL_CLEARED
             self.world.open_passage()
 
     def update(self):
-        if self.__enemies_left > 0 or self.level_state != LevelState.ONGOING:
+        if self.level_state != LevelState.LEVEL_CLEARED:
             return
 
         if self.world.player_reached_exit():
