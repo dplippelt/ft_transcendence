@@ -45,7 +45,7 @@ export default class MultiGameScene extends Scene implements INetworkScene {
   private localInput: KeyboardComponent | null = null;
   private readonly players = new Map<number, PlayerMulti>();
   private readonly enemies = new Map<number, EnemyMulti>();
-  private exitDoorUnlocked: boolean;
+  private exitDoorUnlocked: boolean = false;
 
   constructor() {
     super("MultiGameScene");
