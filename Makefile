@@ -38,19 +38,24 @@ rotate-2fa-key:
 setup: ensure-env
 	$(MAKE) build
 
+# --profile dev: also rebuilds the Vite image, which the frontend test and
+# check targets run in even when the stack is in production mode.
 build: ensure-env
 	@mkdir -p $(VOLUME_DIRS)/frontend_data
-	$(COMPOSE) build
+	$(COMPOSE) --profile dev build
 
 # Copy the proxy's local CA certificate out, to import it into a browser.
 # Starts only the proxy if it is not running (Caddy creates its CA on startup,
 # without needing the other services), and retries while the CA is created.
 # The certificate goes through a temporary file, so a failed or empty copy
-# never replaces a good one. A running proxy is left as it is, so this doesn't
-# switch a `make dev` stack back to production.
+# never replaces a good one. An existing proxy container, running or stopped,
+# is reused as it is, so this doesn't switch a `make dev` stack to production.
 cert: ensure-env
-	@$(COMPOSE) ps --status running --quiet proxy | grep -q . \
-		|| $(COMPOSE) up -d --no-deps proxy
+	@if $(COMPOSE) ps --all --quiet proxy | grep -q .; then \
+		$(COMPOSE) start proxy; \
+	else \
+		$(COMPOSE) up -d --no-deps proxy; \
+	fi
 	@for i in $$(seq 1 30); do \
 		$(COMPOSE) cp proxy:$(CADDY_ROOT_CERT) caddy-root.crt.tmp >/dev/null 2>&1 \
 			&& test -s caddy-root.crt.tmp \
@@ -168,7 +173,7 @@ test-frontend-utils: ensure-env
 reset-db: ensure-env
 	$(MAKE) down || true
 	docker volume rm $(POSTGRES_VOLUME) 2>/dev/null || true
-	$(COMPOSE) up -d
+	$(MAKE) up
 
 restart: ensure-env
 	$(COMPOSE) --profile dev restart

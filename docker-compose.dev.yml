@@ -2,11 +2,12 @@
 # the proxy forwards to the Vite dev server, and the backend reloads on change.
 services:
   proxy:
-    # Caddy without the built frontend. Its own image name, so production and
-    # development don't overwrite each other's proxy image.
+    # Caddy without the built frontend. Its own image name (per compose
+    # project), so production and development don't overwrite each other's
+    # proxy image.
     build:
       target: proxy-dev
-    image: ft_transcendence-proxy-dev
+    image: ${COMPOSE_PROJECT_NAME}-proxy-dev
     environment:
       FRONTEND_MODE: dev
     depends_on:
