@@ -11,6 +11,14 @@ COMPOSE = docker compose -f $(DCOMP) \
 	--env-file $(ENV_FILE) \
 	--env-file $(ENV_SECRET_FILE)
 
+CADDY_ROOT_CERT = /data/caddy/pki/authorities/local/root.crt
+
+# Default target: `make` alone creates the env files, builds the images,
+# starts the application and exports the local CA certificate.
+all: setup up cert
+	@echo "Application running at $$(grep '^PUBLIC_ORIGIN=' $(ENV_FILE) | cut -d= -f2-)"
+	@echo "Import caddy-root.crt as a trusted root CA to avoid certificate warnings."
+
 ensure-env:
 	./scripts/env.sh ensure
 
@@ -25,9 +33,21 @@ build: ensure-env
 	$(COMPOSE) build
 
 # Copy the proxy's local CA certificate out, to import it into a browser.
-# Needs the proxy to be running.
+# Starts only the proxy if it is not running (Caddy creates its CA on startup,
+# without needing the other services), and retries while the CA is created.
+# The certificate goes through a temporary file, so a failed or empty copy
+# never replaces a good one.
 cert: ensure-env
-	$(COMPOSE) cp proxy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+	$(COMPOSE) up -d --no-deps proxy
+	@for i in $$(seq 1 30); do \
+		$(COMPOSE) cp proxy:$(CADDY_ROOT_CERT) caddy-root.crt.tmp >/dev/null 2>&1 \
+			&& test -s caddy-root.crt.tmp \
+			&& mv caddy-root.crt.tmp caddy-root.crt \
+			&& echo "Wrote caddy-root.crt" && exit 0; \
+		sleep 1; \
+	done; \
+	rm -f caddy-root.crt.tmp; \
+	echo "Could not read Caddy's root certificate" >&2; exit 1
 
 check-frontend: ensure-env
 	$(COMPOSE) run --rm frontend npm run build
@@ -145,7 +165,7 @@ fclean:
 
 fre: fclean setup check up
 
-.PHONY: ensure-env rotate-2fa-key cert \
+.PHONY: all ensure-env rotate-2fa-key cert \
 	setup build check check-frontend check-backend \
 	lint-backend lint-backend-fix dead-code \
 	test test-auth test-security test-2fa test-lobby \
