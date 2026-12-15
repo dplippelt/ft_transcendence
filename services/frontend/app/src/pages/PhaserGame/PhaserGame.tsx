@@ -301,7 +301,7 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
   // gameState is in the dependency list because cleanupGame() removes all
   // listeners for these events and resets gameState, so this forces
   // re-registration when a new game starts from the Game Over screen
-  [location.pathname, isGameURL, gameState, gameType, requiresLogin, loggedIn, auth.status, sessionExpired, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef, offlineGameRestriction, setError, navigate, isOnline, sessionId, requiresLogin]);
+  [location.pathname, isGameURL, gameState, gameType, requiresLogin, loggedIn, auth.status, sessionExpired, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef, offlineGameRestriction, setError, navigate, isOnline, sessionId]);
 
   useEffect(() => {
     function updateInCombat( inCombat: boolean ) { setInCombat(inCombat); }
