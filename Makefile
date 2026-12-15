@@ -14,8 +14,12 @@ COMPOSE = docker compose -f $(DCOMP) \
 CADDY_ROOT_CERT = /data/caddy/pki/authorities/local/root.crt
 
 # Default target: `make` alone creates the env files, builds the images,
-# starts the application and exports the local CA certificate.
-all: setup up cert
+# starts the application and exports the local CA certificate. The steps are
+# sub-makes rather than prerequisites, so they keep this order under `make -j`.
+all:
+	$(MAKE) setup
+	$(MAKE) up
+	$(MAKE) cert
 	@echo "Application running at $$(grep '^PUBLIC_ORIGIN=' $(ENV_FILE) | cut -d= -f2-)"
 	@echo "Import caddy-root.crt as a trusted root CA to avoid certificate warnings."
 
