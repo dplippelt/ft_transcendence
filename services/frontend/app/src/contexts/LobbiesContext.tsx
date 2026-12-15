@@ -275,6 +275,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         setLobbySnapshot({ token: accessToken, userID: auth.user?.id, status: "ready" });
         // Remove stale invites present when the request started, but preserve
         // invites received or refreshed while the snapshot was in flight.
+        // Invitations whose inviter has left are also invalid on the server.
         const joinableLobbies = new Map(
             lobbyList
                 .filter(lobby =>
@@ -596,6 +597,8 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
             // The server returns a bounded history snapshot. Replace old cached
             // messages (including deleted senders missed during disconnect),
             // but preserve messages received while this request was in flight.
+            // Older cached messages outside the server history limit may
+            // therefore disappear after a refresh.
             const liveMessages = lobby.chatHistory.filter(message => !existingIDs.has(message.id));
             const survivingMessages = mergeLobbyMessages(messages, liveMessages)
                 .filter(message => !deletedUserIDsRef.current.has(message.sender.id));
