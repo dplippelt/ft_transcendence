@@ -1,7 +1,11 @@
 services:
-  # The only published service: terminates TLS and routes to frontend/backend.
+  # The only published service: terminates TLS, serves the built frontend and
+  # routes /api and /uploads to the backend. `make dev` (docker-compose.dev.yml)
+  # switches it to forwarding to the Vite dev server instead.
   proxy:
-    image: caddy:2-alpine
+    build:
+      context: ./services/frontend
+      target: proxy
     restart: unless-stopped
     ports:
       - "${HTTPS_PORT:-8443}:${HTTPS_PORT:-8443}"
@@ -14,13 +18,15 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - frontend
       - backend
 
+  # Vite dev server. Not started in production; used by `make dev` and by the
+  # frontend test and check targets (`docker compose run` starts it on demand).
   frontend:
+    profiles: ["dev"]
     build:
       context: ./services/frontend
-      dockerfile: Dockerfile
+      target: dev
     container_name: ${CONTAINER_FE}
     image: ${CONTAINER_FE}
     restart: unless-stopped
@@ -32,12 +38,14 @@ services:
 
   backend:
     build: ./services/backend
+    restart: unless-stopped
     volumes:
-      - ./services/backend/app:/app/app
-      - ./services/backend/tests:/app/tests
       - avatar_data:/app/uploads
+    # The backend creates its tables on startup, so wait until PostgreSQL
+    # accepts connections, not just until its container has started.
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       SECRET_KEY: ${SECRET_KEY}
@@ -53,6 +61,16 @@ services:
 
   db:
     image: postgres:16
+    restart: unless-stopped
+    healthcheck:
+      # Over TCP: during first-time setup the image runs a temporary server on
+      # the Unix socket only, which would pass a socket check too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+      # First startup initializes the data directory, which can take a while.
+      start_period: 60s
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
