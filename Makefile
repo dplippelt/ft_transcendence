@@ -2,8 +2,6 @@ DCOMP =			./docker-compose.yml
 
 VOLUME_DIRS =	$(HOME)/ft_transcendence
 
-POSTGRES_VOLUME = ft_transcendence_postgres_data
-
 ENV_FILE = .env
 ENV_SECRET_FILE = .env.secrets
 
@@ -170,9 +168,15 @@ test-frontend-pages: ensure-env
 test-frontend-utils: ensure-env
 	$(COMPOSE) run --rm frontend npm test -- test/utils
 
+# Deletes the database volume of this compose project, found by compose's own
+# labels, so it doesn't depend on the project (folder) name.
 reset-db: ensure-env
 	$(MAKE) down || true
-	docker volume rm $(POSTGRES_VOLUME) 2>/dev/null || true
+	@project=$$($(COMPOSE) config | sed -n 's/^name: //p'); \
+	volumes=$$(docker volume ls --quiet \
+		--filter label=com.docker.compose.project=$$project \
+		--filter label=com.docker.compose.volume=postgres_data); \
+	if [ -n "$$volumes" ]; then docker volume rm $$volumes; fi
 	$(MAKE) up
 
 restart: ensure-env
