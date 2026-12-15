@@ -30,7 +30,7 @@ function Buttons( { setPopupType } : IButtons )
     const { incomingRequests } = useFriends();
 	const sessionCleanup = useSessionCleanup();
 	const { setError } = useError();
-	const { getSinglePlayerRestriction, refreshLobbies } = useGameStartRestriction();
+	const { getOfflineGameRestriction, refreshLobbies } = useGameStartRestriction();
 
 	function handleLogout()
 	{
@@ -41,7 +41,7 @@ function Buttons( { setPopupType } : IButtons )
 
 	function handleNewGame()
 	{
-		const restriction = getSinglePlayerRestriction();
+		const restriction = getOfflineGameRestriction();
 		if (restriction !== ErrorType.none)
 		{
 			setError(restriction);
