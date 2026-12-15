@@ -15,7 +15,7 @@ from app.game.game_scene.game_models import (
     EntityType,
     PlayerState,
 )
-from app.game.game_scene.level_progress import LevelProgress
+from app.game.game_scene.level_progress import LevelProgress, LevelState
 from app.game.game_scene.physics_world import Body, Box, CollisionData, PhysicsWorld
 from app.game.game_scene.world_context import WorldContext
 from app.game.math_utils.bounding_box import Bound2D
@@ -169,6 +169,7 @@ class GameScene:
             dungeon_seed=self.dungeon_seed,
             dungeon_config=self._get_dungeon_config_state(),
             enemies=self._get_enemy_states(),
+            exit_door_unlocked=self.level.get_level_state() in (LevelState.LEVEL_CLEARED, LevelState.LEVEL_WON)
         )
 
     def _player_update(self, delta_time: float) -> None:

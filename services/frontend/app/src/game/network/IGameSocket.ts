@@ -92,6 +92,7 @@ interface GameSceneState {
   dungeon_seed: number;
   dungeon_config: DungeonConfigState;
   enemies: SnapshotEnemy[];
+  exit_door_unlocked: boolean;
 }
 
 export interface GameSnapshot {

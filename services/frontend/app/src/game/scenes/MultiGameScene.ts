@@ -17,6 +17,7 @@ import { playerConfigs, PlayerNum } from "../gameobjects/Player";
 import PlayerMulti from "../gameobjects/PlayerMulti";
 import EnemyMulti from "../gameobjects/EnemyMulti";
 import type { DungeonConfig } from "../map/DungeonModels";
+import { GameEvents, GameManagerScene } from "./GameManagerScene";
 
 function toDirectionFlag(vector: Phaser.Math.Vector2) {
   let flags = Direction.NONE;
@@ -44,6 +45,7 @@ export default class MultiGameScene extends Scene implements INetworkScene {
   private localInput: KeyboardComponent | null = null;
   private readonly players = new Map<number, PlayerMulti>();
   private readonly enemies = new Map<number, EnemyMulti>();
+  private exitDoorUnlocked: boolean;
 
   constructor() {
     super("MultiGameScene");
@@ -58,6 +60,7 @@ export default class MultiGameScene extends Scene implements INetworkScene {
     this.localInput = null;
     this.players.clear();
     this.enemies.clear();
+    this.exitDoorUnlocked = false;
     this.applyState(snapshot);
 
     // FOR DEBUG
@@ -106,9 +109,11 @@ export default class MultiGameScene extends Scene implements INetworkScene {
       }
 
       this.buildDungeon(snapshot.game_scene.dungeon_seed, config);
+      this.exitDoorUnlocked = false;
     }
     this.syncPlayers(snapshot.players);
     this.syncEnemies(snapshot.game_scene.enemies);
+    this.syncExitDoor(snapshot.game_scene.exit_door_unlocked);
   }
 
   private buildDungeon(seed: number, config: DungeonConfig) {
@@ -167,6 +172,15 @@ export default class MultiGameScene extends Scene implements INetworkScene {
       }
       enemy.applyState(state);
     }
+  }
+
+  private syncExitDoor(unlocked: boolean): void {
+    if (this.exitDoorUnlocked || !unlocked) {
+      return
+    }
+
+    GameManagerScene.EventsCenter.emit(GameEvents.LevelComplete)
+    this.exitDoorUnlocked = unlocked;
   }
 
   private requestDebugCombat() {
