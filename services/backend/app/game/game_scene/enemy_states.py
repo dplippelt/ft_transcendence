@@ -185,7 +185,7 @@ def create_enemy_states() -> dict[FiniteStateType, FiniteState]:
         WanderState(),
         ChaseState(),
         CombatState(),
-        RecallState,
+        RecallState(),
         DeadState(),
     ]
 
