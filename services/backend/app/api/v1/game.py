@@ -37,7 +37,7 @@ async def game_websocket(
                 break
 
             if not game_session.websocket_connected(current_user_id, websocket):
-                break
+                continue
 
             if message.get("text") is None:
                 continue
