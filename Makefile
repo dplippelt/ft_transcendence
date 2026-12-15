@@ -2,14 +2,30 @@ DCOMP =			./docker-compose.yml
 
 VOLUME_DIRS =	$(HOME)/ft_transcendence
 
-POSTGRES_VOLUME = ft_transcendence_postgres_data
-
 ENV_FILE = .env
 ENV_SECRET_FILE = .env.secrets
 
 COMPOSE = docker compose -f $(DCOMP) \
 	--env-file $(ENV_FILE) \
 	--env-file $(ENV_SECRET_FILE)
+
+# Development: Vite dev server behind the proxy, backend with reload and the
+# source bind-mounted. Also used by the backend lint and check targets, so they
+# see the working tree rather than the code copied into the image.
+COMPOSE_DEV = $(COMPOSE) -f docker-compose.dev.yml
+
+CADDY_ROOT_CERT = /data/caddy/pki/authorities/local/root.crt
+
+# Default target: `make` alone creates the env files, builds the images,
+# starts the application in production mode (frontend built and served by the
+# proxy, backend without reload) and exports the local CA certificate. The steps are
+# sub-makes rather than prerequisites, so they keep this order under `make -j`.
+all:
+	$(MAKE) setup
+	$(MAKE) up
+	$(MAKE) cert
+	@echo "Application running at $$(grep '^PUBLIC_ORIGIN=' $(ENV_FILE) | cut -d= -f2-)"
+	@echo "Import caddy-root.crt as a trusted root CA to avoid certificate warnings."
 
 ensure-env:
 	./scripts/env.sh ensure
@@ -20,37 +36,56 @@ rotate-2fa-key:
 setup: ensure-env
 	$(MAKE) build
 
+# --profile dev: also rebuilds the Vite image, which the frontend test and
+# check targets run in even when the stack is in production mode.
 build: ensure-env
 	@mkdir -p $(VOLUME_DIRS)/frontend_data
-	$(COMPOSE) build
+	$(COMPOSE) --profile dev build
 
 # Copy the proxy's local CA certificate out, to import it into a browser.
-# Needs the proxy to be running.
+# Starts only the proxy if it is not running (Caddy creates its CA on startup,
+# without needing the other services), and retries while the CA is created.
+# The certificate goes through a temporary file, so a failed or empty copy
+# never replaces a good one. An existing proxy container, running or stopped,
+# is reused as it is, so this doesn't switch a `make dev` stack to production.
 cert: ensure-env
-	$(COMPOSE) cp proxy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+	@if $(COMPOSE) ps --all --quiet proxy | grep -q .; then \
+		$(COMPOSE) start proxy; \
+	else \
+		$(COMPOSE) up -d --no-deps proxy; \
+	fi
+	@for i in $$(seq 1 30); do \
+		$(COMPOSE) cp proxy:$(CADDY_ROOT_CERT) caddy-root.crt.tmp >/dev/null 2>&1 \
+			&& test -s caddy-root.crt.tmp \
+			&& mv caddy-root.crt.tmp caddy-root.crt \
+			&& echo "Wrote caddy-root.crt" && exit 0; \
+		sleep 1; \
+	done; \
+	rm -f caddy-root.crt.tmp; \
+	echo "Could not read Caddy's root certificate" >&2; exit 1
 
 check-frontend: ensure-env
 	$(COMPOSE) run --rm frontend npm run build
 
 lint-backend: ensure-env
-	$(COMPOSE) run --rm backend \
+	$(COMPOSE_DEV) run --rm backend \
 		python -m ruff check app tests
 
 lint-backend-fix: ensure-env
-	$(COMPOSE) run --rm backend \
+	$(COMPOSE_DEV) run --rm backend \
 		python -m ruff check app tests --fix
 
 check-backend: ensure-env
-	$(COMPOSE) run --rm backend \
+	$(COMPOSE_DEV) run --rm backend \
 		python -m compileall -q /app/app
-	$(COMPOSE) run --rm backend \
+	$(COMPOSE_DEV) run --rm backend \
 		python -c "import app.main"
 	$(MAKE) lint-backend
 
 check: ensure-env check-frontend check-backend
 
 dead-code: ensure-env
-	$(COMPOSE) run --rm backend \
+	$(COMPOSE_DEV) run --rm backend \
 		python -m vulture app tests --min-confidence 100
 
 migrate-db: ensure-env
@@ -62,17 +97,29 @@ check-users-table: ensure-env
 check-2fa-migration: ensure-env
 	./scripts/db.sh check-2fa
 
+# Production mode. Removes the Vite dev server if `make dev` started it, and
+# rebuilds the images so the served frontend and backend match the working tree.
 up: ensure-env
-	$(COMPOSE) up -d
+	@$(COMPOSE) --profile dev rm --stop --force frontend >/dev/null 2>&1 || true
+	$(COMPOSE) up -d --build
 
+# Development mode with hot reload, on the same https://localhost:8443.
+# `make up` switches back to production.
+dev: ensure-env
+	$(COMPOSE_DEV) up -d --build
+	$(MAKE) cert
+
+# --profile dev: also covers the Vite dev server when `make dev` started it.
+# start and restart reuse the existing containers, so they keep whichever
+# mode (production or development) the stack was last brought up in.
 down:
-	$(COMPOSE) down
+	$(COMPOSE) --profile dev down
 
 start: ensure-env
-	$(COMPOSE) start
+	$(COMPOSE) --profile dev start
 
 stop:
-	$(COMPOSE) stop
+	$(COMPOSE) --profile dev stop
 
 test-all: test test-frontend
 
@@ -121,13 +168,19 @@ test-frontend-pages: ensure-env
 test-frontend-utils: ensure-env
 	$(COMPOSE) run --rm frontend npm test -- test/utils
 
+# Deletes the database volume of this compose project, found by compose's own
+# labels, so it doesn't depend on the project (folder) name.
 reset-db: ensure-env
 	$(MAKE) down || true
-	docker volume rm $(POSTGRES_VOLUME) 2>/dev/null || true
-	$(COMPOSE) up -d
+	@project=$$($(COMPOSE) config | sed -n 's/^name: //p'); \
+	volumes=$$(docker volume ls --quiet \
+		--filter label=com.docker.compose.project=$$project \
+		--filter label=com.docker.compose.volume=postgres_data); \
+	if [ -n "$$volumes" ]; then docker volume rm $$volumes; fi
+	$(MAKE) up
 
 restart: ensure-env
-	$(COMPOSE) restart
+	$(COMPOSE) --profile dev restart
 
 re: ensure-env
 	$(MAKE) down || true
@@ -139,13 +192,13 @@ clean:
 	$(MAKE) down || true
 
 fclean:
-	$(COMPOSE) down -v || true
+	$(COMPOSE) --profile dev down -v || true
 	sudo rm -rf $(VOLUME_DIRS)
 	sudo rm -rf services/frontend/app/node_modules
 
 fre: fclean setup check up
 
-.PHONY: ensure-env rotate-2fa-key cert \
+.PHONY: all ensure-env rotate-2fa-key cert \
 	setup build check check-frontend check-backend \
 	lint-backend lint-backend-fix dead-code \
 	test test-auth test-security test-2fa test-lobby \
@@ -154,4 +207,4 @@ fre: fclean setup check up
 	test-friends test-websocket test-frontend-components test-frontend-pages\
 	test-frontend test-frontend-contexts test-all \
 	migrate-db check-users-table check-2fa-migration \
-	up down start stop restart reset-db re clean fclean fre
+	up dev down start stop restart reset-db re clean fclean fre
