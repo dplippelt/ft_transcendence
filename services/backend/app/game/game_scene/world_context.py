@@ -40,9 +40,9 @@ class WorldContext:
             if not room.aabb.is_point_within(other.position.to_vector2int()):
                 continue
 
-            entity = self.game_scene.entities[other.entity_id]
-            if entity.type == EntityType.PLAYER:
-                players.append(entity)
+            subject = self.game_scene.entities[other.entity_id]
+            if subject.type == EntityType.PLAYER:
+                players.append(subject)
 
         return players
 
