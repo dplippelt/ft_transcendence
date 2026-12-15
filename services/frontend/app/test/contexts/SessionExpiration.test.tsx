@@ -49,7 +49,7 @@ vi.mock("../../src/hooks/useGameStartRestriction", () => {
     const getGameStartError = () => ErrorType.none;
 
     return {
-        default: () => getGameStartError,
+        default: () => ({ getOfflineGameRestriction: getGameStartError, refreshLobbies: vi.fn() }),
     };
 });
 

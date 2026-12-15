@@ -83,7 +83,7 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
 {
   const { auth, sessionExpired } = useAuth();
   const { setError } = useError();
-  const { getSinglePlayerRestriction } = useGameStartRestriction();
+  const { getOfflineGameRestriction } = useGameStartRestriction();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -112,16 +112,17 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
   // This is a start restriction, not a reason to interrupt the game that
   // is already running. A lobby update may arrive before an invitation's
   // successful navigation; that navigation will run the usual cleanup.
-  const activeGameURL = isGameURL && gameURLParams?.gameType === GameType.SinglePlayer
+  const activeGameURL = isGameURL && !isOnline && gameURLParams
     ? gameRef.current?.registry.get(RegistryKey.gameURL) as GameURL | undefined
     : undefined;
-  const continuingSinglePlayer = activeGameURL?.gameType === GameType.SinglePlayer &&
-    activeGameURL.opsMask === gameURLParams?.opsMask;
+  const continuingOfflineGame = !!activeGameURL && !!gameURLParams &&
+    activeGameURL.gameType === gameURLParams.gameType &&
+    activeGameURL.opsMask === gameURLParams.opsMask;
 
   // Unknown game types are normalized to single-player below, so apply the
   // same restriction before either starting or normalizing their URLs.
-  const singlePlayerRestriction = isGameURL && !requiresLogin && !continuingSinglePlayer
-    ? getSinglePlayerRestriction() : ErrorType.none;
+  const offlineGameRestriction = isGameURL && !isOnline && !continuingOfflineGame
+    ? getOfflineGameRestriction() : ErrorType.none;
   const [gameMenuVis, setGameMenuVis] = useState<boolean>(false);
   const [inCombat, setInCombat] = useState<boolean>(false);
   const [gameState, setGameState] = useState<GameState>(GameState.default);
@@ -189,7 +190,7 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
       return false;
     if ( sessionExpired || auth.status === "loading" )
       return false;
-    if ( singlePlayerRestriction !== ErrorType.none )
+    if ( offlineGameRestriction !== ErrorType.none )
       return false;
     if ( requiresLogin && !loggedIn )
       return false;
@@ -275,42 +276,56 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
 
     // A POP may reveal a running game, but must never create a new one.
     // If another game is still running, restore it instead of destroying it.
-      if (staleGameEntry)
-      {
+    if (staleGameEntry)
+    {
         const activeURL = gameRef.current?.registry.get(RegistryKey.gameURL) as GameURL | undefined;
+
         if (activeURL)
+        {
             navigate(getPathToGame(parseInt(activeURL.opsMask, 2), activeURL.gameType, activeURL.sessionId), { replace: true });
-        else
+            return;
+        }
+
+        // Let the offline restriction handler report a blocked game start.
+        if (offlineGameRestriction === ErrorType.none)
+        {
             navigate(loggedIn ? (isOnline ? RoutePath.multiplayer : RoutePath.mainMenu) : RoutePath.landingPage, { replace: true });
+            return;
+        }
+    }
+
+    if (offlineGameRestriction !== ErrorType.none)
+    {
+        // Do not start a game until the initial lobby snapshot confirms that
+        // the authenticated user is not in a lobby.
+        if ( offlineGameRestriction === ErrorType.gameStartCheckingLobby )
+            return;
+
+        // Back/forward or a manually edited URL must not destroy an active
+        // online game. Restore its URL without calling cleanupGame().
+        const activeGameURL = gameRef.current?.registry.get(RegistryKey.gameURL) as GameURL | undefined;
+        if (loggedIn && activeGameURL?.gameType === GameType.OnlineCoop && activeGameURL.sessionId)
+        {
+            navigate(getPathToGame(parseInt(activeGameURL.opsMask, 2), activeGameURL.gameType, activeGameURL.sessionId), { replace: true });
+            return;
+        }
+
+        if (loggedIn || auth.status === "error")
+        {
+            setError(offlineGameRestriction);
+            navigate(RoutePath.mainMenu, { replace: true });
+        }
+        else
+        {
+            navigate(RoutePath.landingPage, { replace: true });
+        }
         return;
     }
 
-    if ( singlePlayerRestriction !== ErrorType.none ) {
-      // Do not start a game until the initial lobby snapshot confirms that
-      // the authenticated user is not in a lobby.
-      if ( singlePlayerRestriction === ErrorType.gameStartCheckingLobby )
+    if (!gameURLParams)
+    {
+        navToValidGameUrl();
         return;
-
-      // Back/forward or a manually edited URL must not destroy an active
-      // online game. Restore its URL without calling cleanupGame().
-      const activeGameURL = gameRef.current?.registry.get(RegistryKey.gameURL) as GameURL | undefined;
-      if ( loggedIn && activeGameURL?.gameType === GameType.OnlineCoop && activeGameURL.sessionId ) {
-        navigate(getPathToGame(parseInt(activeGameURL.opsMask, 2), activeGameURL.gameType, activeGameURL.sessionId), { replace: true });
-        return;
-      }
-
-      if ( loggedIn || auth.status === "error" ) {
-        setError(singlePlayerRestriction);
-        navigate(RoutePath.mainMenu, { replace: true });
-      } else {
-        navigate(RoutePath.landingPage, { replace: true });
-      }
-      return;
-    }
-
-    if ( !gameURLParams ) {
-      navToValidGameUrl();
-      return;
     }
 
     if ( requiresLogin && !loggedIn ) {
@@ -339,7 +354,7 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
   // gameState is in the dependency list because cleanupGame() removes all
   // listeners for these events and resets gameState, so this forces
   // re-registration when a new game starts from the Game Over screen
-  [location.pathname, isGameURL, gameState, gameType, requiresLogin, loggedIn, auth.status, sessionExpired, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef, singlePlayerRestriction, setError, navigate, isOnline, sessionId, staleGameEntry]);
+  [location.pathname, isGameURL, gameState, gameType, requiresLogin, loggedIn, auth.status, sessionExpired, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef, offlineGameRestriction, setError, navigate, isOnline, sessionId, staleGameEntry]);
 
   useEffect(() => {
     function updateInCombat( inCombat: boolean ) { setInCombat(inCombat); }
