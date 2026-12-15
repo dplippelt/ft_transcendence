@@ -1,0 +1,26 @@
+{
+	# The certificate comes from Caddy's own local CA (`tls internal`). It can't
+	# be installed into the host's trust store from inside the container, and
+	# port 80 isn't published, so skip both.
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+{$PUBLIC_ORIGIN} {
+	tls internal
+
+	# The API lives under /api so it can't collide with frontend routes such as
+	# /auth, /friends and /game. The prefix is stripped here, and the backend's
+	# `--root-path /api` adds it back for URL generation.
+	handle_path /api/* {
+		reverse_proxy backend:8000
+	}
+
+	handle /uploads/* {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy frontend:{$FE_PORT}
+	}
+}

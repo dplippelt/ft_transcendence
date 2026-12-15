@@ -12,4 +12,5 @@ COPY ./app ./app
 
 COPY ./tests ./tests
 
-CMD ["fastapi", "dev", "app/main.py", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+# --root-path matches the /api prefix that the reverse proxy strips.
+CMD ["fastapi", "dev", "app/main.py", "--host", "0.0.0.0", "--port", "8000", "--root-path", "/api", "--reload"]
