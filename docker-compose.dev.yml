@@ -1,0 +1,18 @@
+# Development overrides, used by `make dev` on top of docker-compose.yml:
+# the proxy forwards to the Vite dev server, and the backend reloads on change.
+services:
+  proxy:
+    environment:
+      FRONTEND_MODE: dev
+    depends_on:
+      - frontend
+      - backend
+
+  frontend:
+    profiles: !reset []
+
+  backend:
+    command: ["fastapi", "dev", "app/main.py", "--host", "0.0.0.0", "--port", "8000", "--root-path", "/api", "--reload"]
+    volumes:
+      - ./services/backend/app:/app/app
+      - ./services/backend/tests:/app/tests

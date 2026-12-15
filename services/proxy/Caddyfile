@@ -6,6 +6,24 @@
 	auto_https disable_redirects
 }
 
+# Production: serve the frontend built into the proxy image. Unknown paths
+# fall back to index.html, so client-side routes such as /game load the app.
+(frontend_static) {
+	root * /srv
+
+	# Vite puts a content hash in every file name under /assets.
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+
+	try_files {path} /index.html
+	encode zstd gzip
+	file_server
+}
+
+# Development (`make dev`): forward to the Vite dev server, hot reload included.
+(frontend_dev) {
+	reverse_proxy frontend:{$FE_PORT}
+}
+
 {$PUBLIC_ORIGIN} {
 	tls internal
 
@@ -21,6 +39,6 @@
 	}
 
 	handle {
-		reverse_proxy frontend:{$FE_PORT}
+		import frontend_{$FRONTEND_MODE:static}
 	}
 }

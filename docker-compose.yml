@@ -1,7 +1,11 @@
 services:
-  # The only published service: terminates TLS and routes to frontend/backend.
+  # The only published service: terminates TLS, serves the built frontend and
+  # routes /api and /uploads to the backend. `make dev` (docker-compose.dev.yml)
+  # switches it to forwarding to the Vite dev server instead.
   proxy:
-    image: caddy:2-alpine
+    build:
+      context: ./services/frontend
+      target: proxy
     restart: unless-stopped
     ports:
       - "${HTTPS_PORT:-8443}:${HTTPS_PORT:-8443}"
@@ -14,13 +18,15 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      - frontend
       - backend
 
+  # Vite dev server. Not started in production; used by `make dev` and by the
+  # frontend test and check targets (`docker compose run` starts it on demand).
   frontend:
+    profiles: ["dev"]
     build:
       context: ./services/frontend
-      dockerfile: Dockerfile
+      target: dev
     container_name: ${CONTAINER_FE}
     image: ${CONTAINER_FE}
     restart: unless-stopped
@@ -33,8 +39,6 @@ services:
   backend:
     build: ./services/backend
     volumes:
-      - ./services/backend/app:/app/app
-      - ./services/backend/tests:/app/tests
       - avatar_data:/app/uploads
     depends_on:
       - db

@@ -11,10 +11,16 @@ COMPOSE = docker compose -f $(DCOMP) \
 	--env-file $(ENV_FILE) \
 	--env-file $(ENV_SECRET_FILE)
 
+# Development: Vite dev server behind the proxy, backend with reload and the
+# source bind-mounted. Also used by the backend lint and check targets, so they
+# see the working tree rather than the code copied into the image.
+COMPOSE_DEV = $(COMPOSE) -f docker-compose.dev.yml
+
 CADDY_ROOT_CERT = /data/caddy/pki/authorities/local/root.crt
 
 # Default target: `make` alone creates the env files, builds the images,
-# starts the application and exports the local CA certificate. The steps are
+# starts the application in production mode (frontend built and served by the
+# proxy, backend without reload) and exports the local CA certificate. The steps are
 # sub-makes rather than prerequisites, so they keep this order under `make -j`.
 all:
 	$(MAKE) setup
@@ -40,9 +46,11 @@ build: ensure-env
 # Starts only the proxy if it is not running (Caddy creates its CA on startup,
 # without needing the other services), and retries while the CA is created.
 # The certificate goes through a temporary file, so a failed or empty copy
-# never replaces a good one.
+# never replaces a good one. A running proxy is left as it is, so this doesn't
+# switch a `make dev` stack back to production.
 cert: ensure-env
-	$(COMPOSE) up -d --no-deps proxy
+	@$(COMPOSE) ps --status running --quiet proxy | grep -q . \
+		|| $(COMPOSE) up -d --no-deps proxy
 	@for i in $$(seq 1 30); do \
 		$(COMPOSE) cp proxy:$(CADDY_ROOT_CERT) caddy-root.crt.tmp >/dev/null 2>&1 \
 			&& test -s caddy-root.crt.tmp \
@@ -57,24 +65,24 @@ check-frontend: ensure-env
 	$(COMPOSE) run --rm frontend npm run build
 
 lint-backend: ensure-env
-	$(COMPOSE) run --rm backend \
+	$(COMPOSE_DEV) run --rm backend \
 		python -m ruff check app tests
 
 lint-backend-fix: ensure-env
-	$(COMPOSE) run --rm backend \
+	$(COMPOSE_DEV) run --rm backend \
 		python -m ruff check app tests --fix
 
 check-backend: ensure-env
-	$(COMPOSE) run --rm backend \
+	$(COMPOSE_DEV) run --rm backend \
 		python -m compileall -q /app/app
-	$(COMPOSE) run --rm backend \
+	$(COMPOSE_DEV) run --rm backend \
 		python -c "import app.main"
 	$(MAKE) lint-backend
 
 check: ensure-env check-frontend check-backend
 
 dead-code: ensure-env
-	$(COMPOSE) run --rm backend \
+	$(COMPOSE_DEV) run --rm backend \
 		python -m vulture app tests --min-confidence 100
 
 migrate-db: ensure-env
@@ -86,17 +94,26 @@ check-users-table: ensure-env
 check-2fa-migration: ensure-env
 	./scripts/db.sh check-2fa
 
+# Production mode. Removes the Vite dev server if `make dev` started it.
 up: ensure-env
+	@$(COMPOSE) --profile dev rm --stop --force frontend >/dev/null 2>&1 || true
 	$(COMPOSE) up -d
 
+# Development mode with hot reload, on the same https://localhost:8443.
+# `make up` switches back to production.
+dev: ensure-env
+	$(COMPOSE_DEV) up -d --build
+	$(MAKE) cert
+
+# --profile dev: also covers the Vite dev server when `make dev` started it.
 down:
-	$(COMPOSE) down
+	$(COMPOSE) --profile dev down
 
 start: ensure-env
 	$(COMPOSE) start
 
 stop:
-	$(COMPOSE) stop
+	$(COMPOSE) --profile dev stop
 
 test-all: test test-frontend
 
@@ -163,7 +180,7 @@ clean:
 	$(MAKE) down || true
 
 fclean:
-	$(COMPOSE) down -v || true
+	$(COMPOSE) --profile dev down -v || true
 	sudo rm -rf $(VOLUME_DIRS)
 	sudo rm -rf services/frontend/app/node_modules
 
@@ -178,4 +195,4 @@ fre: fclean setup check up
 	test-friends test-websocket test-frontend-components test-frontend-pages\
 	test-frontend test-frontend-contexts test-all \
 	migrate-db check-users-table check-2fa-migration \
-	up down start stop restart reset-db re clean fclean fre
+	up dev down start stop restart reset-db re clean fclean fre
