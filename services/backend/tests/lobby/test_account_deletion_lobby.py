@@ -150,3 +150,30 @@ def test_failed_account_deletion_rolls_back_lobby_departure(db, make_user, monke
             assert get_member(observer, lobby_id, guest_id).role == GUEST
         assert [message.content for message in observer.query(LobbyMessage).all()] == ["keep"]
     departure.assert_not_called()
+
+
+
+def test_lobby_flush_failure_rolls_back_before_hard_delete(db, make_user, monkeypatch):
+    host, guest = make_user(), make_user()
+    host_id, guest_id = host.id, guest.id
+    lobby_id = create_lobby(db, host, "Flush failure").id
+    join_lobby(db, guest, lobby_id)
+    hard_delete = Mock()
+    invalidate = Mock()
+    departure = Mock()
+    monkeypatch.setattr(user_service, "hard_delete_user", hard_delete)
+    monkeypatch.setattr(user_service.connection_manager, "invalidate_user_connections", invalidate)
+    monkeypatch.setattr(user_service, "notify_lobby_departure", departure)
+    monkeypatch.setattr(db, "flush", Mock(side_effect=IntegrityError("UPDATE", {}, Exception("failure"))))
+
+    with pytest.raises(HTTPException) as exc_info:
+        user_service.delete_account(db, host)
+
+    assert exc_info.value.status_code == 400
+    with SessionLocal() as observer:
+        assert observer.get(User, host_id) is not None
+        assert get_member(observer, lobby_id, host_id).role == HOST
+        assert get_member(observer, lobby_id, guest_id).role == GUEST
+    hard_delete.assert_not_called()
+    invalidate.assert_not_called()
+    departure.assert_not_called()
