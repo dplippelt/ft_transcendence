@@ -94,10 +94,11 @@ check-users-table: ensure-env
 check-2fa-migration: ensure-env
 	./scripts/db.sh check-2fa
 
-# Production mode. Removes the Vite dev server if `make dev` started it.
+# Production mode. Removes the Vite dev server if `make dev` started it, and
+# rebuilds the images so the served frontend and backend match the working tree.
 up: ensure-env
 	@$(COMPOSE) --profile dev rm --stop --force frontend >/dev/null 2>&1 || true
-	$(COMPOSE) up -d
+	$(COMPOSE) up -d --build
 
 # Development mode with hot reload, on the same https://localhost:8443.
 # `make up` switches back to production.
@@ -106,11 +107,13 @@ dev: ensure-env
 	$(MAKE) cert
 
 # --profile dev: also covers the Vite dev server when `make dev` started it.
+# start and restart reuse the existing containers, so they keep whichever
+# mode (production or development) the stack was last brought up in.
 down:
 	$(COMPOSE) --profile dev down
 
 start: ensure-env
-	$(COMPOSE) start
+	$(COMPOSE) --profile dev start
 
 stop:
 	$(COMPOSE) --profile dev stop
@@ -168,7 +171,7 @@ reset-db: ensure-env
 	$(COMPOSE) up -d
 
 restart: ensure-env
-	$(COMPOSE) restart
+	$(COMPOSE) --profile dev restart
 
 re: ensure-env
 	$(MAKE) down || true

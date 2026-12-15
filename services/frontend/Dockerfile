@@ -21,6 +21,12 @@ COPY app/ ./
 RUN npm run build
 
 
+# Development proxy (`make dev`): forwards to the Vite dev server, so it needs
+# no built frontend. Keeping it separate means `make dev` never runs the
+# production build, and a type error doesn't stop the dev stack from starting.
+FROM caddy:2-alpine AS proxy-dev
+
+
 # Production proxy: Caddy serves the built frontend as static files and
 # routes /api and /uploads to the backend (see services/proxy/Caddyfile).
 FROM caddy:2-alpine AS proxy

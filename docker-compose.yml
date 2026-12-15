@@ -38,10 +38,14 @@ services:
 
   backend:
     build: ./services/backend
+    restart: unless-stopped
     volumes:
       - avatar_data:/app/uploads
+    # The backend creates its tables on startup, so wait until PostgreSQL
+    # accepts connections, not just until its container has started.
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       SECRET_KEY: ${SECRET_KEY}
@@ -57,6 +61,16 @@ services:
 
   db:
     image: postgres:16
+    restart: unless-stopped
+    healthcheck:
+      # Over TCP: during first-time setup the image runs a temporary server on
+      # the Unix socket only, which would pass a socket check too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+      # First startup initializes the data directory, which can take a while.
+      start_period: 60s
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
