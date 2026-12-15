@@ -164,7 +164,8 @@ describe("WebSocketContext", () =>
         const [input, options] = fetchMock.mock.calls[index];
         // The API URL is same-origin and relative (/api).
         const url = new URL(String(input), window.location.origin);
-        expect(url.pathname).toMatch(/\/auth\/ws-ticket$/);
+        expect(url.origin).toBe(window.location.origin);
+        expect(url.pathname).toBe("/api/auth/ws-ticket");
         expect(url.search).toBe("");
         expect(options?.method).toBe("POST");
         expect(new Headers(options?.headers).get("Authorization")).toBe(`Bearer ${accessToken}`);
@@ -226,7 +227,9 @@ describe("WebSocketContext", () =>
         expectTicketRequest(0, "example token");
         expect(MockWebSocket.instances).toHaveLength(1);
         const wsUrl = new URL(socket().url);
-        expect(wsUrl.pathname).toMatch(/\/chat\/ws$/);
+        expect(wsUrl.protocol).toBe("wss:");
+        expect(wsUrl.host).toBe(window.location.host);
+        expect(wsUrl.pathname).toBe("/api/chat/ws");
         expect(wsUrl.search).toBe("?ticket=example%20ticket%201");
         expect(wsUrl.searchParams.has("token")).toBe(false);
 
