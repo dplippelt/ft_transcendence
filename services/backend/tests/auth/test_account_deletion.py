@@ -89,6 +89,30 @@ def test_hard_delete_removes_profile_and_auth_records(
     assert other_avatar.exists()
 
 
+def test_delete_endpoint_keeps_soft_deletion_until_game_cleanup(
+    app, client, db, user, auth_headers, monkeypatch, tmp_path,
+):
+    app.include_router(users.router, prefix="/users")
+    user_id = user.id
+    monkeypatch.setattr(avatar_service, "AVATAR_DIR", tmp_path)
+    avatar = tmp_path / "avatar.png"
+    avatar.write_bytes(b"avatar")
+    user.avatar_url = "/uploads/avatars/avatar.png"
+    db.commit()
+
+    response = client.delete(f"/users/{user_id}", headers=auth_headers)
+
+    assert response.status_code == 204
+    db.expire_all()
+    deactivated = db.get(User, user_id)
+    assert deactivated is not None
+    assert not deactivated.is_active
+    assert deactivated.avatar_url is None
+    assert db.query(AuthAccount).filter_by(user_id=user_id).count() == 1
+    assert not avatar.exists()
+    assert client.get("/users/me", headers=auth_headers).status_code == 403
+
+
 def test_deleted_account_cannot_authenticate_and_can_register_again(
     app, client, db, user, auth_headers, user_credentials,
 ):

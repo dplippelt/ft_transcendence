@@ -136,8 +136,8 @@ def hard_delete_user(db: Session, user_id: int) -> None:
         raise bad_request("Account could not be deleted")
 
 
-# Coordinate account deletion. Keep the API on soft deletion until game
-# session cleanup and frontend integration are complete.
+# Coordinate hard deletion. The API still uses deactivate_user() until
+# permanent game-player removal is integrated.
 def delete_account(db: Session, user: User) -> None:
     avatar_url = user.avatar_url
     user_id = user.id
@@ -155,6 +155,8 @@ def delete_account(db: Session, user: User) -> None:
 
         hard_delete_user(db, user_id)
     except IntegrityError:
+        # leave_lobby(commit=False) flushes before hard_delete_user() is
+        # called, so constraint failures can also occur here.
         db.rollback()
         raise bad_request("Account could not be deleted")
     except Exception:
@@ -181,7 +183,9 @@ def delete_account(db: Session, user: User) -> None:
         logger.warning("Failed to remove avatar for deleted user %s", user_id, exc_info=True)
 
     # The account is gone: consumers can discard cached profile and chat
-    # data without fetching a user that no longer exists.
+    # data without fetching a user that no longer exists. Like public
+    # profile updates, this must also reach viewers who are not friends
+    # and clients with cached messages or invitations from past lobbies.
     connection_manager.notify_all({"type": "account_deleted", "user_id": user_id})
 
     if lobby_id is not None:
