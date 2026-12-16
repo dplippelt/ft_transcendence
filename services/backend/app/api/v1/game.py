@@ -31,15 +31,13 @@ async def game_websocket(
         return
 
     try:
-        await websocket.send_json(game_session.get_snapshot(current_user_id).model_dump())
-
         while True:
             message = await websocket.receive()
             if message["type"] == "websocket.disconnect":
                 break
 
             if not game_session.websocket_connected(current_user_id, websocket):
-                break
+                continue
 
             if message.get("text") is None:
                 continue
