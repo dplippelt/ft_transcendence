@@ -154,7 +154,7 @@ class GameSession:
 
         elapsed_time = 0.0
         previous = monotonic()
-        game_over_at: float | None = None
+        game_end_at: float | None = None
 
         while True:
             if self.is_over():
@@ -176,9 +176,9 @@ class GameSession:
             if ticks > 0:
                 await self.broadcast()
 
-            if self.game.game_state is GameState.GAME_OVER:
-                game_over_at = monotonic() if game_over_at is None else game_over_at
-                if monotonic() - game_over_at > GAME_OVER_LINGER:
+            if self.game.is_game_end():
+                game_end_at = monotonic() if game_end_at is None else game_end_at
+                if monotonic() - game_end_at > GAME_OVER_LINGER:
                     async with self.lock:
                         await self.connection_manager.drop_connections("Game over")
                     break

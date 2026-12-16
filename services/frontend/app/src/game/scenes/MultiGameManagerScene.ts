@@ -6,7 +6,7 @@ import {
   ActionType,
   Direction,
   GameWsEvent,
-  PlayerState,
+  ServerGameState,
   type Action,
   type GameSnapshot,
 } from "../network/IGameSocket";
@@ -126,7 +126,13 @@ export class MultiGameManagerScene extends Scene {
     const me = snapshot.players.find((p) => p.player_id === snapshot.user_player_id);
     const ackSequence = me?.sequence ?? 0;
     const state = snapshot.combat.find((combat) => combat.player_id === snapshot.user_player_id);
-    if (me && (me.state & PlayerState.ALIVE) === 0 && !state) {
+
+    if (snapshot.state == ServerGameState.GAME_WON) {
+      this.gameWon();
+      return;
+    }
+
+    if (snapshot.state == ServerGameState.GAME_OVER) {
       this.gameOver();
       return;
     }
@@ -191,6 +197,14 @@ export class MultiGameManagerScene extends Scene {
   private onSocketDisconnected() {
     this.resetGame();
     EventBus.emit(GameEvent.connection, GameConnectionStatus.disconnected);
+  }
+
+  private gameWon() {
+    if (this._isGameOver) {
+      return;
+    }
+    this._isGameOver = true;
+    EventBus.emit(GameEvent.gameState, GameState.won);
   }
 
   private gameOver() {

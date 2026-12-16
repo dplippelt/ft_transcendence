@@ -44,6 +44,7 @@ class GameScene:
         self.player_inputs: dict[int, Vector2] = {}
         self.world = WorldContext(self)
         self.level = LevelProgress(self.world)
+        self.completed = False
 
         self.dungeon.generate(
             self.dungeon_seed, self.dungeon_config, self.physics_world
@@ -166,6 +167,8 @@ class GameScene:
         self._player_update(delta_time)
         self._enemy_update(delta_time)
         self.level.update()
+        if not self.completed and self.level.get_level_state() == LevelState.LEVEL_WON:
+            self.completed = True
 
     def get_state(self) -> GameSceneState:
         return GameSceneState(

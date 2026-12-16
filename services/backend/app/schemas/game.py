@@ -12,6 +12,7 @@ class GameState(IntEnum):
     RUNNING = auto()
     LEVEL_COMPLETE = auto()
     GAME_OVER = auto()
+    GAME_WON = auto()
 
 
 class ActionType(IntEnum):
