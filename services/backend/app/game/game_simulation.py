@@ -119,7 +119,7 @@ class GameSimulation:
             self.game_scene.combat_over(player.player_id, True)
 
     def _check_level_completed(self) -> None:
-        if not self.game_scene.completed:
+        if not self.game_scene.is_completed():
             return
 
         # TODO: Count the levels and rebuild a new game scene (next PR)        
