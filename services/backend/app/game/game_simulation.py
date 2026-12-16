@@ -34,7 +34,7 @@ class GameSimulation:
         self._combat_finished_at: dict[int, int] = {}
 
     def tick(self, delta_time: float) -> None:
-        if self.game_state == GameState.GAME_OVER:
+        if self.is_game_end():
             return
 
         self.tick_id += 1
@@ -49,6 +49,7 @@ class GameSimulation:
             player.sequence = player_action.sequence
 
         self.game_scene.update(delta_time)
+        self._check_level_completed()
         self._game_player_update()
 
         # 3. time-driven
@@ -118,6 +119,13 @@ class GameSimulation:
         elif state.result is CombatResult.WIN:
             self.game_scene.combat_over(player.player_id, True)
 
+    def _check_level_completed(self) -> None:
+        if not self.game_scene.completed:
+            return
+
+        # TODO: Count the levels and rebuild a new game scene (next PR)        
+        self.game_state = GameState.GAME_WON
+
     def _check_game_over(self) -> None:
         if self.combats:
             return
@@ -127,7 +135,10 @@ class GameSimulation:
                 return
 
         self.game_state = GameState.GAME_OVER
-        
+
+    def is_game_end(self) -> None:
+        return self.game_state == GameState.GAME_OVER or self.game_state == GameState.GAME_WON
+
     def _game_player_update(self):
         for user_id, player in self.players.items():
             if not (player.state & PlayerState.ALIVE):
@@ -184,6 +195,16 @@ class GameSimulation:
         if player is not None:
             self.game_scene.remove_player(player.player_id)
 
+    def get_players(self) -> list[Player]:
+        players: list[Player] = []
+
+        for player in self.players.values():
+            if (player.state & PlayerState.ALIVE) == 0 or (player.state & PlayerState.CONNECTED) == 0:
+                continue
+            players.append(player)
+
+        return players
+
     def enqueue_player_action(self, user_id: int, player_action: PlayerAction):
         assert user_id in self.players, f"user {user_id} not listed"
         user_player = self.players[user_id]
@@ -216,7 +237,7 @@ class GameSimulation:
             tick_id=self.tick_id,
             state=self.game_state,
             user_player_id=self.players[user_id].player_id,
-            players=list(self.players.values()),
+            players=self.get_players(),
             game_scene=self.game_scene.get_state(),
             combat=[combat.get_state() for combat in self.combats.values()],
         )
