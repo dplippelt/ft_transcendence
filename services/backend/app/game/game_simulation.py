@@ -136,7 +136,7 @@ class GameSimulation:
 
         self.game_state = GameState.GAME_OVER
 
-    def is_game_end(self) -> None:
+    def is_game_end(self) -> bool:
         return self.game_state == GameState.GAME_OVER or self.game_state == GameState.GAME_WON
 
     def _game_player_update(self):

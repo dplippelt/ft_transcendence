@@ -127,12 +127,12 @@ export class MultiGameManagerScene extends Scene {
     const ackSequence = me?.sequence ?? 0;
     const state = snapshot.combat.find((combat) => combat.player_id === snapshot.user_player_id);
 
-    if (snapshot.state == ServerGameState.GAME_WON) {
+    if (snapshot.state === ServerGameState.GAME_WON) {
       this.gameWon();
       return;
     }
 
-    if (snapshot.state == ServerGameState.GAME_OVER) {
+    if (snapshot.state === ServerGameState.GAME_OVER) {
       this.gameOver();
       return;
     }

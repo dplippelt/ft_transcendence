@@ -7,7 +7,7 @@ from time import monotonic
 
 from fastapi import WebSocket, status
 
-from app.schemas.game import GameSnapshot, GameState, PlayerAction
+from app.schemas.game import GameSnapshot, PlayerAction
 
 from .game_simulation import GameSimulation
 from .session_connection_manager import Connection, SessionConnectionManager
