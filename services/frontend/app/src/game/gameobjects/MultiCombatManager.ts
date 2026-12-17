@@ -63,7 +63,7 @@ export default class MultiCombatManager implements ICombatView {
     this.tickMs = (1 / state.ticks_per_second) * 1000;
     this.latestTick = tick;
     this.maxPlayerHP = state.player.max_hp;
-    this.maxPlayerMP = state.player.mp;
+    this.maxPlayerMP = state.player.max_mp;
     this.maxEnemyHP = state.enemy.max_hp;
   }
 

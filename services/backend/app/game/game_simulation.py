@@ -83,7 +83,7 @@ class GameSimulation:
             combat_id=str(uuid4()),
             player_id=player.player_id,
             enemy_id=enemy_id,
-            player=CombatPlayerStatus(hp=player.hp, max_hp=player.hp, mp=player.mp),
+            player=CombatPlayerStatus(hp=player.hp, max_hp=player.max_hp, mp=player.mp, max_mp=player.max_mp),
             enemy=EnemyLevel.EASY.value,  # TODO should be from the enemy's level
             operators=list(
                 Operator
@@ -137,6 +137,8 @@ class GameSimulation:
                 player.x = game_player.x
                 player.y = game_player.y
                 player.player_id = game_player.id
+                player.hp = player.max_hp
+                player.mp = player.max_mp
 
         self.game_scene = new_level
         self.level += 1
@@ -183,7 +185,9 @@ class GameSimulation:
             state=PlayerState.ALIVE | PlayerState.CONNECTED,
             sequence=0,
             hp=10,
+            max_hp=10,
             mp=10,
+            max_mp=10,
         )
 
     def connect_player(self, user_id: int):
