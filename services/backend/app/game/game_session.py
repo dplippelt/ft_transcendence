@@ -96,8 +96,7 @@ class GameSession:
             if not self.connection_manager.is_user_connected(user_id):
                 self.game.disconnect_player(user_id)
 
-            if self.connection_manager.is_empty():
-                self.state = SessionState.WAITING_FOR_PLAYERS
+            self._wait_for_players_if_empty()
 
     async def remove_player(self, user_id: int) -> None:
         async with self.lock:
@@ -106,8 +105,7 @@ class GameSession:
             self.connection_manager.close_connection(user_id, code=status.WS_1000_NORMAL_CLOSURE, reason="Left the game")
             self.game.remove_player(user_id)
 
-            if self.connection_manager.is_empty():
-                self.state = SessionState.WAITING_FOR_PLAYERS
+            self._wait_for_players_if_empty()
 
     def websocket_connected(self, user_id: int, websocket: WebSocket) -> bool:
         return self.connection_manager.is_user_connected(user_id, websocket)
@@ -126,8 +124,7 @@ class GameSession:
                 if user.user_id in self.game.players:
                     user.push_snapshot(self.game.get_snapshot(user.user_id))
 
-            if self.connection_manager.is_empty():
-                self.state = SessionState.WAITING_FOR_PLAYERS
+            self._wait_for_players_if_empty()
 
     async def check_user_activity(self):
         async with self.lock:
@@ -135,8 +132,7 @@ class GameSession:
             for user_id in timed_out_users:
                 self.game.disconnect_player(user_id)
 
-            if self.connection_manager.is_empty():
-                self.state = SessionState.WAITING_FOR_PLAYERS
+            self._wait_for_players_if_empty()
 
     async def game_loop(self):
         # The elapsed real time is accumulated, and as many fixed ticks are run as that
@@ -214,3 +210,7 @@ class GameSession:
             return True
 
         return self.state == SessionState.SESSION_OVER
+
+    def _wait_for_players_if_empty(self) -> None:
+        if self.connection_manager.is_empty() and self.state is not SessionState.SESSION_OVER:
+            self.state = SessionState.WAITING_FOR_PLAYERS
