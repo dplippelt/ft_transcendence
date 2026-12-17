@@ -203,7 +203,7 @@ class GameSession:
 
         self.state = SessionState.SESSION_OVER
 
-        if task.cancelled() or self.on_removed is None:
+        if self.on_removed is None:
             return
         callback = asyncio.create_task(self._notify_removed())
         self._callback_tasks.add(callback)
