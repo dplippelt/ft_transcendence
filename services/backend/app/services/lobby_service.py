@@ -584,8 +584,9 @@ def invite_friend_to_lobby(db: Session, user: User, lobby_id: int, friend_id: in
     if len(member_ids) >= MAX_MEMBERS:
         raise conflict("This lobby is full.", code=ErrorCode.LOBBY_FULL)
 
+    inviter_id = user.id
     invitation_id = secrets.token_urlsafe(32)
-    rate_limit_sent_at = _check_invite_rate_limit(user.id)
+    rate_limit_sent_at = _check_invite_rate_limit(inviter_id)
 
     try:
         _check_invite_cooldown(user.id, friend_id, invitation_id)
@@ -624,10 +625,13 @@ def invite_friend_to_lobby(db: Session, user: User, lobby_id: int, friend_id: in
         ).delete(synchronize_session=False)
         db.add(invitation)
         db.commit()
-    except Exception:
+    except Exception as error:
         db.rollback()
-        release_invite_cooldown(user.id, friend_id, invitation_id)
-        release_invite_rate_limit(user.id, rate_limit_sent_at)
+        release_invite_cooldown(inviter_id, friend_id, invitation_id)
+        release_invite_rate_limit(inviter_id, rate_limit_sent_at)
+        # Do not mask other integrity failures as a missing recipient.
+        if isinstance(error, IntegrityError) and db.query(User.id).filter(User.id == friend_id).first() is None:
+            raise not_found("User not found.", code=ErrorCode.USER_NOT_FOUND) from None
         raise
     return lobby, invitation
 

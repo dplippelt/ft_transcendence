@@ -2,6 +2,7 @@ from unittest.mock import Mock, call
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 
 from app.api.v1 import chat, friends
@@ -11,10 +12,11 @@ from app.models.chat_message import ChatMessage
 from app.models.friend_request import FriendRequest
 from app.models.friendship import Friendship
 from app.models.lobby import Lobby
+from app.models.lobby_invitation import LobbyInvitation
 from app.models.lobby_member import LobbyMember
 from app.models.lobby_message import LobbyMessage
 from app.models.user import User
-from app.services import friend_service
+from app.services import chat_service, friend_service, lobby_service
 from app.services.user_service import delete_account
 
 
@@ -140,3 +142,51 @@ def test_failed_hard_delete_does_not_notify_friends_or_requests(db, make_user, m
     assert db.query(Friendship).count() == 1
     assert db.query(FriendRequest).count() == 2
     notification.assert_not_called()
+
+
+@pytest.mark.parametrize("operation", ["message", "invite"])
+@pytest.mark.parametrize("delete_recipient", [True, False], ids=["deleted-recipient", "other-integrity-error"])
+def test_recipient_integrity_failure(db, make_user, monkeypatch, operation, delete_recipient):
+    sender, recipient = make_user(), make_user()
+    sender_id, recipient_id = sender.id, recipient.id
+    befriend(db, sender, recipient)
+    lobby_id = lobby_service.create_lobby(db, sender, "Invite lobby").id
+    monkeypatch.setattr(lobby_service, "_recent_invites", {})
+    monkeypatch.setattr(lobby_service, "_invite_send_times", {})
+    commit = db.commit
+    unrelated_error = IntegrityError("INSERT", {}, Exception("unrelated constraint"))
+
+    def concurrent_commit():
+        if not delete_recipient:
+            raise unrelated_error
+        # All service checks have passed; remove the recipient in a separate
+        # transaction before the pending INSERT reaches its FK check.
+        with SessionLocal() as other:
+            other.execute(delete(User).where(User.id == recipient_id))
+            other.commit()
+        commit()
+
+    monkeypatch.setattr(db, "commit", concurrent_commit)
+
+    def send():
+        if operation == "message":
+            chat_service.send_message(db, sender, recipient, "hello")
+        else:
+            lobby_service.invite_friend_to_lobby(db, sender, lobby_id, recipient_id)
+
+    if delete_recipient:
+        with pytest.raises(HTTPException) as exc:
+            send()
+        assert exc.value.status_code == 404
+        assert exc.value.detail["code"] == "USER_NOT_FOUND"
+    else:
+        with pytest.raises(IntegrityError) as exc:
+            send()
+        assert exc.value is unrelated_error
+
+    # The session is usable after rollback, with no failed write persisted.
+    assert db.query(ChatMessage).count() == 0
+    assert db.query(LobbyInvitation).count() == 0
+    assert db.get(User, sender_id) is not None
+    assert not lobby_service._recent_invites
+    assert not lobby_service._invite_send_times.get(sender_id)
