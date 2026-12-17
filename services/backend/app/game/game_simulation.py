@@ -19,11 +19,13 @@ MAX_INPUT_BACKLOG = 3 # actions allowed to wait in the queue
 
 
 class GameSimulation:
-    def __init__(self, game_id: str, ops_mask: int | None = None):
+    def __init__(self, game_id: str, ops_mask: int | None = None, total_level: int = 2):
         self.game_id: str = game_id
         self.tick_id: int = 0
         self.game_state: GameState = GameState.PAUSED
 
+        self.level: int = 1
+        self.total_level = total_level
         self.game_scene = GameScene()
         self.players: dict[int, Player] = {}
         self.player_actions: dict[int, deque[PlayerAction]] = {}
@@ -78,7 +80,6 @@ class GameSimulation:
 
     def _start_combat(self, user_id: int, enemy_id: int) -> None:
         player = self.players[user_id]
-        # TODO: max_hp should come from Player.max_hp (add it to the Player model in the final PR)
         combat = CombatManager(
             combat_id=str(uuid4()),
             player_id=player.player_id,
@@ -119,11 +120,25 @@ class GameSimulation:
             self.game_scene.combat_over(player.player_id, True)
 
     def _check_level_completed(self) -> None:
-        if not self.game_scene.is_completed():
+        if not self.game_scene.is_completed() or self.combats:
             return
 
-        # TODO: Count the levels and rebuild a new game scene (next PR)        
-        self.game_state = GameState.GAME_WON
+        if self.level < self.total_level:
+            self._next_level()
+        else:
+            self.game_state = GameState.GAME_WON
+
+    def _next_level(self) -> None:
+        new_level = GameScene()
+        for player in self.players.values():
+            if player.state & PlayerState.ALIVE:
+                game_player = new_level.create_player()
+                player.x = game_player.x
+                player.y = game_player.y
+                player.player_id = game_player.id
+
+        self.game_scene = new_level
+        self.level += 1
 
     def _check_game_over(self) -> None:
         if self.combats:
@@ -238,5 +253,7 @@ class GameSimulation:
             user_player_id=self.players[user_id].player_id,
             players=self.get_players(),
             game_scene=self.game_scene.get_state(),
+            level=self.level,
+            total_level=self.total_level,
             combat=[self.combats[user_id].get_state()] if user_id in self.combats else [],
         )
