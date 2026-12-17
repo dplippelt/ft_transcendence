@@ -64,7 +64,9 @@ class Player(Entity):
     sequence: int
     state: PlayerState
     hp: int
+    max_hp: int
     mp: int
+    max_mp: int
 
 
 class Enemy(Entity):

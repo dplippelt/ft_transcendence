@@ -72,7 +72,9 @@ export interface SnapshotPlayer {
   sequence: number;
   state: PlayerState;
   hp: number;
+  max_hp: number;
   mp: number;
+  max_mp: number;
 }
 
 export interface SnapshotEnemy {
