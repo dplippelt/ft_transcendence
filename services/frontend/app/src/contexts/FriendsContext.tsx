@@ -103,6 +103,7 @@ export default function FriendsProvider( { children } : {children: ReactNode} )
 	// Track the IDs of the last applied friendships outside React's state
 	// updaters so overlapping refreshes can reconcile chat entries.
 	const knownFriendshipsRef = useRef<Map<string, number>>(new Map());
+	const deletedUserIDsRef = useRef<Set<string>>(new Set());
 
 	const resetFriends = useCallback(() =>
     {
@@ -120,6 +121,7 @@ export default function FriendsProvider( { children } : {children: ReactNode} )
     // Reset before effects for a new session start fetch data.
     useLayoutEffect(() => {
         resetFriends();
+        deletedUserIDsRef.current.clear();
         accessTokenRef.current = canUseFriends ? auth.accessToken : null;
 
         return () => {
@@ -146,8 +148,9 @@ export default function FriendsProvider( { children } : {children: ReactNode} )
 		if ( accessTokenRef.current !== requestToken || friendListRevisionRef.current !== revision )
 			return;
 
-		const newFriends: Friends = Object.fromEntries(friendList.friends.map(entry => [String(entry.friend.id), toFriendData(entry.friend, entry.is_online)]) );
-		const newFriendships = new Map(friendList.friends.map(entry => [String(entry.friend.id), entry.id]));
+		const survivingFriends = friendList.friends.filter(entry => !deletedUserIDsRef.current.has(String(entry.friend.id)));
+		const newFriends: Friends = Object.fromEntries(survivingFriends.map(entry => [String(entry.friend.id), toFriendData(entry.friend, entry.is_online)]) );
+		const newFriendships = new Map(survivingFriends.map(entry => [String(entry.friend.id), entry.id]));
         const changedFriendIDs = new Set<string>();
 
 		// A removed friendship may even have been re-created between two
@@ -188,8 +191,10 @@ export default function FriendsProvider( { children } : {children: ReactNode} )
 		if ( accessTokenRef.current !== requestToken || friendRequestsRevisionRef.current !== revision )
 			return;
 
-		setIncomingRequests(incoming.map(request => toFriendRequestData(request.id, request.requester)));
-		setOutgoingRequests(outgoing.map(request => toFriendRequestData(request.id, request.recipient)));
+		setIncomingRequests(incoming.filter(request => !deletedUserIDsRef.current.has(String(request.requester.id)))
+			.map(request => toFriendRequestData(request.id, request.requester)));
+		setOutgoingRequests(outgoing.filter(request => !deletedUserIDsRef.current.has(String(request.recipient.id)))
+			.map(request => toFriendRequestData(request.id, request.recipient)));
 	}, [canUseFriends, auth.accessToken, accessTokenRef]);
 
 	// Full refresh on login, reconnect and after friend mutations.
@@ -279,6 +284,27 @@ export default function FriendsProvider( { children } : {children: ReactNode} )
 		const unsubscribeRequest = subscribe("friend_requests_changed", requestsHandler.refresh);
 		const unsubscribeFriendship = subscribe("friendship_changed", refreshAll);
 		const unsubscribeOpen = subscribeOpen(refreshAll);
+		const unsubscribeAccountDeleted = subscribe("account_deleted", payload =>
+		{
+			if ( !isCurrentSession() || typeof payload.user_id !== "number" )
+				return;
+
+			const userID = String(payload.user_id);
+			deletedUserIDsRef.current.add(userID);
+			knownFriendshipsRef.current.delete(userID);
+			setFriends(prev =>
+			{
+				if ( prev[userID] === undefined )
+					return prev;
+				const next = { ...prev };
+				delete next[userID];
+				return next;
+			});
+			setActiveFriendID(prev => prev === userID ? undefined : prev);
+			setSelectedFriendID(prev => prev === userID ? undefined : prev);
+			setIncomingRequests(prev => prev.some(request => request.userID === userID) ? prev.filter(request => request.userID !== userID) : prev);
+			setOutgoingRequests(prev => prev.some(request => request.userID === userID) ? prev.filter(request => request.userID !== userID) : prev);
+		});
 
 		// Load initial snapshots and recover missed events on reconnect.
 		// No periodic polling.
@@ -294,6 +320,7 @@ export default function FriendsProvider( { children } : {children: ReactNode} )
 			unsubscribeRequest();
 			unsubscribeFriendship();
 			unsubscribeOpen();
+			unsubscribeAccountDeleted();
 		};
 	}, [canUseFriends, auth.accessToken, auth.user?.id, refreshFriendList, refreshFriendRequests, subscribe, subscribeOpen]);
 
