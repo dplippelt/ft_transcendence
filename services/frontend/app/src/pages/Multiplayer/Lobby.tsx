@@ -1,12 +1,11 @@
 import React, {
 	useEffect,
+	useRef,
 	useState,
 } from "react";
 import {
-	Navigate,
 	Link,
 	useLocation,
-	useNavigate,
 	useParams,
 } from "react-router-dom";
 import Background from "../../components/Background";
@@ -38,6 +37,7 @@ import {
 } from "../../contexts/LobbiesContext";
 
 import { useError, } from "../../contexts/ErrorContext";
+import useBack from "../../hooks/useBack";
 import {
 	ErrorType,
 	mapLobbyApiError,
@@ -167,7 +167,7 @@ function LobbyWindow({ lobbyID }: ILobbyWindow,)
 	);
 }
 
-function StartGameButton({ lobbyID }: ILobbyWindow) 
+function StartGameButton({ lobbyID }: ILobbyWindow)
 {
     const { setError } = useError();
     const { lobbies, lobbyStartGame} = useLobbies();
@@ -203,7 +203,7 @@ function StartGameButton({ lobbyID }: ILobbyWindow)
             onClick={onStartGame}
             disabled={startDisabled}
             mobilePosition={ MobilePosition.top }
-        />        
+        />
     );
 }
 
@@ -236,7 +236,7 @@ function ResumeButton({ lobbyID }: ILobbyWindow )
 
 function LeaveButton({ lobbyID, setIsExiting }: IGuestButtons)
 {
-    const navigate = useNavigate();
+	const goBack = useBack();
 	const user = useCurrentUser();
 	const { setError } = useError();
 	const { leaveLobby } = useLobbies();
@@ -255,7 +255,7 @@ function LeaveButton({ lobbyID, setIsExiting }: IGuestButtons)
 				),
 			);
 
-			navigate(RoutePath.mpBrowser, { replace: true });
+			goBack(RoutePath.mpBrowser);
 		}
 		catch (error)
         {
@@ -291,7 +291,7 @@ function InviteButton({ lobbyID, setPopupType}: IInvitePopup)
 
 function CloseButton({ lobbyID, setIsExiting }: IGuestButtons)
 {
-	const navigate = useNavigate();
+	const goBack = useBack();
 	const { setError } = useError();
 	const user = useCurrentUser();
 	const { lobbies, closeLobby } = useLobbies();
@@ -317,7 +317,7 @@ function CloseButton({ lobbyID, setIsExiting }: IGuestButtons)
 				),
 			);
 
-			navigate(RoutePath.mpBrowser, { replace: true, },);
+			goBack(RoutePath.mpBrowser);
 		}
 		catch (error)
 		{
@@ -365,6 +365,25 @@ function GuestButtons({ lobbyID, setIsExiting  }: IGuestButtons,)
             {inGame && <ResumeButton lobbyID={lobbyID} />}
 		</BottomButtons>
 	);
+}
+
+// goBack(fallback) from useBack, as a component: the <Navigate> equivalent
+// for "go back" instead of "go to a path".
+// The ref stops StrictMode's double effect from going back twice.
+function GoBackRedirect({ fallback }: { fallback: string })
+{
+	const goBack = useBack();
+	const done = useRef(false);
+
+	useEffect(() =>
+	{
+		if (done.current)
+			return;
+		done.current = true;
+		goBack(fallback);
+	}, [goBack, fallback]);
+
+	return <Background/>;
 }
 
 export default function Lobby()
@@ -437,17 +456,16 @@ export default function Lobby()
     if (joinStatus === JoinStatus.ok && !isMember)
     {
         const path = location.state?.from ?? RoutePath.mainMenu;
-
-        return <Navigate to={path} replace />;
+        return <GoBackRedirect fallback={path} />;
     }
 
     if (joinStatus === JoinStatus.failed)
-        return <Navigate to={RoutePath.mpBrowser} replace />;
+        return <GoBackRedirect fallback={RoutePath.mpBrowser} />;
 
     if (!lobby)
     {
         const path = location.state?.from ?? RoutePath.mainMenu;
-        return <Navigate to={path} replace />;
+        return <GoBackRedirect fallback={path} />;
     }
 
 	return (
