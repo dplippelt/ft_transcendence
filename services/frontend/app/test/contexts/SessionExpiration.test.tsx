@@ -523,14 +523,25 @@ describe("Central session expiration", () =>
         expect(fetchMock).toHaveBeenCalledTimes(requestsBeforeClose);
     });
 
-    it("allows the initiating tab to finish normal deletion if the socket closes first", async () =>
+    async function invalidateDuringDeletion(source: "http" | "websocket")
+    {
+        if (source === "http")
+        {
+            fetchMock.mockResolvedValueOnce(errorResponse(401, "INVALID_TOKEN"));
+            await request();
+        }
+        else
+            await act(async () => invalidateSession("session-a", "websocket"));
+    }
+
+    it.each(["http", "websocket"] as const)("allows the initiating tab to finish normal deletion after %s invalidation", async (source) =>
     {
         await render();
         let resolve!: (response: Response) => void;
         fetchMock.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
         let deletion!: Promise<void>;
         await act(async () => { deletion = current.deleteAccount(); });
-        await act(async () => invalidateSession("session-a", "websocket"));
+        await invalidateDuringDeletion(source);
         expect(current.auth.status).toBe("authenticated");
         expect(cleanup).not.toHaveBeenCalled();
 
@@ -546,14 +557,14 @@ describe("Central session expiration", () =>
         expect(container.textContent).not.toContain(message);
     });
 
-    it("expires the initiating tab if its deletion response is lost after terminal closure", async () =>
+    it.each(["http", "websocket"] as const)("expires the initiating tab if its deletion response is lost after %s invalidation", async (source) =>
     {
         await render();
         let reject!: (error: Error) => void;
         fetchMock.mockReturnValueOnce(new Promise<Response>((_done, fail) => { reject = fail; }));
         let deletion!: Promise<void>;
         await act(async () => { deletion = current.deleteAccount(); });
-        await act(async () => invalidateSession("session-a", "websocket"));
+        await invalidateDuringDeletion(source);
         await act(async () =>
         {
             reject(new Error("Response lost"));
@@ -564,13 +575,13 @@ describe("Central session expiration", () =>
         expect(container.textContent).toContain(message);
     });
 
-    it("does not let an old deletion response clear a newer login", async () =>
+    it.each(["http", "websocket"] as const)("does not let an old deletion response clear a newer login after %s invalidation", async (source) =>
     {
         await render();
         let resolve!: (response: Response) => void;
         fetchMock.mockReturnValueOnce(new Promise<Response>(done => { resolve = done; }));
         const deletion = current.deleteAccount().catch(error => error);
-        await act(async () => invalidateSession("session-a", "websocket"));
+        await invalidateDuringDeletion(source);
 
         fetchMock.mockResolvedValueOnce(json({ access_token: "session-b", token_type: "bearer" }));
         await act(async () => { await current.login({ email: "b@example.com", password: "password" }); });
