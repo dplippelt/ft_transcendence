@@ -47,6 +47,7 @@ class GameSession:
         self.lock: asyncio.Lock = asyncio.Lock()
         self.time_since_last_action: float = monotonic()
         self.on_removed: Callable[[], Awaitable[None]] | None = None
+        self._callback_tasks: set[asyncio.Task[None]] = set()
 
     def start(self):
         if self.task:
@@ -210,6 +211,12 @@ class GameSession:
 
         self.state = SessionState.SESSION_OVER
 
+        if task.cancelled() or self.on_removed is None:
+            return
+        callback = asyncio.create_task(self._notify_removed())
+        self._callback_tasks.add(callback)
+        callback.add_done_callback(self._callback_tasks.discard)
+
     def is_over(self) -> bool:
         if (
             self.state == SessionState.WAITING_FOR_PLAYERS
@@ -222,3 +229,9 @@ class GameSession:
     def _wait_for_players_if_empty(self) -> None:
         if self.connection_manager.is_empty() and self.state is not SessionState.SESSION_OVER:
             self.state = SessionState.WAITING_FOR_PLAYERS
+
+    async def _notify_removed(self) -> None:
+        try:
+            await self.on_removed()
+        except Exception:
+            logger.exception("on_removed callback failed for session %s", self.id)

@@ -72,10 +72,5 @@ class GameSessionManager:
             return
 
         await session.stop()
-        if session.on_removed is not None:
-            try:
-                await session.on_removed()
-            except Exception:
-                logger.exception("on_removed callback failed for session %s", session_id)
 
 game_session_manager = GameSessionManager()
