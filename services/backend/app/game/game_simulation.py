@@ -21,11 +21,13 @@ FINISHED_COMBAT_TICKS = 1 * TICKS_PER_SECOND
 
 
 class GameSimulation:
-    def __init__(self, game_id: str):
+    def __init__(self, game_id: str, total_level: int = 2):
         self.game_id: str = game_id
         self.tick_id: int = 0
         self.game_state: GameState = GameState.PAUSED
 
+        self.level: int = 1
+        self.total_level = total_level
         self.game_scene = GameScene()
         self.players: dict[int, Player] = {}
         self.player_actions: dict[int, deque[PlayerAction]] = {}
@@ -77,12 +79,11 @@ class GameSimulation:
 
     def _start_combat(self, user_id: int, enemy_id: int) -> None:
         player = self.players[user_id]
-        # TODO: max_hp should come from Player.max_hp (add it to the Player model in the final PR)
         combat = CombatManager(
             combat_id=str(uuid4()),
             player_id=player.player_id,
             enemy_id=enemy_id,
-            player=CombatPlayerStatus(hp=player.hp, max_hp=player.hp, mp=player.mp),
+            player=CombatPlayerStatus(hp=player.hp, max_hp=player.max_hp, mp=player.mp, max_mp=player.max_mp),
             enemy=EnemyLevel.EASY.value,  # TODO should be from the enemy's level
             operators=list(
                 Operator
@@ -120,11 +121,27 @@ class GameSimulation:
             self.game_scene.combat_over(player.player_id, True)
 
     def _check_level_completed(self) -> None:
-        if not self.game_scene.is_completed():
+        if not self.game_scene.is_completed() or self.combats:
             return
 
-        # TODO: Count the levels and rebuild a new game scene (next PR)        
-        self.game_state = GameState.GAME_WON
+        if self.level < self.total_level:
+            self._next_level()
+        else:
+            self.game_state = GameState.GAME_WON
+
+    def _next_level(self) -> None:
+        new_level = GameScene()
+        for player in self.players.values():
+            if player.state & PlayerState.ALIVE:
+                game_player = new_level.create_player()
+                player.x = game_player.x
+                player.y = game_player.y
+                player.player_id = game_player.id
+                player.hp = player.max_hp
+                player.mp = player.max_mp
+
+        self.game_scene = new_level
+        self.level += 1
 
     def _check_game_over(self) -> None:
         if self.combats:
@@ -168,7 +185,9 @@ class GameSimulation:
             state=PlayerState.ALIVE | PlayerState.CONNECTED,
             sequence=0,
             hp=10,
+            max_hp=10,
             mp=10,
+            max_mp=10,
         )
 
     def connect_player(self, user_id: int):
@@ -239,5 +258,7 @@ class GameSimulation:
             user_player_id=self.players[user_id].player_id,
             players=self.get_players(),
             game_scene=self.game_scene.get_state(),
+            level=self.level,
+            total_level=self.total_level,
             combat=[combat.get_state() for combat in self.combats.values()],
         )

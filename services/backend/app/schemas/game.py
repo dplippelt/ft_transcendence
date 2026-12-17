@@ -22,7 +22,6 @@ class ActionType(IntEnum):
     DRAW_CARD = auto()
     PLAY_CARDS = auto()
     LEAVE = auto()
-    DEBUG_START_COMBAT = 99  # TODO: remove when combats start from enemy collisions
 
 
 class Direction(IntFlag):
@@ -65,7 +64,9 @@ class Player(Entity):
     sequence: int
     state: PlayerState
     hp: int
+    max_hp: int
     mp: int
+    max_mp: int
 
 
 class Enemy(Entity):
@@ -95,4 +96,6 @@ class GameSnapshot(BaseModel):
     user_player_id: int
     players: list[Player]
     game_scene: GameSceneState
+    level: int
+    total_level: int
     combat: list[combat.CombatState]

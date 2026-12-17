@@ -336,8 +336,7 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
           cleanupGame={cleanupGame}
         />
         <CombatUI inCombat={inCombat} />
-        {/* TODO: level indicator for online co-op */}
-        { isGameURL && !inCombat && !isOnline && <LevelIndicator /> }
+        { isGameURL && !inCombat && <LevelIndicator /> }
         <GameUI gameMenuVis={gameMenuVis} loggedIn={loggedIn} />
         { isOnline && isGameURL && <ConnectionOverlay status={connectionStatus} /> }
       </div>

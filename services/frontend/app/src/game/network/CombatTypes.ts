@@ -20,6 +20,7 @@ export interface CombatPlayerStatus {
   hp: number;
   max_hp: number;
   mp: number;
+  max_mp: number;
 }
 
 export interface CombatEnemyStatus {
