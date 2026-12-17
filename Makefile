@@ -1,7 +1,5 @@
 DCOMP =			./docker-compose.yml
 
-VOLUME_DIRS =	$(HOME)/ft_transcendence
-
 ENV_FILE = .env
 ENV_SECRET_FILE = .env.secrets
 
@@ -39,7 +37,6 @@ setup: ensure-env
 # --profile dev: also rebuilds the Vite image, which the frontend test and
 # check targets run in even when the stack is in production mode.
 build: ensure-env
-	@mkdir -p $(VOLUME_DIRS)/frontend_data
 	$(COMPOSE) --profile dev build
 
 # Copy the proxy's local CA certificate out, to import it into a browser.
@@ -193,7 +190,6 @@ clean:
 
 fclean:
 	$(COMPOSE) --profile dev down -v || true
-	sudo rm -rf $(VOLUME_DIRS)
 	sudo rm -rf services/frontend/app/node_modules
 
 fre: fclean setup check up
