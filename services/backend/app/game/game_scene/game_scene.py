@@ -80,15 +80,17 @@ class GameScene:
 
     def remove_player(self, player_id: int) -> None:
         player = self.entities.get(player_id)
-        if player is None or player.type != EntityType.PLAYER:
+        if (player is None
+            or player.type != EntityType.PLAYER
+            or player.state == EntityState.DEAD):
             return
 
         if player.state == EntityState.IN_COMBAT:
             self.combat_over(player_id, False)
         else:
             self._kill_entity(player_id)
+            self.level.player_defeated()
 
-        self.level.player_defeated()
 
     def set_player_input(self, player_id: int, direction: Direction) -> None:
         player_entity = self.entities.get(player_id)
@@ -143,6 +145,7 @@ class GameScene:
             enemy = self.entities[player.combat_entity_id]
             enemy.combat_entity_id = -1
             enemy.state = EntityState.ALIVE
+            self.level.player_defeated()
 
     def get_player_state(self, player_id: int) -> PlayerState | None:
         player = self.entities.get(player_id)
