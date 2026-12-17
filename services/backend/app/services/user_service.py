@@ -7,10 +7,6 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import ErrorCode, bad_request
 from app.core.websocket_manager import connection_manager
 from app.db.utils import commit_or_bad_request
-from app.models.auth_account import AuthAccount
-from app.models.two_factor_recovery_code import (
-    TwoFactorRecoveryCode,
-)
 from app.models.user import User
 from app.schemas.user import UserUpdate
 from app.services.avatar_service import delete_local_avatar
@@ -20,7 +16,11 @@ from app.services.friend_notification_service import (
     notify_friendship_changed,
 )
 from app.services.lobby_notification_service import notify_lobby_departure
-from app.services.lobby_service import get_user_lobby_membership, leave_lobby
+from app.services.lobby_service import (
+    get_user_lobby_membership,
+    leave_lobby,
+    leave_lobby_game_session,
+)
 from app.services.presence_service import get_friend_ids
 
 logger = logging.getLogger(__name__)
@@ -52,10 +52,7 @@ def ensure_username_is_available(db: Session, username: str | None, exclude_user
     if username is None:
         return
 
-    # is_active is redundant today since deactivate_user always renames a
-    # user's username away in the same transaction it flips is_active, but
-    # it's kept as a defensive backstop in case some future code path (e.g.
-    # an admin/ban tool) ever deactivates a user without renaming them.
+    # Keep inactive accounts excluded, including legacy soft-deleted users.
     query = db.query(User).filter(
         func.lower(User.username) == username.lower(),
         User.is_active.is_(True),
@@ -83,49 +80,6 @@ def update_user_profile(db: Session, user: User, data: UserUpdate) -> User:
     return user
 
 
-def _renamed_for_deactivation(value: str, user_id: int, max_length: int) -> str:
-    # Rename (rather than null out) so the value is freed for reuse without
-    # losing the fact that this row used to hold it -- the DB's unique
-    # constraints on username/provider_account_id don't know about is_active,
-    # so a deactivated row would otherwise squat the value forever.
-    suffix = f"_deleted_{user_id}"
-    truncated_length = max(0, max_length - len(suffix))
-
-    return value[:truncated_length] + suffix
-
-
-def deactivate_user(db: Session, user: User) -> None:
-    user.is_active = False
-    user.avatar_url = None
-
-    user.two_factor_enabled = False
-    user.two_factor_secret = None
-
-    if user.username is not None:
-        user.username = _renamed_for_deactivation(
-            user.username, user.id, User.__table__.c.username.type.length
-        )
-
-    for auth_account in user.auth_accounts:
-        auth_account.provider_account_id = _renamed_for_deactivation(
-            auth_account.provider_account_id,
-            user.id,
-            AuthAccount.__table__.c.provider_account_id.type.length,
-        )
-
-        if auth_account.email is not None:
-            auth_account.email = _renamed_for_deactivation(
-                auth_account.email, user.id, AuthAccount.__table__.c.email.type.length
-            )
-
-    # Delete two-factor recovery codes
-    db.query(TwoFactorRecoveryCode).filter(
-        TwoFactorRecoveryCode.user_id == user.id
-    ).delete(synchronize_session=False)
-
-    commit_or_bad_request(db, "Account could not be deactivated",)
-
-
 # Permanently remove a user and their cascading database records.
 def hard_delete_user(db: Session, user_id: int) -> None:
     try:
@@ -136,8 +90,7 @@ def hard_delete_user(db: Session, user_id: int) -> None:
         raise bad_request("Account could not be deleted")
 
 
-# Coordinate hard deletion. The API still uses deactivate_user() until
-# permanent game-player removal is integrated.
+# Coordinate account deletion and post-commit runtime cleanup.
 def delete_account(db: Session, user: User) -> None:
     avatar_url = user.avatar_url
     user_id = user.id
@@ -151,7 +104,9 @@ def delete_account(db: Session, user: User) -> None:
         lobby_id = membership.lobby_id if membership is not None else None
 
         if lobby_id is not None:
-            leave_lobby(db, user, lobby_id, commit=False)
+            # Another tab may already have left or closed this lobby.
+            # Keep its ID for post-commit game cleanup either way.
+            leave_lobby(db, user, lobby_id, commit=False, missing_ok=True)
 
         hard_delete_user(db, user_id)
     except IntegrityError:
@@ -167,13 +122,9 @@ def delete_account(db: Session, user: User) -> None:
     # before notifying surviving users. Never do this on rollback.
     connection_manager.invalidate_user_connections(user_id)
 
-    # TODO: Game-server owner: integrate permanent player removal here,
-    # before publishing the lobby departure. Reuse leave_lobby_game_session
-    # where appropriate (lobby_id is captured before deletion). Revoke
-    # join/resume authorization, remove player and physics/input state,
-    # close game sockets, preserve remaining players, and terminate sessions
-    # with no authorized players. Also handle disconnected/resumable players.
-    # Do not enable the hard-deletion endpoint until this is implemented.
+    # Use the same game departure path as the normal lobby leave route.
+    if lobby_id is not None:
+        leave_lobby_game_session(lobby_id, user_id)
 
     # The database transaction is committed. A filesystem failure cannot
     # undo it and must not prevent notifying surviving users.

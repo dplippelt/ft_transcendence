@@ -348,17 +348,21 @@ def close_lobby(db: Session, user: User, lobby_id: int) -> None:
     db.commit()
 
 
-def leave_lobby(db: Session, user: User, lobby_id: int, *, commit: bool = True) -> None:
+def leave_lobby(db: Session, user: User, lobby_id: int, *, commit: bool = True, missing_ok: bool = False) -> None:
     lobby = (
         db.query(Lobby).filter(Lobby.id == lobby_id).with_for_update().first()
     )
 
     if lobby is None:
+        if missing_ok:
+            return
         raise not_found("Lobby not found.", code=ErrorCode.LOBBY_NOT_FOUND)
 
     member = get_member(db, lobby_id, user.id)
 
     if member is None:
+        if missing_ok:
+            return
         raise forbidden("You are not a member of this lobby.", code=ErrorCode.NOT_LOBBY_MEMBER)
 
     remaining = [m for m in lobby.members if m.user_id != user.id]
