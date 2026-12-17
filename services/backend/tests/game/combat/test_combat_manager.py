@@ -341,3 +341,29 @@ def find_formula(combat: CombatManager, hit: bool) -> list[str] | None:
             if result is not None and (result == target) == hit:
                 return [card.id for card in cards]
     return None
+
+def test_one_tick_never_produces_more_events_than_the_log_keeps():
+    max_events = CombatConfig().max_events
+    rng = random.Random(0)
+    for _ in range(200):
+        combat = make_combat()
+        tick = turn_end(combat) - rng.randint(0, 3)
+        while not combat.is_over():
+            before = combat.get_state().events[-1].seq
+            choice = rng.random()
+            if choice < 0.4:
+                cards = find_formula(combat, hit=rng.random() < 0.7)
+                if cards is not None:
+                    combat.play_cards(cards, tick)
+            elif choice < 0.6:
+                combat.redraw(tick)
+            elif choice < 0.7:
+                combat.play_cards(["unknown"], tick)
+            combat.update(tick)
+            after = combat.get_state().events[-1].seq
+            assert after- before <= max_events
+            if combat.get_state().phase is CombatPhase.PLAYER_TURN and rng.random() < 0.5:
+                tick += 1
+            else:
+                tick = turn_end(combat) if not combat.is_over() else tick
+            

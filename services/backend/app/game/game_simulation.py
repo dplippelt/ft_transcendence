@@ -15,6 +15,7 @@ from app.schemas.game import (
 )
 
 FINISHED_COMBAT_TICKS = 1 * TICKS_PER_SECOND # Keep a finished combat in the snapshot for a while, so the client sees combat_end.
+MAX_INPUT_BACKLOG = 3 # actions allowed to wait in the queue
 
 
 class GameSimulation:
@@ -39,6 +40,8 @@ class GameSimulation:
             queue = self.player_actions.get(user_id)
             if not queue:
                 continue
+            while len(queue) > MAX_INPUT_BACKLOG and queue[0].action.type is ActionType.NONE:
+                player.sequence = queue.popleft().sequence
             player_action = queue.popleft()
             self._apply_action(user_id, player_action.action)
             player.sequence = player_action.sequence
@@ -198,5 +201,5 @@ class GameSimulation:
             user_player_id=self.players[user_id].player_id,
             players=list(self.players.values()),
             game_scene=self.game_scene.get_state(),
-            combat=[combat.get_state() for combat in self.combats.values()],
+            combat=[self.combats[user_id].get_state()] if user_id in self.combats else [],
         )
