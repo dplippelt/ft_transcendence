@@ -46,6 +46,7 @@ export default class MultiGameScene extends Scene implements INetworkScene {
   private readonly players = new Map<number, PlayerMulti>();
   private readonly enemies = new Map<number, EnemyMulti>();
   private exitDoorUnlocked: boolean = false;
+  private cameraTarget: PlayerMulti | null = null;
 
   constructor() {
     super("MultiGameScene");
@@ -61,6 +62,7 @@ export default class MultiGameScene extends Scene implements INetworkScene {
     this.players.clear();
     this.enemies.clear();
     this.exitDoorUnlocked = false;
+    this.cameraTarget = null;
     this.applyState(snapshot);
 
     // FOR DEBUG
@@ -105,8 +107,8 @@ export default class MultiGameScene extends Scene implements INetworkScene {
         roomCount: snapshot.game_scene.dungeon_config.room_count,
         roomWidth: snapshot.game_scene.dungeon_config.room_width,
         roomHeight: snapshot.game_scene.dungeon_config.room_height,
-        doorCount: snapshot.game_scene.dungeon_config.door_count
-      }
+        doorCount: snapshot.game_scene.dungeon_config.door_count,
+      };
 
       this.buildDungeon(snapshot.game_scene.dungeon_seed, config);
       this.exitDoorUnlocked = false;
@@ -129,7 +131,6 @@ export default class MultiGameScene extends Scene implements INetworkScene {
     for (const id of idToDelete) {
       const player = this.players.get(id)!;
       if (player === this.localPlayer) {
-        this.cameras.main.stopFollow();
         this.localPlayer = null;
         this.localInput = null;
       }
@@ -146,11 +147,24 @@ export default class MultiGameScene extends Scene implements INetworkScene {
         if (isLocal) {
           this.localPlayer = player;
           this.localInput = new KeyboardComponent(player, playerConfig.keySchema);
-          this.cameras.main.startFollow(player);
         }
         this.players.set(state.player_id, player);
       }
       player.applyState(state);
+    }
+    this.updateCameraTarget();
+  }
+
+  private updateCameraTarget() {
+    const target = this.localPlayer ?? this.players.values().next().value ?? null;
+    if (target === this.cameraTarget) {
+      return;
+    }
+    this.cameraTarget = target;
+    if (target) {
+      this.cameras.main.startFollow(target);
+    } else {
+      this.cameras.main.stopFollow();
     }
   }
 
@@ -176,10 +190,10 @@ export default class MultiGameScene extends Scene implements INetworkScene {
 
   private syncExitDoor(unlocked: boolean): void {
     if (this.exitDoorUnlocked || !unlocked) {
-      return
+      return;
     }
 
-    GameManagerScene.EventsCenter.emit(GameEvents.LevelComplete)
+    GameManagerScene.EventsCenter.emit(GameEvents.LevelComplete);
     this.exitDoorUnlocked = unlocked;
   }
 
