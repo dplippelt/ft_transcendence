@@ -128,10 +128,7 @@ class Dungeon:
         physics_world.add_body(self.exit_door)
 
     def __exit_passage(self) -> None:
-        if self.map is None or self.map.exit is None or self.map.exit.tile_node is None:
-            raise RuntimeError("Unable to create the exit passage body")
-
-        position = self.map.exit.tile_node.position.to_vector2()
+        position = self.get_exit_point()
         min = position.clone().addXY(.1, .1)
         max = position.clone().addXY(.9, .9)
         self.exit_stairs = Box(min, max)
