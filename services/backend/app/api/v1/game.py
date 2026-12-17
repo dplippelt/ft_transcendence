@@ -27,6 +27,7 @@ async def game_websocket(
         game_session_id, current_user_id, websocket
     )
     if joined is not JoinStatus.GAME_JOINED or game_session is None:
+        await websocket.accept()
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason=joined.value)
         return
 
