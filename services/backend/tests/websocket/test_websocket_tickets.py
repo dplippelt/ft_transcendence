@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from starlette.websockets import WebSocketDisconnect
 
 from app.api import dependencies
-from app.api.v1 import chat
+from app.api.v1 import chat, users
 from app.core.security import decode_token
 from app.core.settings import get_settings
 from app.core.websocket_manager import (
@@ -199,12 +199,11 @@ def test_hard_deletion_closes_all_chat_tabs(ws_client, app, db, user, auth_heade
     unused_ticket = _get_ticket(ws_client, auth_headers)
     other_ticket = _get_ticket(ws_client, make_auth_headers(other))
 
-    # Exercise the new service from a synchronous request worker, without
-    # enabling hard deletion at the production endpoint ahead of game cleanup.
-    @app.delete("/test-delete-account", status_code=204)
-    def delete_test_account():
-        delete_account(db, user)
-        # Deliver an unrelated notification via the normal worker-thread bridge.
+    # Exercise the actual account deletion endpoint.
+    app.include_router(users.router, prefix="/users")
+
+    @app.post("/test-notify", status_code=204)
+    def notify_survivor():
         assert connection_manager.notify(other_id, {"type": "test"})
 
     with (
@@ -212,7 +211,7 @@ def test_hard_deletion_closes_all_chat_tabs(ws_client, app, db, user, auth_heade
         _connect(ws_client, second_ticket) as second,
         _connect(ws_client, other_ticket) as surviving,
     ):
-        assert ws_client.delete("/test-delete-account").status_code == 204
+        assert ws_client.delete(f"/users/{user_id}", headers=auth_headers).status_code == 204
         for socket in (first, second):
             with pytest.raises(WebSocketDisconnect) as exc:
                 socket.receive_json()
@@ -224,6 +223,7 @@ def test_hard_deletion_closes_all_chat_tabs(ws_client, app, db, user, auth_heade
         assert surviving.receive_json() == {"type": "account_deleted", "user_id": user_id,}
 
         # Prove the surviving connection is still able to receive messages.
+        assert ws_client.post("/test-notify").status_code == 204
         assert surviving.receive_json() == {"type": "test"}
 
     assert db.get(User, user_id) is None
