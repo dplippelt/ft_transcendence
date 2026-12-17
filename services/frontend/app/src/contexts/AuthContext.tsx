@@ -106,7 +106,7 @@ export default function AuthProvider( { children } : {children: ReactNode} )
     // Only the most recent session attempt may update authentication state.
     const sessionGeneration = useRef(0);
 
-    // The deletion response and terminal chat close can arrive in either order.
+    // HTTP or WebSocket invalidation can arrive before the deletion response.
     const pendingDeletion = useRef<{ generation: number; invalidated: boolean } | null>(null);
     // Additional argument prevents account deletion in one tab from removing
     // a newer authentication token stored by another tab.
@@ -129,13 +129,13 @@ export default function AuthProvider( { children } : {children: ReactNode} )
 
     useEffect(() =>
     {
-        const unsubscribe = subscribeSessionInvalidation((token, source) =>
+        const unsubscribe = subscribeSessionInvalidation((token) =>
         {
             if (sessionToken.current !== token)
                 return;
 
             const deletion = pendingDeletion.current;
-            if (source === "websocket" && deletion?.generation === sessionGeneration.current)
+            if (deletion?.generation === sessionGeneration.current)
             {
                 // The initiating tab should finish the normal deletion flow
                 // (cleanup and landing page) when its DELETE response arrives.
@@ -382,7 +382,7 @@ export default function AuthProvider( { children } : {children: ReactNode} )
         }
         catch (error)
         {
-            // If the server closed our socket but the DELETE response failed
+            // If the session was invalidated but the DELETE response failed
             // (e.g. a lost response), do not retain the invalid session.
             if (deletion.invalidated && generation === sessionGeneration.current)
                 expireSession();
