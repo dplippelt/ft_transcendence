@@ -582,7 +582,7 @@ describe("WebSocketContext", () =>
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(MockWebSocket.instances).toHaveLength(0);
-        expect(warnSpy).toHaveBeenCalledWith("WebSocket connection attempt failed");
+        expect(warnSpy).not.toHaveBeenCalled();
 
         await advanceTime(2999);
         expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -602,7 +602,7 @@ describe("WebSocketContext", () =>
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(MockWebSocket.instances).toHaveLength(0);
-        expect(warnSpy).toHaveBeenCalledWith("WebSocket authentication rejected");
+        expect(warnSpy).not.toHaveBeenCalled();
 
         await advanceTime(10000);
         expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -629,10 +629,7 @@ describe("WebSocketContext", () =>
         });
 
         expect(afterFailures).toHaveBeenCalledTimes(1);
-        expect(errorSpy).toHaveBeenCalledWith(
-            "WebSocket message handler failed", expect.any(Error),
-        );
-        expect(errorSpy).toHaveBeenCalledTimes(2);
+        expect(errorSpy).not.toHaveBeenCalled();
     });
 
     it("isolates synchronous and asynchronous connection-open handler failures", async () =>
@@ -655,10 +652,7 @@ describe("WebSocketContext", () =>
         });
 
         expect(afterFailures).toHaveBeenCalledTimes(1);
-        expect(errorSpy).toHaveBeenCalledWith(
-            "WebSocket open handler failed", expect.any(Error),
-        );
-        expect(errorSpy).toHaveBeenCalledTimes(2);
+        expect(errorSpy).not.toHaveBeenCalled();
     });
 
     it("dispatches overlapping async events without waiting for the first", async () =>
@@ -722,7 +716,7 @@ describe("WebSocketContext", () =>
         expect(onMessage).toHaveBeenCalledTimes(1);
     });
 
-    it("logs a returned async rejection but does not retry business work", async () =>
+    it("handles a returned async rejection without logging or retrying business work", async () =>
     {
         const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
         const failingRefresh = vi.fn(async () =>
@@ -738,9 +732,7 @@ describe("WebSocketContext", () =>
         });
 
         expect(failingRefresh).toHaveBeenCalledTimes(1);
-        expect(errorSpy).toHaveBeenCalledWith(
-            "WebSocket message handler failed", expect.any(Error),
-        );
+        expect(errorSpy).not.toHaveBeenCalled();
         // Retry policy belongs to the consumer, not the transport provider.
     });
 

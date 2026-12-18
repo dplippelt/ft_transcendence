@@ -1,4 +1,3 @@
-import type { Scene } from "phaser"; // Temporarily imported
 import CardBase, { type CardValue, Operator } from "./cards/CardBase";
 import { shuffle } from "./cards/CardDeck";
 import CardHand from "./cards/CardHand";
@@ -195,42 +194,6 @@ export default class CombatExecuteManager {
     }
 
     return cards;
-  }
-
-  // Temporary tester for getValidFormula used in CombatManger.resetHand();
-  test_getValidFormula(scene: Scene) {
-    const test_numbers = [
-      new CardBase(scene, 0),
-      new CardBase(scene, 0),
-      new CardBase(scene, 1),
-      new CardBase(scene, 2),
-      new CardBase(scene, 3),
-    ];
-    const test_operators = [
-      new CardBase(scene, Operator.Divide),
-      new CardBase(scene, Operator.Divide),
-      new CardBase(scene, Operator.Divide),
-    ];
-    if (this.hasValidCardCombination(test_numbers, test_operators, 1)) {
-      const validFormula1 = this.getValidFormula(test_numbers, test_operators, 1);
-      const cards1 = [];
-      for (const card of validFormula1) {
-        cards1.push(card.getValue());
-      }
-      console.log("Card1 " + cards1);
-    } else {
-      console.log("no valid combination for combo 1");
-    }
-    if (this.hasValidCardCombination(test_numbers, test_operators, 2)) {
-      const validFormula2 = this.getValidFormula(test_numbers, test_operators, 2);
-      const cards2 = [];
-      for (const card of validFormula2) {
-        cards2.push(card.getValue());
-      }
-      console.log("Card2 " + cards2);
-    } else {
-      console.log("no valid combination for combo 2");
-    }
   }
 
   evaluateSelectedCards(selectedCards: CardBase[]) {

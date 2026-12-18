@@ -443,9 +443,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
                 return next;
             });
             dismissLobbyInvite(lobbyID);
-            void refreshLobbies().catch(error =>
-                console.warn("Lobby list refresh failed after switching:", error)
-            );
+            void refreshLobbies().catch(() => {});
         }
         return lobbyData;
     }, [auth.accessToken, auth.user?.id, markLobbyChanged, dismissLobbyInvite, refreshLobbies]);
@@ -479,9 +477,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
                 next[lobbyID] = updatedLobby;
             return next;
         });
-        void refreshLobbies().catch(error => {
-            console.warn("Lobby list refresh failed after leaving:", error);
-        });
+        void refreshLobbies().catch(() => {});
     }, [auth.accessToken, auth.user, refreshLobbies, markLobbyChanged]);
 
     const closeLobby = useCallback(async (lobbyID: LobbyID): Promise<void> =>

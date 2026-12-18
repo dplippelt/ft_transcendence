@@ -121,18 +121,8 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
                 // Invalid or forbidden HTTP authentication cannot be fixed by
                 // reconnecting with the same access token.
                 if (error instanceof ApiError && (error.status === 401 || error.status === 403))
-                {
-                    // apiRequest has already invalidated these expected
-                    // authentication failures. Keep diagnostics for other denials.
-                    const sessionInvalidated = (error.status === 401 && error.code === "INVALID_TOKEN") ||
-                        (error.status === 403 && error.code === "ACCOUNT_INACTIVE");
-                    if (!sessionInvalidated)
-                        console.warn("WebSocket authentication rejected");
                     return;
-                }
 
-                // Do not log the error object or URL: they may contain credentials.
-                console.warn("WebSocket connection attempt failed");
                 scheduleReconnect(token);
                 return;
             }
@@ -147,15 +137,12 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
                 {
                     try
                     {
-                        // inner .catch for asynchronous Promise rejection
-                        void Promise.resolve(handler()).catch(error =>
-                        {
-                            console.error("WebSocket open handler failed", error);
-                        });
+                        // Handle rejected promises without interrupting other subscribers.
+                        void Promise.resolve(handler()).catch(() => {});
                     }
-                    catch (error) // for synchronous exception
+                    catch
                     {
-                        console.error("WebSocket open handler failed", error);
+                        // A synchronous failure must not stop other subscribers.
                     }
                 }
             });
@@ -189,14 +176,12 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
                 {
                     try
                     {
-                        void Promise.resolve(handler(message)).catch(error =>
-                        {
-                            console.error("WebSocket message handler failed", error);
-                        });
+                        // Handle rejected promises without interrupting other subscribers.
+                        void Promise.resolve(handler(message)).catch(() => {});
                     }
-                    catch (error)
+                    catch
                     {
-                        console.error("WebSocket message handler failed", error);
+                        // A synchronous failure must not stop other subscribers.
                     }
                 }
             });

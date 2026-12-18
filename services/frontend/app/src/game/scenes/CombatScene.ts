@@ -35,8 +35,8 @@ export default class CombatScene extends Phaser.Scene {
   preload() {
     this.input.on("pointerdown", () => {
       if (this.input.activePointer.rightButtonDown()) {
-        console.assert(this.eventData !== undefined, "this.eventData is undefined");
-        this.endCombat(this.eventData!);
+        if (this.eventData !== undefined)
+          this.endCombat(this.eventData);
       }
     });
   }
@@ -51,13 +51,13 @@ export default class CombatScene extends Phaser.Scene {
 
     this.combatManager = new CombatManager(this, this.playerStatus, this.enemyData);
     this.combatManager.events.on(CombatEvents.ENDCOMBAT, () => {
-        console.assert(this.eventData !== undefined, "this.eventData is undefined");
-        this.endCombat(this.eventData!);
+        if (this.eventData !== undefined)
+          this.endCombat(this.eventData);
     }, this);
 
     this.combatManager.events.on(CombatEvents.ENDGAME, () => {
-        console.assert(this.eventData !== undefined, "this.eventData is undefined");
-        this.endGame(this.eventData!);
+        if (this.eventData !== undefined)
+          this.endGame(this.eventData);
     }, this);
 
     EventBus.addListener(CombatEvent.getInitPlayerHp, this.combatManager.sendInitPlayerHP, this.combatManager);
@@ -80,7 +80,6 @@ export default class CombatScene extends Phaser.Scene {
   }
 
   endCombat(eventData: CombatEventData) {
-    console.log("End Combat");
     eventData.player.inCombat = false;
     eventData.player.isAlive = true;
     eventData.enemy.inCombat = false;
@@ -92,7 +91,6 @@ export default class CombatScene extends Phaser.Scene {
   }
 
   endGame(eventData: CombatEventData) {
-    console.log("Game Over");
     eventData.player.inCombat = false;
     eventData.player.isAlive = false;
     eventData.enemy.inCombat = false;
