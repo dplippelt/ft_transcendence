@@ -214,6 +214,9 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
     const nextRefreshIDRef = useRef(0);
     const lastAppliedRefreshIDRef = useRef(0);
     const lobbiesRef = useLatestRef(lobbies);
+    // A late REST response or live message must not restore erased data.
+    const deletedUserIDsRef = useRef(new Set<number>());
+    const latestHistoryRequestRef = useRef<Record<LobbyID, number>>({});
 
     const markLobbyChanged = useCallback((lobbyID: LobbyID) =>
     {
@@ -229,6 +232,8 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         lobbyRevisionsRef.current = {};
         inviteVersionRef.current = 0;
         inviteRevisionsRef.current = {};
+        deletedUserIDsRef.current.clear();
+        latestHistoryRequestRef.current = {};
         setLobbies({});
         setLobbySnapshot(null);
         setLobbyInvites([]);
@@ -270,13 +275,14 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         setLobbySnapshot({ token: accessToken, userID: auth.user?.id, status: "ready" });
         // Remove stale invites present when the request started, but preserve
         // invites received or refreshed while the snapshot was in flight.
-        const joinableIDs = new Set(
+        // Invitations whose inviter has left are also invalid on the server.
+        const joinableLobbies = new Map(
             lobbyList
                 .filter(lobby =>
                     lobby.members.length < MAX_LOBBY_MEMBERS &&
                     !lobby.members.some(member => member.user.id === auth.user?.id)
                 )
-                .map(lobby => lobby.id)
+                .map(lobby => [lobby.id, lobby])
         );
         setLobbyInvites(previous =>
         {
@@ -284,8 +290,10 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
                 return previous;
 
             return previous.filter(invite =>
-                (inviteRevisionsRef.current[String(invite.lobby_id)] ?? 0) > inviteVersionAtStart ||
-                joinableIDs.has(invite.lobby_id)
+                !deletedUserIDsRef.current.has(invite.inviter.id) && (
+                    (inviteRevisionsRef.current[String(invite.lobby_id)] ?? 0) > inviteVersionAtStart ||
+                    joinableLobbies.get(invite.lobby_id)?.members.some(member => member.user.id === invite.inviter.id)
+                )
             );
         });
         setLobbies(previous =>
@@ -549,6 +557,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         {
             const lobby = previous[lobbyID];
             if (session !== sessionRef.current || accessTokenRef.current !== token ||
+                deletedUserIDsRef.current.has(message.sender.id) ||
                 !lobby || !lobby.members.some(member => member.user.id === auth.user?.id))
                 return previous;
 
@@ -569,6 +578,9 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
             throw new Error("No authenticated session");
 
         const session = sessionRef.current;
+        const requestID = (latestHistoryRequestRef.current[lobbyID] ?? 0) + 1;
+        latestHistoryRequestRef.current[lobbyID] = requestID;
+        const existingIDs = new Set(lobbiesRef.current[lobbyID]?.chatHistory.map(message => message.id));
         const messages = await getLobbyMessagesRequest(Number(lobbyID), token);
 
         if (session !== sessionRef.current || accessTokenRef.current !== token)
@@ -578,18 +590,27 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         {
             const lobby = previous[lobbyID];
             if (session !== sessionRef.current || accessTokenRef.current !== token ||
+                latestHistoryRequestRef.current[lobbyID] !== requestID ||
                 !lobby || !lobby.members.some(member => member.user.id === auth.user?.id))
                 return previous;
 
+            // The server returns a bounded history snapshot. Replace old cached
+            // messages (including deleted senders missed during disconnect),
+            // but preserve messages received while this request was in flight.
+            // Older cached messages outside the server history limit may
+            // therefore disappear after a refresh.
+            const liveMessages = lobby.chatHistory.filter(message => !existingIDs.has(message.id));
+            const survivingMessages = mergeLobbyMessages(messages, liveMessages)
+                .filter(message => !deletedUserIDsRef.current.has(message.sender.id));
             return {
                 ...previous,
                 [lobbyID]: {
                     ...lobby,
-                    chatHistory: mergeLobbyMessages(lobby.chatHistory, messages),
+                    chatHistory: survivingMessages,
                 },
             };
         });
-    }, [auth.accessToken, auth.user?.id, accessTokenRef]);
+    }, [auth.accessToken, auth.user?.id, accessTokenRef, lobbiesRef]);
 
     const sendLobbyChatMessage = useCallback(async (lobbyID: LobbyID, content: string): Promise<void> =>
     {
@@ -682,11 +703,35 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
                 inviter: message.inviter as PublicUser,
             };
 
+            if (typeof invite.inviter.id !== "number" || deletedUserIDsRef.current.has(invite.inviter.id))
+                return;
+
             inviteRevisionsRef.current[String(invite.lobby_id)] = ++inviteVersionRef.current;
             setLobbyInvites(previous => [
                 ...previous.filter(existing => existing.lobby_id !== invite.lobby_id),
                 invite,
             ]);
+        });
+
+        const unsubscribeAccountDeleted = subscribe("account_deleted", message =>
+        {
+            if (typeof message.user_id !== "number")
+                return;
+
+            const userID = message.user_id;
+            deletedUserIDsRef.current.add(userID);
+            setLobbyInvites(previous => previous.filter(invite => invite.inviter.id !== userID));
+            setLobbies(previous =>
+            {
+                const next = { ...previous };
+                for (const [lobbyID, lobby] of Object.entries(previous))
+                {
+                    const chatHistory = lobby.chatHistory.filter(entry => entry.sender.id !== userID);
+                    if (chatHistory.length !== lobby.chatHistory.length)
+                        next[lobbyID] = { ...lobby, chatHistory };
+                }
+                return next;
+            });
         });
 
         const unsubscribeLobbyMessage = subscribe("lobby_message", message =>
@@ -724,6 +769,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
             unsubscribeLobbyUpdated();
             unsubscribeLobbyClosed();
             unsubscribeLobbyInvite();
+            unsubscribeAccountDeleted();
             unsubscribeLobbyMessage();
             unsubscribeLobbyStart();
         };

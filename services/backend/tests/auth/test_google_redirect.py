@@ -4,23 +4,35 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 import requests
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 
 from app.api.v1 import auth
 from app.core.security import decode_token
 from app.models.auth_account import AuthAccount
 from app.models.google_oauth_flow import GoogleOAuthFlow
+from app.models.user import User
+from app.services.user_service import delete_account
 
 PREFIX = "/auth/google/redirect"
-ORIGIN = auth.settings.frontend_origin
+ORIGIN = "https://localhost:8443"
+
+
+@pytest.fixture
+def client(app):
+    # Match the public HTTPS origin and /api prefix used by the reverse proxy.
+    # TestClient dispatches in-process; no running proxy or certificate needed.
+    with TestClient(app, base_url=f"{ORIGIN}/api", root_path="/api") as test_client:
+        yield test_client
 
 
 @pytest.fixture
 def google(monkeypatch):
+    monkeypatch.setattr(auth.settings, "frontend_origin", ORIGIN)
     monkeypatch.setattr(auth.settings, "google_client_id", "test-client")
     monkeypatch.setattr(auth.settings, "google_client_secret", "test-secret")
     monkeypatch.setattr(
         auth.settings, "google_redirect_uri",
-        "http://localhost:8000/auth/google/redirect/callback",
+        f"{ORIGIN}/api/auth/google/redirect/callback",
     )
     credentials = {
         "sub": "google-user-123",
@@ -49,6 +61,8 @@ def start(client, purpose="login", headers=None):
     assert response.status_code == 200, response.text
     assert "HttpOnly" in response.headers["set-cookie"]
     assert "SameSite=lax" in response.headers["set-cookie"]
+    assert "Secure" in response.headers["set-cookie"]
+    assert "Path=/api/auth/google/redirect" in response.headers["set-cookie"]
     url = urlsplit(response.json()["authorization_url"])
     assert url.netloc == "accounts.google.com"
     params = {key: values[0] for key, values in parse_qs(url.query).items()}
@@ -331,12 +345,51 @@ def test_token_exchange_timeout_is_service_unavailable(monkeypatch, caplog):
     assert "sensitive-exception-detail" not in caplog.text
 
 
-def test_https_cookie_path(client, google, monkeypatch):
-    monkeypatch.setattr(
-        auth.settings, "google_redirect_uri",
-        "https://localhost:8443/api/auth/google/redirect/callback",
+def test_https_cookie_path(client, google):
+    params = start(client)
+    google[0]["nonce"] = params["nonce"]
+
+    # The Secure cookie must not be sent over HTTP. The HTTPS flow should
+    # still work afterwards, with the cookie scoped to the public /api path.
+    insecure = client.get(
+        f"http://localhost:8443/api{PREFIX}/callback",
+        params={"state": params["state"], "code": "server-code"},
+        follow_redirects=False,
     )
-    response = client.post(PREFIX + "/start", json={"purpose": "login"}, headers={"Origin": ORIGIN})
-    assert response.status_code == 200
-    assert "Secure" in response.headers["set-cookie"]
-    assert "Path=/api/auth/google/redirect" in response.headers["set-cookie"]
+    assert insecure.headers["location"].endswith("?error=1")
+    assert not google[1]
+    assert callback(client, params["state"]).headers["location"] == ORIGIN + "/auth/google/callback"
+    assert finish(client).status_code == 200
+
+
+def test_deleted_google_account_can_register_again(client, google, db):
+    credentials, _ = google
+    params = start(client)
+    credentials["nonce"] = params["nonce"]
+    assert callback(client, params["state"]).status_code == 303
+    assert finish(client).status_code == 200
+    old_user_id = db.query(AuthAccount).filter_by(provider="google").one().user_id
+
+    delete_account(db, db.get(User, old_user_id))
+
+    params = start(client)
+    credentials["nonce"] = params["nonce"]
+    assert callback(client, params["state"]).status_code == 303
+    response = finish(client)
+    assert response.status_code == 200, response.text
+    account = db.query(AuthAccount).filter_by(provider="google").one()
+    assert account.provider_account_id == credentials["sub"]
+    assert account.user_id != old_user_id
+    assert decode_token(response.json()["login"]["access_token"])["sub"] == str(account.user_id)
+
+
+def test_deleted_account_cannot_finish_pending_google_link(client, google, db, user, auth_headers):
+    params = start(client, "link", auth_headers)
+    google[0]["nonce"] = params["nonce"]
+    assert callback(client, params["state"]).status_code == 303
+
+    delete_account(db, user)
+
+    response = finish(client, auth_headers)
+    assert response.status_code == 401
+    assert not google[1]

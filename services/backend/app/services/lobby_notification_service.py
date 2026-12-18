@@ -137,6 +137,19 @@ def notify_lobby_closed(lobby_id: int) -> None:
         connection_manager.notify_all(payload)
 
 
+def notify_lobby_departure(db: Session, lobby_id: int) -> None:
+    # Account deletion is already committed. Reload the lobby so remaining
+    # members and the new host are serialized from the surviving records.
+    try:
+        lobby = get_lobby_by_id(db, lobby_id)
+        if lobby is None:
+            notify_lobby_closed(lobby_id)
+        else:
+            notify_lobby_updated(lobby)
+    except Exception:
+        logger.warning("Failed to notify lobby %s of departure", lobby_id, exc_info=True)
+
+
 async def notify_lobby_game_state(lobby_id: int) -> None:
     lobby = await asyncio.to_thread(load_lobby, lobby_id)
     if lobby is not None:

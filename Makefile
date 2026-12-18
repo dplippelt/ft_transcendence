@@ -138,6 +138,9 @@ test-lobby:
 test-friends:
 	./scripts/test.sh friends
 
+test-game:
+	./scripts/test.sh game
+
 test-websocket:
 	./scripts/test.sh websocket
 
@@ -199,7 +202,7 @@ fre: fclean setup check up
 	lint-backend lint-backend-fix dead-code \
 	test test-auth test-security test-2fa test-lobby \
 	test-frontend-pages test-frontend-utils\
-	test-validation test-presence test-combat \
+	test-validation test-presence test-combat test-game\
 	test-friends test-websocket test-frontend-components test-frontend-pages\
 	test-frontend test-frontend-contexts test-all \
 	migrate-db check-users-table check-2fa-migration \

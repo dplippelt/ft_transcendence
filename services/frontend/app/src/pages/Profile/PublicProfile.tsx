@@ -155,9 +155,20 @@ export default function PublicProfile()
             && resolved.currentUserID === currentUser.id
             && resolved.username.toLowerCase() === username.toLowerCase();
         let userID: number | null = alreadyResolved ? resolved.id : null;
+        const deletedUserIDs = new Set<number>();
+
+        function showDeletedProfile()
+        {
+            revision++;
+            resolvedUserRef.current = null;
+            setResult({ username, requestedUsername: username, viewerID: currentUser.id, error: "Player not found" });
+        }
 
         function refreshProfile()
         {
+            if (userID !== null && deletedUserIDs.has(userID))
+                return;
+
             const requestRevision = ++revision;
 
             ( userID === null ? getUserProfileByUsername(username, accessToken) : getUserProfile(userID, accessToken) )
@@ -166,6 +177,11 @@ export default function PublicProfile()
                     if ( requestRevision !== revision )
                         return;
                     userID = user.id;
+                    if (deletedUserIDs.has(userID))
+                    {
+                        showDeletedProfile();
+                        return;
+                    }
                     resolvedUserRef.current = { username: user.username ?? username, id: user.id, currentUserID: currentUser.id };
                     if ( user.username && user.username !== username )
                         navigate(generatePath(RoutePath.playerProfile, { username: user.username }), { replace: true });
@@ -190,6 +206,15 @@ export default function PublicProfile()
             if ( message.user_id === userID )
                 refreshProfile();
         });
+        const unsubscribeAccountDeleted = subscribe("account_deleted", message =>
+        {
+            if (typeof message.user_id !== "number")
+                return;
+
+            deletedUserIDs.add(message.user_id);
+            if (message.user_id === userID)
+                showDeletedProfile();
+        });
         const unsubscribeOpen = subscribeOpen(refreshProfile);
         if ( !alreadyResolved )
             refreshProfile();
@@ -199,6 +224,7 @@ export default function PublicProfile()
             // Invalidate pending responses on navigation or session changes.
             revision++;
             unsubscribeProfile();
+            unsubscribeAccountDeleted();
             unsubscribeOpen();
         };
     }, [validUsername, username, currentUser.id, currentUser.username, auth.accessToken, subscribe, subscribeOpen, navigate]);

@@ -348,30 +348,36 @@ def close_lobby(db: Session, user: User, lobby_id: int) -> None:
     db.commit()
 
 
-def leave_lobby(db: Session, user: User, lobby_id: int) -> None:
+def leave_lobby(db: Session, user: User, lobby_id: int, *, commit: bool = True, missing_ok: bool = False) -> None:
     lobby = (
         db.query(Lobby).filter(Lobby.id == lobby_id).with_for_update().first()
     )
 
     if lobby is None:
+        if missing_ok:
+            return
         raise not_found("Lobby not found.", code=ErrorCode.LOBBY_NOT_FOUND)
 
     member = get_member(db, lobby_id, user.id)
 
     if member is None:
+        if missing_ok:
+            return
         raise forbidden("You are not a member of this lobby.", code=ErrorCode.NOT_LOBBY_MEMBER)
 
     remaining = [m for m in lobby.members if m.user_id != user.id]
     if not remaining:
         db.delete(lobby)
+    else:
+        if member.role == HOST:
+            remaining[0].role = HOST
+        db.delete(member)
+
+    if commit:
         db.commit()
-        return
-
-    if member.role == HOST:
-        remaining[0].role = HOST
-
-    db.delete(member)
-    db.commit()
+    else:
+        # The account deletion workflow owns the transaction.
+        db.flush()
 
 
 def require_lobby_member(db: Session, lobby_id: int, user_id: int) -> LobbyMember:
@@ -578,8 +584,9 @@ def invite_friend_to_lobby(db: Session, user: User, lobby_id: int, friend_id: in
     if len(member_ids) >= MAX_MEMBERS:
         raise conflict("This lobby is full.", code=ErrorCode.LOBBY_FULL)
 
+    inviter_id = user.id
     invitation_id = secrets.token_urlsafe(32)
-    rate_limit_sent_at = _check_invite_rate_limit(user.id)
+    rate_limit_sent_at = _check_invite_rate_limit(inviter_id)
 
     try:
         _check_invite_cooldown(user.id, friend_id, invitation_id)
@@ -618,10 +625,13 @@ def invite_friend_to_lobby(db: Session, user: User, lobby_id: int, friend_id: in
         ).delete(synchronize_session=False)
         db.add(invitation)
         db.commit()
-    except Exception:
+    except Exception as error:
         db.rollback()
-        release_invite_cooldown(user.id, friend_id, invitation_id)
-        release_invite_rate_limit(user.id, rate_limit_sent_at)
+        release_invite_cooldown(inviter_id, friend_id, invitation_id)
+        release_invite_rate_limit(inviter_id, rate_limit_sent_at)
+        # Do not mask other integrity failures as a missing recipient.
+        if isinstance(error, IntegrityError) and db.query(User.id).filter(User.id == friend_id).first() is None:
+            raise not_found("User not found.", code=ErrorCode.USER_NOT_FOUND) from None
         raise
     return lobby, invitation
 

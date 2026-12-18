@@ -10,6 +10,9 @@ from app.services.presence_service import notify_friend_presence_change
 logger = logging.getLogger(__name__)
 
 SEND_TIMEOUT_SECONDS = 5
+# Application close code understood by the frontend as terminal authentication
+# invalidation, not a transient network failure or a generic policy violation.
+SESSION_INVALIDATED_CLOSE_CODE = 4001
 
 
 class ConnectionManager:
@@ -61,6 +64,36 @@ class ConnectionManager:
             _ = self.active_connections.pop(user_id, None)
             self._presence_changed(user_id)
 
+    async def close_user_connections(self, user_id: int) -> None:
+        # Remove the sockets from the dictionary before actually closing them.
+        # This prevents subsequent notifications from selecting these connections.
+        connections = self.active_connections.pop(user_id, [])
+        if not connections:
+            return
+
+        self._presence_changed(user_id)
+        # This allows multiple asynchronous operations to run concurrently.
+        # Instead of closing Tab A, waiting, and then closing Tab B, we can close both concurrently.
+        await asyncio.gather(*(self._close_invalidated_socket(socket) for socket in connections))
+
+    # One broken connection should not prevent us from closing the other connections.
+    async def _close_invalidated_socket(self, websocket: WebSocket) -> None:
+        try:
+            await asyncio.wait_for(
+                websocket.close(code=SESSION_INVALIDATED_CLOSE_CODE, reason="Session invalidated"),
+                timeout=SEND_TIMEOUT_SECONDS,
+            )
+        except Exception:
+            logger.debug("Failed to close invalidated websocket", exc_info=True)
+
+    def invalidate_user_connections(self, user_id: int) -> None:
+        # Sync route/service callers run in an AnyIO worker thread. Like
+        # notify(), this is best-effort after the database commit.
+        try:
+            anyio.from_thread.run(self.close_user_connections, user_id)
+        except Exception:
+            logger.warning("Failed to invalidate chat connections for user %s", user_id, exc_info=True)
+
     def is_online(self, user_id: int) -> bool:
         # One active authenticated chat connection is enough. Other tabs
         # can disconnect without marking the user offline.
@@ -78,10 +111,17 @@ class ConnectionManager:
         delivered = False
 
         for websocket in list(self.active_connections.get(user_id, [])):
+            # A previous send may have yielded while the account was revoked.
+            if websocket not in self.active_connections.get(user_id, []):
+                continue
             try:
                 await asyncio.wait_for(websocket.send_json(payload), timeout=SEND_TIMEOUT_SECONDS)
                 delivered = True
             except Exception:
+                # Invalidation owns the terminal close once the socket has
+                # been detached. Do not race it with a normal close/reconnect.
+                if websocket not in self.active_connections.get(user_id, []):
+                    continue
                 logger.warning("Failed to push message to user %s over websocket", user_id, exc_info=True)
 
                 # Unregister before closing: a concurrent send_to_user call

@@ -1,7 +1,8 @@
 from sqlalchemy import and_, func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import ErrorCode, bad_request, forbidden
+from app.core.exceptions import ErrorCode, bad_request, forbidden, not_found
 from app.models.chat_message import ChatMessage
 from app.models.user import User
 from app.services.friend_service import get_friendship, utc_now
@@ -18,14 +19,22 @@ def send_message(db: Session, current_user: User, receiver: User, content: str) 
 
     require_friendship(db, current_user.id, receiver.id)
 
+    receiver_id = receiver.id
     message = ChatMessage(
         sender_id=current_user.id,
-        receiver_id=receiver.id,
+        receiver_id=receiver_id,
         content=content,
     )
 
     db.add(message)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        # The recipient may have been deleted after the friendship check.
+        if db.query(User.id).filter(User.id == receiver_id).first() is None:
+            raise not_found("User not found.", code=ErrorCode.USER_NOT_FOUND) from None
+        raise
     db.refresh(message)
 
     return message
