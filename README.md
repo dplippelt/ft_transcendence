@@ -1,7 +1,6 @@
 *This project has been created as part of the 42 curriculum by bewong, jboon, dlippelt, tmitsuya, spyun.*
 
 # Math Crawler
-[To team: please check below]
 
 Math Crawler is a web-based dungeon crawler with a card-based combat system, developed as part of the final project of the 42 common core, ft_transcendence.
 
@@ -29,55 +28,47 @@ Beyond developing a complete web application, the project focuses on teamwork, p
 ---
 
 ## Description
->["Section that clearly presents the project, including its goal and a brief overview. This should also contain a clear name for the project and its key features."]
 
-[To team: please check below]
-
-**Math Crawler** is a dungeon crawler in which players use mathematical equations to fight monsters and progress through a series of dungeon levels.
+**Math Crawler** is a cooperative dungeon crawler in which players use mathematical equations to fight monsters and progress through a series of dungeon levels.
+Players explore procedurally generated dungeons. When a monster catches them, a turn-based card battle starts: the player is dealt number and operator cards and has 30 seconds to build an equation that hits one of up to three target numbers. Harder targets need more operators and deal more damage. Defeating every monster on a level unlocks the exit, and clearing all levels wins the game.
 
 ### Key Features
 
-- Explore dungeons and encounter monsters along the way.
-- Build equations using number and operator cards to reach target numbers and deal damage.
-- Defeat all monsters on a level to unlock the exit and progress to the next level.
-- Play alone, cooperate locally or team up with a friend online.
-- Create an account and sign in using a username and password or a Google account, with optional two-factor authentication (2FA).
-- Interact with other users through profiles, friendships, chat, multiplayer lobbies and invitations.
+- **Dungeon exploration:** procedurally generated rooms and hallways, enemies that spot and chase the player, and an exit that unlocks once every enemy is defeated.
+- **Card-based combat:** targets that need 1, 2 or 3 operators deal 2, 4 or 8 damage. Turns are timed, mana (MP) redraws the hand, and a hit protects the player from the enemy's next attack.
+- **Three game modes:** single player, local co-op (two players on one keyboard) and online co-op (two players on separate computers, run by the server).
+- **Game customization:** choose which operators are in play. Addition and subtraction are always included.
+- **In-game manual:** an illustrated How to Play page.
+- **Accounts and social features:** password or Google sign-in, optional 2FA, profiles, friends with live online status, real-time chat, multiplayer lobbies and invitations, and permanent account deletion.
 
 ### Target Audience
+
 - Ages 13+ who enjoy dungeon crawlers and light strategy.
 - Players interested in practicing arithmetic through fast, repeatable challenges.
 
 ### Platform
-The game is fully web-based and playable on the following platform.
-- Google Chrome (latest stable) on desktop
+
+Google Chrome (latest stable) on desktop. A keyboard is required to play.
 
 ---
 
 ## Instructions
->[Subject: Section containing any relevant information about compilation, installation, and/or execution. should mention all the needed prerequisites (software, tools, versions, configuration like .env setup, etc.), and step-by-step instructions to run the project.]
 
 ### Prerequisites
-[To team: please check below]
 
-| Tool | Version | Notes |
-|---|---|---|
-| Docker Engine | [version] | All services run in containers. |
-| Docker Compose | [version] | Used by the Makefile. |
-| GNU Make | any | Entry point for all commands. |
-| Python 3 | any 3.x on the host | Used by `scripts/env.sh` to generate secrets on first setup. |
-| `sudo` | — | Only for `make fclean` (removes the data folder under `$HOME/ft_transcendence`). |
+| Tool | Notes |
+|---|---|
+| Docker Engine | All services run in containers. |
+| Docker Compose | Used by the Makefile. |
+| GNU Make | Entry point for all commands. |
+| Python 3 | Used by `scripts/env.sh` to generate secrets on first setup. |
 
-The application services run inside Docker containers using Node.js 22 (frontend), Python 3.13 (backend), PostgreSQL 16 (database) and Caddy (HTTPS reverse proxy).
+The containers use Node.js 22 (frontend build), Python 3.13 (backend), PostgreSQL 16 (database) and Caddy 2 (HTTPS reverse proxy and static frontend); none of these need to be installed on the host.
 
-Node.js, PostgreSQL and Caddy do not need to be installed separately on the host machine.
+### Configuration
 
-### Configuration (`.env` files)
-Application configuration is separated from sensitive credentials into two files at the repository root:
-
-- **`.env`** (committed): non-sensitive application settings, service configuration, database name and user, public Google OAuth client ID, and public application origin.
-- **`.env.secrets`** (not committed): sensitive credentials and cryptographic keys.
-- **`.env.secrets.example`**: a template for the secret configuration.
+- **`.env`** (committed): non-sensitive settings only, such as the database name, the public Google client ID and the public origin. It contains no passwords or keys.
+- **`.env.secrets`** (not committed): credentials and keys. make creates and generates the secrets (`POSTGRES_PASSWORD`, `DATABASE_URL`, `SECRET_KEY` and the two 2FA keys). A template is provided in .env.secrets.example.
 
 During initial setup, `scripts/env.sh` creates `.env.secrets` if it does not already exist and generates the required secrets, including:
 
@@ -91,27 +82,13 @@ Existing secrets are preserved between application restarts. The `.env.secrets` 
 
 #### HTTPS configuration
 
-The application is served over HTTPS through a Caddy reverse proxy. By default, the following configuration is used:
-
-| Variable | Default value |
-|---|---|
-| `HTTPS_PORT` | `8443` |
-| `PUBLIC_ORIGIN` | `https://localhost:8443` |
+Caddy is the only service with a port on the host. By default the application runs at `https://localhost:8443` (`HTTPS_PORT=8443`, `PUBLIC_ORIGIN=https://localhost:8443`), and the API is served under `/api`. Caddy issues the TLS certificate from its own local Certificate Authority (CA), which is kept in a Docker volume. By default the frontend is built into the proxy image and served by Caddy as static files; make dev runs the Vite dev server behind Caddy instead.
 
 `FRONTEND_ORIGIN` and `GOOGLE_REDIRECT_URI` are derived from `PUBLIC_ORIGIN`, ensuring consistent configuration across application services.
 
-Caddy is the only service that publishes a port to the host. The frontend, backend and database communicate through the internal Docker network.
-
-Caddy uses its internal Certificate Authority (CA) to issue a local TLS certificate. The CA is persisted in a Docker volume to remain consistent across container recreation.
-
 #### Google authentication (optional)
 
-Google sign-in uses a redirect-based OAuth 2.0 flow. To configure it for a local deployment:
-
-1. Configure an OAuth web application client in the [Google Cloud Console]([https://console.cloud.google.com/](https://www.google.com/url?q=https://console.cloud.google.com/&sa=D&source=docs&ust=1796926741927037&usg=AOvVaw3BOSZsbFCKONn-3V4DIUiG)).
-2. Set `GOOGLE_CLIENT_ID` in the application configuration.
-3. Configure the OAuth client secret in `.env.secrets` if required by the backend flow.
-4. Register the application's exact redirect URI in the Google Cloud Console. It must match the configured callback URL, including its scheme, host, port and path.
+Google sign-in uses a redirect-based OAuth 2.0 flow. To configure it for a local deployment, create an OAuth web client in the [Google Cloud Console]([https://console.cloud.google.com/](https://www.google.com/url?q=https://console.cloud.google.com/&sa=D&source=docs&ust=1796926741927037&usg=AOvVaw3BOSZsbFCKONn-3V4DIUiG)), set `GOOGLE_CLIENT_ID` in `.env` and `GOOGLE_CLIENT_SECRET` in `.env.secrets`, and register the redirect URI `https://localhost:8443/api/auth/google/redirect/callback` exactly. 
 
 The OAuth client ID is public; the client secret must never be exposed in frontend code or committed to the repository.
 
@@ -124,65 +101,58 @@ The OAuth client ID is public; the client secret must never be exposed in fronte
    cd ft_transcendence
    ```
 
-2. **Initialize the environment and build the Docker images.**
+2. **Build and start the application with a single command.**
+
+   It creates the environment files and secrets, builds the images, starts all services and exports Caddy's CA certificate as caddy-root.crt.
 
    ```bash
-   make setup
+   make
    ```
 
-   This initializes the environment, generates the required secrets if they do not already exist, prepares the local data directory and builds the Docker images.
+3. **Trust the local certificate.**
 
-3. **Configure Google authentication (optional).**
+   Import `caddy-root.crt` as a trusted root CA in your operating system or browser. This is a one-time step unless the CA volume is removed.
 
-   Follow the Google authentication configuration instructions above if Google sign-in is required.
+4. **Open the application**
 
-4. **Apply database migrations (existing installations only).**
+   - Application: https://localhost:8443
+   - Interactive API documentation: https://localhost:8443/api/docs
 
-   When upgrading an existing local database, stop the application and apply pending migrations:
+5. **Configure Google sign-in (optional).**
+
+   Set `GOOGLE_CLIENT_ID` in `.env` and `GOOGLE_CLIENT_SECRET` in `.env.secrets` (see Configuration above), then run `make` again.
+
+6. **Existing installations only:**
+
+   Apply database migrations before starting.
 
    ```bash
    make stop
    make migrate-db
    ```
 
-   **Warning:** Some migrations include destructive changes, such as removing legacy tables and duplicate lobby memberships. Back up important data before applying migrations.
+   Warning: some migrations are destructive (for example, of two usernames that differ only in capitalization, the newer is renamed to <username>_<id>). Back up important data first.
 
-5. **Start the application.**
+7. **Stop the application**
 
-   ```bash
-   make up
-   ```
-
-6. **Export and install the local CA certificate.**
-
-   ```bash
-   make cert
-   ```
-
-   The command exports Caddy's local CA certificate as `caddy-root.crt` in the repository root.
-
-   Since the application uses a locally issued TLS certificate, the CA certificate must be manually imported into the operating system's or browser's trusted root certificate store:
-   - Open the certificate management settings of your operating system or browser.
-   - Import `caddy-root.crt` as a trusted root Certificate Authority.
-   - Enable trust for website authentication if prompted.
-   - Restart the browser if necessary.
-   
-   Only trust the CA certificate generated by your own local deployment.
-   This is normally a one-time configuration step. Caddy's CA is persisted in a Docker volume and reused across container recreation. If the CA volume is removed, a new certificate must be exported and trusted.
-
-7. **Open the application.**
-   - Application: https://localhost:8443
-   - Interactive API documentation: https://localhost:8443/api/docs
-
-   Caddy provides a single HTTPS origin for the frontend, backend API, WebSocket connections and uploaded files. The frontend, backend and database ports are not directly exposed to the host.
-
-8. **Stop the application.**
    ```bash
    make down
    ```
-   Persistent data is preserved when the containers are removed. To start the application again, run `make up`.
+
+   Data is kept; `make` starts it again.
 
 ### Other useful commands
+
+| Command | Description |
+|---|---|
+| `make dev` | Run in development mode: Vite dev server with hot reload and backend auto-reload. make up switches back to production mode. |
+| `make re` | Rebuild, validate and restart the application. |
+| `make check` | Run frontend and backend validation (build, imports, Ruff). |
+| `make test-all` | Run the backend and frontend test suites. |
+| `make test / make test-frontend` | Run only the backend or only the frontend tests. |
+| `make migrate-db` | Apply pending database migrations. |
+| `make reset-db` | Remove the database volume and restart. Destructive. |
+| `make fclean` |  Remove containers, volumes and local data. Destructive. |
 
 #### Setup and application lifecycle
 
@@ -249,24 +219,18 @@ If Caddy's CA volume is removed during cleanup, run `make cert` again and replac
 ---
 
 ## Team Information
->[Subject says: For each team member mentioned at the top of the README.md, you must provide: Assigned role(s): PO, PM, Tech Lead, Developers, etc. Brief description of their responsibilities.]
-
-[To team: now we have to decide who is on which role. Here's my initial idea below. please check each responsibilities and modify them properly]
 
 | Member | Login | Role(s) | Responsibilities |
 |---|---|---|---|
-| Bell Wong | bewong | Project Manager, Full-stack Developer | Team coordination, project planning, HTTP and API integration, authentication, testing, security and application state coordination |
-| José Boon | jboon | Product Owner, Developer | Making decisions on product features, designing the dungeon system |
-| Dominique Lippelt | dlippelt | Tech Lead, Developer | Making the design system, ensuring code quality, and reviewing critical code changes |
-| Takato Mitsuya | tmitsuya | Developer | Designing and developing the combat system, synchronization with the server in online co-op |
-| Seungah Pyun | spyun | Developer | Developing basic endpoints and database schemas |
+| Bell Wong | bewong | Project Manager, Full-stack Developer | Team coordination and planning. Authentication (password, Google OAuth, 2FA), user management, API integration, real-time notifications and presence, security, testing and CI. |
+| José Boon | jboon | Product Owner, Developer | Product vision and priorities. Phaser setup, dungeon generation and enemy AI, the authoritative game server. |
+| Dominique Lippelt | dlippelt | Tech Lead, Developer | Design system and frontend structure, application pages and UI components, the in-game UI and the React↔Phaser bridge, local co-op and game customization. |
+| Takato Mitsuya | tmitsuya | Developer | The combat system, and online co-op synchronization: server-side combat, state sync, reconnection and lobby/game-session coordination. |
+| Seungah Pyun | spyun | Developer | FastAPI structure, user, chat and lobby endpoints and schemas, rate limiting, backend CI and the HTTPS reverse proxy. |
 
 ---
 
 ## Project Management
->[Subject says: How the team organized the work (task distribution, meetings, etc.). Tools used for project management (GitHub Issues, Trello, etc.). Communication channels used (Discord, Slack, etc.).]
-
-[To team: please check below]
 
 ### Work organization
 
@@ -274,20 +238,19 @@ If Caddy's CA volume is removed during cleanup, run `make cert` again and replac
 
 - **Division by layer.** Responsibilities were divided into technical areas, each with a lead and supporting members:
 
-  | Layer | Part | Lead | Support |
-  |---|---|---|---|
-  | Frontend UI | Pages, menus, user interface | dlippelt | bewong |
-  | Game and rendering | Dungeon (exploration, map generation) | jboon | tmitsuya |
-  | | Combat (card selection, attacks, turn switching, animations)| tmitsuya | jboon |
-  | Communication | HTTP and API integration | bewong | spyun |
-  | | Real-time communication (WebSockets) | tmitsuya | bewong |
+  | Area | Lead | Support |
+  |---|---|---|
+  | Frontend UI, design system, in-game UI and React↔Phaser bridge | dlippelt | bewong, tmitsuya, spyun (API integration) |
+  | Dungeon (exploration, map generation, enemies), client and server | jboon | tmitsuya |
+  | Combat (card selection, attacks, turn switching, animations), client and server | tmitsuya | jboon, dlippelt (UI) |
+  | Local co-op | dlippelt | tmitsuya |
+  | HTTP and API integration, user management | bewong | spyun |
+  | Real-time communication (WebSockets) | bewong (social), tmitsuya (game) | spyun (social), jboon (game) |
   | Backend | API and database access | spyun | bewong |
-  | | Game server: Dungeon | jboon | tmitsuya |
-  | | Game server: Combat | tmitsuya | jboon |
-  | | User management | bewong | spyun |
-  | | Infrastructure: Docker, env config and deployment | bewong | dlippelt, spyun |
+  | API and database access | spyun | bewong |
+  | Infrastructure (Docker, configuration, deployment) | bewong | dlippelt, spyun |
 
-- **Sub-teams.** Each feature was handled by a sub-team of at least two members: the lead of that part, and the others who supported the work and reviewed the code. As a result, every piece of code was reviewed and discussed in detail by someone who knew the context.
+- **Sub-teams and code review.** Each feature was handled by a sub-team of at least two members: the lead of that part, and the others who supported the work and reviewed the code. As a result, every piece of code was reviewed and discussed in detail by someone who knew the context.
 
 - **Task management.** The features defined in the PRD were turned into Linear tickets, so the whole team could follow the progress of the project in one place. When a lead found that their part needed a new feature or change, they created the ticket themselves. Each ticket was implemented on its own branch and merged through a GitHub pull request after code review.
 
@@ -297,177 +260,192 @@ If Caddy's CA volume is removed during cleanup, run `make cert` again and replac
 
 ### Tools
 
-- **Google Docs** for writing and sharing the PRD.
+- **Google Docs** for writing and sharing the PRD and the README.
 - **Google Meet** for weekly team meetings and technical discussions.
 - **Linear** for task management.
 - **Git and GitHub** for version control and repository hosting.
 - **GitHub pull requests** for code review and merging.
 - **GitHub Actions for Continuous Integration (CI)** for automating code validation and testing to help detect issues before integration.
-### Communication
-
 - **Slack** for day-to-day communication.
 
 ---
 
 ## Technical Stack
->[Frontend technologies and frameworks used. Backend technologies and frameworks used. Database system and why it was chosen. Any other significant technologies or libraries. Justification for major technical choices.]
 
-### Frontend
-[To dlippelt / jboon: check these and add anything else]
-- **TypeScript** across the whole frontend (React and Phaser), bundled with **Vite**.
-- **React**: all UI outside the game canvas (menus, auth, profile, friends, lobbies, chat, settings, legal pages, manual) and the in-game overlays on top of the Phaser canvas (game HUD, combat buttons).
-- **React Router**: client-side routing.
-- **Phaser 4**: the game itself (dungeon, movement, combat scenes). Phaser and React communicate through an event bus.
 
-### Backend
-[To spyun: check these and add anything else]
-- **FastAPI**: REST API and WebSockets.
-- **SQLAlchemy** (ORM).
-- **FastAPI**: REST API and WebSocket communication.
-- **SQLAlchemy**: Object-relational mapping (ORM) and database access.
-- **Psycopg**: PostgreSQL database driver.
-- **Pydantic** / pydantic-settings: data validation, request and response schemas, and application configuration.
+| Layer | Technologies | Why |
+|---|---|---|
+| Frontend | React 19, TypeScript, Vite, React Router 7, Sass (SCSS modules) | Reusable, typed UI components; a custom design system that matches the game's pixel-art look.
+| Game | Phaser 4, mersenne-twister | A dedicated 2D game framework. React draws the menus and HUD on top of the Phaser canvas, and the same seeded generator as Python lets client and server build identical maps. |
+| Backend | FastAPI, Pydantic, SQLAlchemy 2.0, Psycopg | Async REST and WebSockets, request validation and generated OpenAPI documentation in one framework. |
+| Database | PostgreSQL 16 | Relational data with foreign keys, cascading deletes, unique and check constraints, and transactions with row-level locking. |
+| Real-time | WebSockets, authoritative game server | Instant updates without polling. The server runs online games at a fixed tick rate, so both players see the same state and clients cannot change the outcome. |
+| Security | PyJWT, pwdlib (Argon2), google-auth, PyOTP, cryptography, Caddy | Token authentication, password hashing, Google sign-in, TOTP 2FA with encrypted secrets, and HTTPS. |
+| Infrastructure | Docker Compose, Caddy 2, GNU Make | A reproducible environment started with one command, behind a single HTTPS entry point. |
+| Quality | GitHub Actions, pytest, HTTPX, Vitest, Ruff, Vulture | Linting, backend tests against PostgreSQL and frontend tests on every pull request. |
 
-### Database
-[To spyun: describe why it was chosen]
-- **PostgreSQL 16**.
+**React↔Phaser bridge.** React and Phaser communicate through a shared event bus with request/response events: React requests game state (HP, MP, target numbers, turn time, level) and sends player actions, and the Phaser scenes register the matching listeners in one place. The game survives route changes, so a game keeps running while the player visits other pages.
 
-### Infrastructure
-
-- **Docker and Docker Compose**: containerized application services, including the frontend, backend and database.
-- **Caddy**: reverse proxy providing the HTTPS entry point and routing requests to application services.
-- **GNU Make and shell scripts (`scripts/`)**: centralized commands for setup, secret generation, migrations, tests and cleanup.
-### Authentication and Security
-
-- **PyJWT**: JWT generation and validation for authentication.
-- **pwdlib (Argon2)**: secure password hashing and verification.
-- **google-auth**: Google authentication and identity token verification.
-- **PyOTP**: time-based one-time passwords (TOTP) for two-factor authentication.
-- **cryptography**: encryption and cryptographic operations.
-- **Caddy**: HTTPS, TLS certificate management and reverse proxy routing.
-
-### Development and Quality Assurance
-
-- **GitHub Actions**: Continuous Integration (CI) for automated project validation.
-- **pytest**: backend testing.
-- **HTTPX**: HTTP client for API testing.
-- **Vitest**: frontend testing.
-- **Ruff**: Python linting and code quality checks.
-- **Vulture**: optional static analysis for detecting potentially unused Python code.
-### Justification of major technical choices
-
-[To team: why each major choice was made]
-| Technology | Rationale |
-|---|---|
-| React and TypeScript | Support reusable UI components, structured application state and type safety across a growing frontend. |
-| Phaser | Provides a dedicated 2D game framework, allowing game rendering and gameplay logic to be separated from the web interface. |
-| FastAPI and Pydantic | Provide a structured API, request validation, WebSocket support and automatically generated API documentation. |
-| PostgreSQL and SQLAlchemy | Relational constraints and transactions suit user accounts and related application data; an ORM provides a consistent way to interact with the database. |
-| REST and WebSockets | REST is suitable for request-response operations, while WebSockets support real-time interactions without repeated polling. |
-| JWT, OAuth 2.0 and 2FA | Provide token-based authentication, an alternative sign-in method and an additional layer of account protection. |
-| Docker and Docker Compose | Provide a reproducible environment, isolate services and simplify dependency management. |
-| Caddy and HTTPS | Provide a centralized HTTPS entry point and reverse proxy, reducing the need to configure public-facing connections independently for each service. |
-| GNU Make | Provides a consistent interface for common development, deployment and testing operations. |
 ---
 
 ## Database Schema
->[Visual representation or description of the database structure. Tables/collections and their relationships.Key fields and data types.]
 
-[To spyun: please describe it]
+| From | Relationship | To |
+|---|---|---|
+| users | signs in with (one to many) | auth_accounts |
+| users | has (one to many) | two_factor_recovery_codes |
+| users | sends / receives (one to many) | friend_requests |
+| users | is part of (one to many) | friendships |
+| users | sends / receives (one to many) | chat_messages |
+| users | is in at most one (one to zero or one) | lobby_members |
+| lobbies | has (one to many) | lobby_members |
+| lobbies | has (one to many) | lobby_messages |
+| lobbies | has (one to many) | lobby_invitations |
+| users | invites / is invited (one to many) | lobby_invitations |
+| users | has (one to many) | websocket_tickets
+| users | starts (one to many) | google_oauth_flows |
+
+| Table | Purpose and key fields |
+|---|---|
+| users | Central entity: username (unique regardless of capitalization), display_name, avatar_url (relative path), 2FA state with an encrypted secret. |
+| auth_accounts | One row per sign-in method (local with an Argon2 password hash, or google). |
+| two_factor_recovery_codes | Single-use recovery codes, stored as HMAC hashes. |
+| friend_requests, friendships | The user pair is stored in a fixed order and is unique, so there is at most one request or friendship per pair. |
+| chat_messages | 1:1 messages with read status, indexed for conversation queries. |
+| lobbies, lobby_members, lobby_messages, lobby_invitations | Lobbies with unique names, at most one lobby per user, lobby chat, and expiring single-use invitations. |
+| websocket_tickets | Single-use tickets (30 seconds, stored as SHA-256 hashes) that authenticate WebSocket connections. |
+| google_oauth_flows | Server-side state of the Google sign-in flow with PKCE (expires after 10 minutes).
+
+Every foreign key to users uses `ON DELETE CASCADE`, so deleting an account removes all related data in one transaction. Game sessions live in the game server's memory, not in the database. Schema changes are applied with the SQL migrations in `services/backend/migrations`.
 
 ---
 
 ## Features List
->[Subject says: Complete list of implemented features. Which team member(s) worked on each feature.Brief description of each feature’s functionality.]
-
-[To team: complete the list, and fill in the members for each feature.]
-
 
 | Feature | Description | Member(s) |
 |---|---|---|
-| Web interface | Menus, navigation and shared application components. | dlippelt, bewong |
-| Dungeon exploration | Explore maps and progress through dungeon levels. | jboon, tmitsuya |
-| Card-based combat | Build mathematical equations to attack monsters and manage combat turns. | tmitsuya, jboon |
-| Single-player mode | Explore and complete dungeons independently. | jboon, tmitsuya |
-| Local co-op | Play cooperatively on the same device. | jboon, tmitsuya |
-| Online co-op | Play with another user through a networked game session. | jboon, tmitsuya |
-| Real-time communication | Exchange real-time updates between the frontend and backend using WebSockets. | tmitsuya, jboon, bewong |
-| Standard authentication | Register and sign in with a username and password. | bewong, spyun |
-| Google authentication | Sign in using a Google account through an OAuth redirect flow. | bewong, spyun |
-| Two-factor authentication | Protect accounts through TOTP verification and recovery codes. | bewong, spyun |
-| User profile | View and manage personal account information. | bewong, spyun |
-| Friends management | Manage friendships and interact with other users. | bewong, spyun |
-| Chat | Communicate with other users. | bewong, spyun |
-| Multiplayer lobbies and invitations | Organize online cooperative games and join other players. | bewong, spyun |
-| Game customization | Configure supported game settings. | dlippelt, tmitsuya |
-| HTTPS | Access the application through Caddy's HTTPS entry point. | bewong, spyun |
-
+| Web interface and design system | Landing page, menus, settings, side bar, popups, 404 page; shared palette, fonts, mixins and 20+ reusable components. | dlippelt (UI), bewong (integration) |
+| Dungeon exploration | Generated rooms and hallways, enemies that spot and chase players, an exit that unlocks when the level is cleared. | jboon, tmitsuya |
+| Card-based combat | Weighted deck, equation evaluation, combos, solvable target numbers, animations and timed turns. | tmitsuya, jboon |
+| Game UI and React↔Phaser bridge | HP and MP bars, combat buttons, turn timer, target numbers, level indicator, game menu (pauses the timer) and game over screen. |  dlippelt, tmitsuya (online variant) |
+| Single player and local co-op | Play alone, or two players on one keyboard with a shared camera and co-op rules for death, revival and the exit. | jboon, tmitsuya |
+| Online co-op | Two players on separate computers; the server runs the map, physics, enemies and combat, with reconnection and resume from the lobby. | tmitsuya, jboon |
+| Game customization | Choose the operators; stored in the game URL and remembered per user. | dlippelt, tmitsuya |
+| How to Play manual | Illustrated manual with zoomable images. | dlippelt |
+| Authentication | Username and password, Google sign-in with PKCE (link and unlink), TOTP 2FA, and session expiration handling. | bewong, spyun, dlippelt (UI) |
+| Profiles and friends | Own and public profiles with avatar upload, friend requests, and live online status. | bewong, dlippelt, spyun |
+| Chat | Real-time 1:1 chat between friends with persistent history. | spyun, dlippelt, bewong |
+| Lobbies and invitations | Create, browse and join lobbies, lobby chat, host handover, and expiring invitations. A single-player game cannot be started from inside a lobby. | spyun, bewong, tmitsuya, dlippelt |
+| Account deletion | Permanently delete the account and all related data; friends are updated in real time. | bewong, dlippelt (UI) |
+| Legal pages | Privacy Policy and Terms of Service, linked from the sign-up and login forms. | dlippelt |
+| Validation and rate limiting | Shared input rules in frontend and backend; rate limits on login, registration and invitations. | bewong, dlippelt, spyun |
+| HTTPS and CI | Caddy HTTPS entry point; GitHub Actions for the backend and frontend. | spyun, bewong |
 
 ---
 
 ## Modules
->[Subject says: List of all chosen modules (Major and Minor). Point calculation (Major = 2pts, Minor = 1pt). Justification for each module choice, especially for custom "Modules of choice". How each module was implemented. Which team member(s) worked on each module.]
-
-[To team: The members are just inferred so check and modify them if it's wrong. Create a docs/modules/*.md file for each module to explain in more detail: **Why we chose it**, and **How it was implemented** (main components / files, key design decisions) and link it to the name]
 
 | # | Category | Type | Module | Points | Member(s) | Details |
 |---|---|---|---|---|---|---|
-| 1 | Web | Minor | Use a frontend framework (React) | 1 | bewong, dlippelt | [link](docs/modules/xxx.md) |
-| 2 | Web | Minor | Use a backend framework (FastAPI) | 1 | bewong, spyun | [link](docs/modules/xxx.md) |
-| 3 | Web | Major | Real-time features using WebSockets | 2 | bewong, jboon, tmitsuya | [link](docs/modules/xxx.md) |
-| 4 | Web | Major | User interaction (chat, profile, friends) | 2 | bewong, spyun | [link](docs/modules/xxx.md) |
-| 5 | Web | Minor | Use an ORM for the database | 1 | bewong, spyun | [link](docs/modules/xxx.md) |
-| 6 | Web | Minor | Custom design system (10+ reusable components) | 1 | bewong, dlippelt | [link](docs/modules/xxx.md) |
-| 7 | User Management | Major | Standard user management and authentication | 2 | bewong, spyun | [link](docs/modules/xxx.md) |
-| 8 | User Management | Minor | Remote authentication with OAuth 2.0 | 1 | bewong, spyun | [link](docs/modules/xxx.md) |
-| 9 | User Management | Minor | Two-factor authentication (2FA) | 1 | bewong, spyun | [link](docs/modules/xxx.md) |
-| 10 | Gaming and UX | Major | Complete web-based game | 2 | jboon, tmitsuya | [link](docs/modules/xxx.md) |
-| 11 | Gaming and UX | Major | Remote players | 2 | jboon, tmitsuya | [link](docs/modules/xxx.md) |
-| 12 | Gaming and UX | Minor | Game customization options | 1 | dlippelt, tmitsuya | [link](docs/modules/xxx.md) |
+| 1 | Web | Minor | Use a frontend framework (React) | 1 | bewong, dlippelt | [link](docs/modules/frontend-framework.md) |
+| 2 | Web | Minor | Use a backend framework (FastAPI) | 1 | bewong, spyun | [link](docs/modules/backend-framework.md) |
+| 3 | Web | Major | Real-time features using WebSockets | 2 | bewong, jboon, tmitsuya, spyun | [link](docs/modules/websockets.md) |
+| 4 | Web | Major | User interaction (chat, profile, friends) | 2 | bewong, spyun | [link](docs/modules/user-interaction.md) |
+| 5 | Web | Minor | Use an ORM for the database | 1 | bewong, spyun | [link](docs/modules/orm.md) |
+| 6 | Web | Minor | Custom design system (10+ reusable components) | 1 | bewong, dlippelt | [link](docs/modules/design-system.md) |
+| 7 | User Management | Major | Standard user management and authentication | 2 | bewong, spyun | [link](docs/modules/standard-user-management.md) |
+| 8 | User Management | Minor | Remote authentication with OAuth 2.0 | 1 | bewong, spyun | [link](docs/modules/oauth.md) |
+| 9 | User Management | Minor | Two-factor authentication (2FA) | 1 | bewong, spyun | [link](docs/modules/two-factor-auth.md) |
+| 10 | Gaming and UX | Major | Remote players | 2 | jboon, tmitsuya | [link](docs/modules/remote-players.md) |
+| 11 | Gaming and UX | Minor | Game customization options | 1 | dlippelt, tmitsuya | [link](docs/modules/game-customization.md) |
+| 12 | Modules of choice | Major | Cooperative dungeon crawler (complete web-based cooperative game) | 2 | jboon, tmitsuya, dlippelt | [link](docs/modules/custom-cooperative-game.md) |
 | | | | **Total** | **17** | | |
 
+> Module 12 is our custom module. The listed "complete web-based game" module requires users to play against each other, while Math Crawler is cooperative.
 
-[To be considered]
-Major: A public API to interact with the database with a secured API key, rate limiting, documentation, and at least 5 endpoints: 2 (maybe, we did some)
-Minor: Support for additional browsers. (maybe, need to take a look): 1
+Its document explains why we chose it, the technical challenges it addresses, the value it adds and why it deserves Major status. Each module's document in `docs/modules/` describes why we chose it, how it was implemented and its technical challenges.
 
 ---
 
 ## Individual Contributions
->[Subject says: Detailed breakdown of what each team member contributed. Specific features, modules, or components implemented by each person. Any challenges faced and how they were overcome.]
 
-
-[To team: A detailed breakdown of your work: features, modules and components you implemented, and the challenges you faced and how you solved them. Be specific and honest; link to the main pull requests if useful.]
+Pull request numbers are given as evidence; the module documents describe the work per module.
 
 ### bewong
 
-- **Contributions**: xxx
-- **Challenges**: xxx
+- **Contributions**:
+   - Project management: Team coordination, project planning, task prioritization, dependency management and code reviews.
+   - Authentication and security: Registration and login (#8, #11), password management (#32), Google account linking (#28, #33), server-side OAuth with PKCE (#93), and two-factor authentication (#50, #56).
+   - User management: Friends backend (#18), profiles and avatar upload (#35, #41), presence and real-time friend updates (#76, #80, #88), and permanent account deletion (#112).
+   - Frontend/backend integration: Authentication, profiles, friends and lobbies (#25, #62), including refactoring frontend logic and shared application state.
+   - Real-time communication: Lobby invitations and notifications (#68, #70, #77), shared WebSocket communication (#79) and single-use authentication tickets (#83).
+   - Application stability and security: Session expiration (#101), game-mode restrictions (#103), input validation (#91, #92) and browser history navigation (#115).
+   - Infrastructure and quality assurance: Environment configuration, secret management, PostgreSQL testing (#81), frontend tests and frontend CI (#104).
+
+- **Challenges**:
+   - Software architecture and separation of concerns. Establishing clear boundaries between the frontend, backend, communication layer and game engine was challenging, particularly with multiple developers working in parallel. I addressed this by centralizing shared logic, defining state ownership and component responsibilities, and separating communication and authentication logic from UI-specific behavior.
+   - Adapting to project requirements. Some initial implementations required architectural changes as we clarified the project requirements and technical constraints. Google authentication was refactored from a frontend-driven implementation into a backend-driven OAuth 2.0 authorization code flow with PKCE, while maintaining compatibility with account linking and 2FA. This introduced additional backend complexity but provided clearer responsibility boundaries and greater control over the authentication flow.
+   - Security and trust boundaries. Authentication and real-time communication introduced concerns around credential handling, token exposure, authorization and secret protection. I addressed these through backend-controlled authentication, short-lived single-use WebSocket tickets, encrypted TOTP secrets, HMAC-hashed recovery codes and independent backend validation. These decisions required balancing security, usability and implementation complexity.
+   - Application state and lifecycle management. Authentication, browser navigation, lobby membership and game sessions have interconnected but distinct lifecycles. Browser history navigation could unintentionally trigger lobby joins or restart games, while account deletion required considering both persistent data and active application state. I addressed these challenges by clarifying state ownership, separating navigation from intentional user actions, and coordinating cleanup across application components.
+   - Testing and architectural trade-offs. SQLite-based tests did not adequately represent PostgreSQL behavior, particularly database constraints and concurrent operations. I moved backend testing to PostgreSQL, accepting additional infrastructure overhead for more representative tests, and introduced frontend regression tests. I also evaluated the impact of automatic session renewal on HTTP authentication, WebSocket connections and multiplayer sessions, prioritizing centralized session expiration handling over a larger refactor to reduce integration risk.
 
 ### jboon
 
-- **Contributions**: xxx
-- **Challenges**: xxx
+- **Contributions**:
+   - Phaser setup (#1) and player movement (#4).
+   - Procedural dungeon generation with a weighted tile randomizer (#14), and its port to Python with a shared seeded generator (#69).
+   - Component-based game objects and enemy AI as a finite-state machine (#20), and the game manager scene for levels, spawning and the exit (#30).
+   - The authoritative game server: sessions and connection management (#47), the physics world with continuous collision detection and the server game scene (#105), and enemy spawning (#106).
+
+- **Challenges**:
+- [To team: jboon to confirm or rewrite. Examples from the pull requests: choosing an authoritative server over a relay; concurrent connects and disconnects, solved with locks; identical maps on client and server with the same Mersenne Twister; the generator creating fewer rooms than requested and doorways that blocked hallways (fixed in #69); enemies having to return to their position after a fight and stop chasing a defeated player; fast movement passing through walls, solved with continuous collision detection.]
 
 ### dlippelt
 
-- **Contributions**: xxx
-- **Challenges**: xxx
+- **Contributions**:
+   - Project setup: the first frontend Docker service and Makefile, a card game prototype to test the core mechanic, and the repository restructure.
+   - Frontend UI and design system: the landing, login, sign-up, menu, settings, profile, friends, chat, multiplayer and lobby pages (#3, #10, #12, #16, #17, #21, #27), legal pages and the account deletion UI (#98), username-based public profiles (#100), and the palette, mixins, fonts and shared components. Many pages were built against mock data first; spyun and bewong later connected them to the backend.
+   - Game UI and React↔Phaser bridge (no dungeon or combat logic): the in-game menu with a game that survives route changes (#26), HP and MP bars, combat buttons, backgrounds, game over screen and turn timer (#42), the centralized event bus (#53), target numbers (#57, #63), and the How to Play manual and level indicator (#75).
+   - Local co-op (#67) and game customization (#61, #64, #85).
+   - Code review: I regularly reviewed game pull requests alongside José.
+
+- **Challenges**:
+   -  [To check: dlippelt to confirm or rewrite]
+   -  Race conditions between React and Phaser. React buttons could fire while Phaser was still executing an action, and components could mount before the Phaser objects they depend on existed. I moved all bridge listeners into the combat scene, polled HP and MP every frame and made pending frame callbacks cancellable on unmount.
+   -  Keeping the game alive across routes. A list of allowed routes keeps the Phaser instance running in the background, with the menu open and the timer paused.
+   -  Shared-camera edge cases in local co-op. When one player died or exited, the other stayed bound to the shared camera and could get stuck; players are now released from it as soon as either one dies or exits.
+   -  Turn timer edge cases. Pressing Escape as a turn ended, or switching tabs, could desynchronize the timer, until the focus and visibility handlers moved into the game manager scene.
+   -  Aligning two renderers. React overlays are positioned relative to the background image so they line up with Phaser sprites at any window size.
 
 ### tmitsuya
 
-- **Contributions**: xxx
-- **Challenges**: xxx
+- **Contributions**:
+   - Combat system: cards, a weighted deck and hand (#5, #9, #19), equation evaluation (#15), turn flow (#23), layout and animations (#44), solvable target numbers with combos (#58) and the selected operators in combat (#65).
+   - Online co-op: game session hooks (#71), server-side combat (#78), combat and dungeon scenes synced with the server (#82, #84, #89), reload fixes (#96), game-socket tickets (#97), lobby and game-session sync with resume and host handover (#99), and the connection overlay with automatic reconnection (#102).
+   - Documentation: the initial README and its structure (#94).
+
+- **Challenges**:
+   - [To team: tmitsuya to confirm or rewrite. Examples from the pull requests: random formulas producing invalid targets such as a division by zero, solved with limited retries and a valid fallback; the game loop drifting behind real time, solved with fixed ticks from accumulated time; actions dropped after a reconnection because sequence numbers were not reset; animations replaying after a reload; races between starting a game and players leaving a lobby.]
+
 
 ### spyun
 
-- **Contributions**: xxx
-- **Challenges**: xxx
+- **Contributions**:
+   - The FastAPI project structure (#2), user endpoints (#24) and friend-gated real-time chat (#22).
+   - Lobbies, lobby chat and invitations (#34, #36, #39).
+   - Rate limiting (#43, #45, #48), API error codes (#49, #54) and a chat index (#52).
+   - Connecting the friends and chat pages to the API (#29, #55).
+   - The backend CI (#60), HTTPS through a Caddy reverse proxy (#95), a single make command to start the whole application (#117), and a production mode with make dev for development (#118).
+
+- **Challenges**:
+   - Concurrent lobby joins and creates. Two users joining at the same time could both pass the member-count check and leave a lobby with three members, and creates for "Lobby" and "lobby" could both succeed because the database's unique check is case-sensitive. I fixed the join race by locking the lobby row with SELECT … FOR UPDATE before checking and inserting, so concurrent joins now run one at a time (#34).
+   - Rate limiter growth and races. The first invite limiter kept an unsorted list of timestamps per key, which grew without bound and was not safe under concurrent requests. I replaced it with an O(1) fixed-window counter per key and fixed two races found in review (#43, #45, #48).
+   - Authenticating WebSockets. Browsers cannot set custom headers on the WebSocket handshake, so the chat socket first took the token as a query parameter, sharing its lookup with HTTP authentication (#22). bewong later replaced this with single-use tickets.
+   - Keeping client addresses behind the proxy. Behind Caddy, every request comes from the proxy's address, which would merge all users into one rate-limit bucket. The backend now trusts forwarded headers, which is only safe because Caddy is the only service with a published port (#95).
 
 ---
 
 ## Resources
->[Subject says: Section listing classic references related to the topic (documentation, articles, tutorials, etc.), as well as a description of how AI was used — specifying for which tasks and which parts of the project.]
 
 ### References
 1. [React documentation] ([https://react.dev](https://www.google.com/url?q=https://react.dev&sa=D&source=docs&ust=1796926741907489&usg=AOvVaw1rB_TLkPHLXuL5ySUMDE-_)) : Contexts, hooks and frontend state management.
@@ -482,13 +460,10 @@ Minor: Support for additional browsers. (maybe, need to take a look): 1
 10. [pytest documentation] ([https://docs.pytest.org](https://www.google.com/url?q=https://docs.pytest.org&sa=D&source=docs&ust=1796926741907730&usg=AOvVaw0hrcJ7KwATzB3Wl7WovYOt)): Backend testing.
 11. [Vitest documentation] ([https://vitest.dev](https://www.google.com/url?q=https://vitest.dev&sa=D&source=docs&ust=1796926741907747&usg=AOvVaw3XQSM20z1PSkq5EoY-CwvV)): Frontend testing.caddy
 12. [Caddy documentation] ([https://caddyserver.com/docs/](https://www.google.com/url?q=https://caddyserver.com/docs/&sa=D&source=docs&ust=1796926741907767&usg=AOvVaw3aCi_YX_5ZYiVr9_1PO0VX)):  HTTPS and web security.
-[To team: add the references you actually used. Suggested starting list:]
 
 ### Use of AI
 
-[To team: Describe how you used AI tools, for which tasks and which parts of the project.]
-
-- **bewong**: xxx 
+- **bewong**: AI tool was used as development and learning assistants throughout the project. It supported architectural discussions, understanding unfamiliar technologies,  exploring implementation alternatives  and helping identify potential edge cases
 
 - **jboon**: xxx
 
@@ -496,22 +471,23 @@ Minor: Support for additional browsers. (maybe, need to take a look): 1
 
 - **tmitsuya**: xxx
 
-- **spyun**: xxx
+- **spyun**: For the backend and infrastructure, I used AI tools to learn new technologies, compare approaches and double-check my code for edge cases. I reviewed and tested everything myself before committing.
 
 ---
 
 ## Known Limitations
 
-[To team: keep this list up to date before the evaluation.]
-1. Browser support: (TBC)
-2. Device support: only desktop?
-3. Session expiration: The application currently requires users to authenticate again when their access token expires. Automatic session renewal is not implemented.
-4. Multiplayer reconnection: which disconnection and reconnection scenarios are supported?
-5. Browser navigation: refresh, back and forward work consistently?
-6. HTTPS: self-signed certificates
+1. **Browser and devices:** Google Chrome on desktop is the supported setup. Firefox and Safari were tested during development but not fully verified. A keyboard is required.
+2. **Session:** Access tokens expire 180 minutes, and automatic session renewal is not implemented. Users must authenticate again when their session expires. The frontend handles session invalidation centrally. Existing WebSocket connections are authenticated at connection time but are not independently revalidated against token expiration throughout their lifetime.
+3. **Online co-op:** two players per game. Sessions are kept in memory, so restarting the backend ends running games. After five failed reconnection attempts the client offers a way back to the lobby
+4. **Refresh during a game:** refreshing during a single-player or local co-op game starts a new game, because that state only lives in the browser. An online co-op game reconnects to the running session.
+5. **HTTPS:** the certificate comes from Caddy's local CA and must be trusted manually.
+6. **Game length:** the dungeon currently has two levels.
 
 ---
 
 ## License and Credits
 
 - Math Crawler was developed by bewong, jboon, dlippelt, tmitsuya and spyun as part of the 42 curriculum.
+- Fonts: m6x11 by Daniel Linssen (itch.io) and Crimson Pro (Google Fonts).
+
