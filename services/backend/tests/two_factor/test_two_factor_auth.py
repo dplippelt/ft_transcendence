@@ -48,8 +48,8 @@ def test_confirm_two_factor_with_wrong_code(client, auth_headers, two_factor_sec
 
     monkeypatch.setattr(
         auth,
-        "verify_encrypted_two_factor_code",
-        lambda encrypted_secret, code: False,
+        "match_unused_encrypted_two_factor_timecode",
+        lambda encrypted_secret, code, last_used: None,
     )
 
     # Act
@@ -250,8 +250,8 @@ def test_two_factor_rate_limit(client, auth_headers, two_factor_secret_user, mon
 
     monkeypatch.setattr(
         auth,
-        "verify_encrypted_two_factor_code",
-        lambda encrypted_secret, code: False,
+        "match_unused_encrypted_two_factor_timecode",
+        lambda encrypted_secret, code, last_used: None,
     )
 
     # Act

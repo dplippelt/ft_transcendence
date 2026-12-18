@@ -40,14 +40,6 @@ def verify_two_factor_code(secret: str, code: str,) -> bool:
     )
 
 
-def verify_encrypted_two_factor_code(
-    encrypted_secret: str,
-    code: str,
-) -> bool:
-    secret = decrypt_two_factor_secret(encrypted_secret)
-    return verify_two_factor_code(secret, code)
-
-
 def match_unused_encrypted_two_factor_timecode(
     encrypted_secret: str,
     code: str,
@@ -55,17 +47,20 @@ def match_unused_encrypted_two_factor_timecode(
 ) -> int | None:
     """
     Return the TOTP time-step matched by `code`, but only when it is newer
-    than the last management code already consumed for this user.
+    than the last time step already consumed for this user.
 
-    This is intended for sensitive account-management operations such as
-    regenerating recovery codes or disabling 2FA. Login verification remains
-    non-consuming so signing in does not block immediate account management.
+    Login and 2FA management share the same replay protection. Callers must
+    hold the user's row lock and commit the matched time step before allowing
+    the operation to succeed.
     """
     secret = decrypt_two_factor_secret(encrypted_secret)
     totp = pyotp.TOTP(secret)
     current_timecode = int(time.time()) // totp.interval
 
-    for offset in (-1, 0, 1):
+    # In the rare case of identical codes in adjacent time steps, prefer
+    # the newest match so the same code cannot consume another matching
+    # time step in the same verification window.
+    for offset in (1, 0, -1):
         timecode = current_timecode + offset
 
         if (
