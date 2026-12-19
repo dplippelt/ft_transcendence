@@ -45,6 +45,7 @@ class CombatPlayerStatus(BaseModel):
     hp: int
     max_hp: int
     mp: int
+    max_mp: int
 
 class CombatEnemyStatus(BaseModel):
     hp: int

@@ -129,6 +129,37 @@ describe("Friend chat session isolation", () =>
         vi.unstubAllGlobals();
     });
 
+    it("discards deleted conversations and ignores delayed history, sends and pushes", async () =>
+    {
+        const history = deferred<ChatMessageResponse[]>();
+        const send = deferred<ChatMessageResponse>();
+        apiMock.getConversation.mockReturnValueOnce(history.promise);
+        apiMock.sendChatMessage.mockReturnValueOnce(send.promise);
+        await render();
+        await addFriend();
+        await receive(message(1));
+        await act(async () => context.addChatHistoryEntry("3"));
+        await receive(message(2, 3, 1));
+        let sending!: Promise<void>;
+        await act(async () => { sending = context.addChatHistory("2", "reply"); });
+
+        await act(async () => websocketMock.messages.get("account_deleted")?.({ type: "account_deleted", user_id: 2 }));
+        expect(context.chatHistory["2"]).toBeUndefined();
+        expect(context.countUnreadMsg("2")).toBe(0);
+        expect(context.chatHistory["3"].map(msg => msg.id)).toEqual([2]);
+
+        await act(async () =>
+        {
+            history.resolve([message(3)]);
+            send.resolve(message(4, 1, 2));
+            await sending;
+        });
+        await receive(message(5));
+        await addFriend(); // delayed friends snapshot must not recreate it
+        expect(context.chatHistory["2"]).toBeUndefined();
+        expect(apiMock.getConversation).toHaveBeenCalledTimes(2);
+    });
+
     it("does not apply an old user's sent message to a new account with the same friend", async () =>
     {
         const pending = deferred<ChatMessageResponse>();

@@ -92,10 +92,10 @@ class MockWebSocket extends EventTarget
         this.dispatchEvent(new Event("open"));
     }
 
-    receive(type: string)
+    receive(type: string, payload: Record<string, unknown> = {})
     {
         this.dispatchEvent(new MessageEvent("message", {
-            data: JSON.stringify({ type }),
+            data: JSON.stringify({ type, ...payload }),
         }));
     }
 
@@ -260,6 +260,27 @@ describe("Friends presence", () =>
         expect(authApiMock.getWebSocketTicket).toHaveBeenCalledTimes(1);
         expect(MockWebSocket.instances).toHaveLength(1);
         expect(context.friends["2"].isOnline).toBe(false);
+    });
+
+    it("closes a deleted friend's active conversation without waiting for a refresh", async () =>
+    {
+        await render();
+        await act(async () =>
+        {
+            context.setActiveFriendID("2");
+            context.setSelectedFriendID("2");
+        });
+        const pending = deferred<FriendListResponse>();
+        apiMock.getFriends.mockReturnValueOnce(pending.promise);
+        const socket = MockWebSocket.instances[0];
+        await act(async () => { socket.receivePresenceChange(); });
+        await act(async () => { socket.receive("account_deleted", { user_id: 2 }); });
+        expect(context.activeFriendID).toBeUndefined();
+        expect(context.selectedFriendID).toBeUndefined();
+        expect(context.friends["2"]).toBeUndefined();
+
+        await act(async () => pending.resolve(friendList(true)));
+        expect(context.friends["2"]).toBeUndefined();
     });
 
     it("updates presence with only GET /friends and without polling", async () =>
@@ -523,7 +544,7 @@ describe("Friends presence", () =>
         // Initial login fetch + event fetch + two retries. No polling.
         expect(apiMock.getFriends).toHaveBeenCalledTimes(4);
         expect(context.friends["2"].isOnline).toBe(true);
-        expect(warning).toHaveBeenCalledTimes(1);
+        expect(warning).not.toHaveBeenCalled();
     });
 
     it("does not retry an outdated failure after a newer presence refresh succeeds", async () =>
@@ -610,7 +631,7 @@ describe("Friends presence", () =>
         expect(apiMock.removeFriend).toHaveBeenCalledWith(2, "token");
         expect(context.friends["2"]).toBeUndefined();
         expect(chatMock.removeChatHistoryEntry).toHaveBeenCalledWith("2");
-        expect(warning).toHaveBeenCalledTimes(1);
+        expect(warning).not.toHaveBeenCalled();
 
         await act(async () => { stale.resolve(friendList(true)); });
         expect(context.friends["2"]).toBeUndefined();
@@ -872,7 +893,7 @@ describe("Friends presence", () =>
         apiMock.getIncomingFriendRequests.mockRejectedValueOnce(new Error("Network failure"));
         await act(async () => { await expect(context.rejectRequest(7)).resolves.toBeUndefined(); });
         expect(apiMock.rejectFriendRequest).toHaveBeenCalledWith(7, "token");
-        expect(warning).toHaveBeenCalledTimes(1);
+        expect(warning).not.toHaveBeenCalled();
     });
 
     it("does not refresh a new session when an older mutation completes, even with the same token", async () =>

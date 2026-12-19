@@ -55,6 +55,7 @@ def test_player_actions_remain_processable_after_waiting(monkeypatch, waiting_ti
 
         async def fake_sleep(delay):  # matches asyncio.sleep(delay=...)
             nonlocal now, steps
+            await asyncio.sleep(0) # let the per-connection sender tasks send the pushed snapshots
             steps += 1
             now = steps / 20
             # The frontend begins sending only after receiving its first snapshot.

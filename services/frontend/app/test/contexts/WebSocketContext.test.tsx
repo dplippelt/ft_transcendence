@@ -2,12 +2,14 @@ import { act, StrictMode, useEffect } from "react";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type { Root } from "react-dom/client";
+import { WebSocketCloseCode } from "../../src/game/network/utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import WebSocketProvider, {
     useWebSocket,
 } from "../../src/contexts/WebSocketContext";
 import type { WebSocketMessage } from "../../src/contexts/WebSocketContext";
+import { subscribeSessionInvalidation } from "../../src/api/http";
 
 type TestAuth = {
     auth: {
@@ -162,7 +164,8 @@ describe("WebSocketContext", () =>
         const [input, options] = fetchMock.mock.calls[index];
         // The API URL is same-origin and relative (/api).
         const url = new URL(String(input), window.location.origin);
-        expect(url.pathname).toMatch(/\/auth\/ws-ticket$/);
+        expect(url.origin).toBe(window.location.origin);
+        expect(url.pathname).toBe("/api/auth/ws-ticket");
         expect(url.search).toBe("");
         expect(options?.method).toBe("POST");
         expect(new Headers(options?.headers).get("Authorization")).toBe(`Bearer ${accessToken}`);
@@ -224,7 +227,9 @@ describe("WebSocketContext", () =>
         expectTicketRequest(0, "example token");
         expect(MockWebSocket.instances).toHaveLength(1);
         const wsUrl = new URL(socket().url);
-        expect(wsUrl.pathname).toMatch(/\/chat\/ws$/);
+        expect(wsUrl.protocol).toBe("wss:");
+        expect(wsUrl.host).toBe(window.location.host);
+        expect(wsUrl.pathname).toBe("/api/chat/ws");
         expect(wsUrl.search).toBe("?ticket=example%20ticket%201");
         expect(wsUrl.searchParams.has("token")).toBe(false);
 
@@ -481,6 +486,77 @@ describe("WebSocketContext", () =>
         expect(MockWebSocket.instances).toHaveLength(1);
     });
 
+    it("invalidates a session without retrying or logging on terminal closure", async () =>
+    {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+        const invalidate = vi.fn();
+        const unsubscribe = subscribeSessionInvalidation(invalidate);
+        try
+        {
+            await render();
+            act(() => socket().disconnect(WebSocketCloseCode.SESSION_INVALIDATED));
+            await advanceTime(10000);
+
+            expect(invalidate).toHaveBeenCalledExactlyOnceWith("example token", "websocket");
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+            expect(MockWebSocket.instances).toHaveLength(1);
+            expect(warnSpy).not.toHaveBeenCalled();
+            expect(errorSpy).not.toHaveBeenCalled();
+        }
+        finally
+        {
+            unsubscribe();
+        }
+    });
+
+    it("ignores a terminal close from an old socket", async () =>
+    {
+        const invalidate = vi.fn();
+        const unsubscribe = subscribeSessionInvalidation(invalidate);
+        try
+        {
+            await render();
+            const oldSocket = socket();
+            authMock.current.auth = {
+                status: "authenticated", accessToken: "new-token", user: { id: 8, username: "NewUser" },
+            };
+            await render();
+            act(() => oldSocket.disconnect(4001));
+            expect(invalidate).not.toHaveBeenCalled();
+            expect(MockWebSocket.instances).toHaveLength(2);
+        }
+        finally
+        {
+            unsubscribe();
+        }
+    });
+
+    it.each([[401, "INVALID_TOKEN"], [403, "ACCOUNT_INACTIVE"]] as const)(
+        "does not log an expected session invalidation (HTTP %i)", async (status, code) =>
+        {
+            vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+            const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+            const invalidate = vi.fn();
+            const unsubscribe = subscribeSessionInvalidation(invalidate);
+            try
+            {
+                fetchMock.mockResolvedValueOnce(jsonResponse({ detail: { code, message: code } }, status));
+                await render();
+                await advanceTime(10000);
+                expect(invalidate).toHaveBeenCalledExactlyOnceWith("example token", "http");
+                expect(fetchMock).toHaveBeenCalledTimes(1);
+                expect(MockWebSocket.instances).toHaveLength(0);
+                expect(warnSpy).not.toHaveBeenCalled();
+            }
+            finally
+            {
+                unsubscribe();
+            }
+        },
+    );
+
     it("cancels a scheduled reconnection on logout", async () =>
     {
         vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -506,7 +582,7 @@ describe("WebSocketContext", () =>
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(MockWebSocket.instances).toHaveLength(0);
-        expect(warnSpy).toHaveBeenCalledWith("WebSocket connection attempt failed");
+        expect(warnSpy).not.toHaveBeenCalled();
 
         await advanceTime(2999);
         expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -526,7 +602,7 @@ describe("WebSocketContext", () =>
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(MockWebSocket.instances).toHaveLength(0);
-        expect(warnSpy).toHaveBeenCalledWith("WebSocket authentication rejected");
+        expect(warnSpy).not.toHaveBeenCalled();
 
         await advanceTime(10000);
         expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -553,10 +629,7 @@ describe("WebSocketContext", () =>
         });
 
         expect(afterFailures).toHaveBeenCalledTimes(1);
-        expect(errorSpy).toHaveBeenCalledWith(
-            "WebSocket message handler failed", expect.any(Error),
-        );
-        expect(errorSpy).toHaveBeenCalledTimes(2);
+        expect(errorSpy).not.toHaveBeenCalled();
     });
 
     it("isolates synchronous and asynchronous connection-open handler failures", async () =>
@@ -579,10 +652,7 @@ describe("WebSocketContext", () =>
         });
 
         expect(afterFailures).toHaveBeenCalledTimes(1);
-        expect(errorSpy).toHaveBeenCalledWith(
-            "WebSocket open handler failed", expect.any(Error),
-        );
-        expect(errorSpy).toHaveBeenCalledTimes(2);
+        expect(errorSpy).not.toHaveBeenCalled();
     });
 
     it("dispatches overlapping async events without waiting for the first", async () =>
@@ -646,7 +716,7 @@ describe("WebSocketContext", () =>
         expect(onMessage).toHaveBeenCalledTimes(1);
     });
 
-    it("logs a returned async rejection but does not retry business work", async () =>
+    it("handles a returned async rejection without logging or retrying business work", async () =>
     {
         const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
         const failingRefresh = vi.fn(async () =>
@@ -662,9 +732,7 @@ describe("WebSocketContext", () =>
         });
 
         expect(failingRefresh).toHaveBeenCalledTimes(1);
-        expect(errorSpy).toHaveBeenCalledWith(
-            "WebSocket message handler failed", expect.any(Error),
-        );
+        expect(errorSpy).not.toHaveBeenCalled();
         // Retry policy belongs to the consumer, not the transport provider.
     });
 

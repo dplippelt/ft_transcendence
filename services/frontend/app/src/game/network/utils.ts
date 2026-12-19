@@ -12,4 +12,7 @@ export enum WebSocketCloseCode {
   INTERNAL_ERROR = 1011,
   TRY_AGAIN_LATER = 1013,
   TLS_HANDSHAKE = 1015,
+  
+  // Application-specific close codes.
+  SESSION_INVALIDATED = 4001,
 }

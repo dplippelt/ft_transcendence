@@ -316,6 +316,36 @@ describe("PublicProfile", () =>
         expect(mocks.getUserProfileByUsername).not.toHaveBeenCalled();
     });
 
+    it("shows a deleted profile as unavailable without requesting a missing user", async () =>
+    {
+        await render("/profile/bob");
+        expect(container.textContent).toContain("Bob");
+        await act(async () =>
+        {
+            messageHandlers.get("account_deleted")?.({ type: "account_deleted", user_id: player.id });
+        });
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe("Player not found");
+        expect(mocks.getUserProfile).not.toHaveBeenCalled();
+        await reconnect();
+        expect(mocks.getUserProfile).not.toHaveBeenCalled();
+    });
+
+    it("does not display a pending profile response for an account deleted while loading", async () =>
+    {
+        let resolve!: (value: PublicUser) => void;
+        const pending = new Promise<PublicUser>(callback => { resolve = callback; });
+        mocks.getUserProfileByUsername.mockReturnValueOnce(pending);
+        await render("/profile/bob");
+        await act(async () =>
+        {
+            messageHandlers.get("account_deleted")?.({ type: "account_deleted", user_id: player.id });
+            resolve(player);
+            await pending;
+        });
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe("Player not found");
+        expect(mocks.getUserProfile).not.toHaveBeenCalled();
+    });
+
     it("shows a not-found message for a nonexistent player", async () =>
     {
         mocks.getUserProfileByUsername.mockRejectedValueOnce(new ApiError(404, "User not found"));

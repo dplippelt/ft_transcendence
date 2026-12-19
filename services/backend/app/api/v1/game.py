@@ -27,19 +27,18 @@ async def game_websocket(
         game_session_id, current_user_id, websocket
     )
     if joined is not JoinStatus.GAME_JOINED or game_session is None:
+        await websocket.accept()
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason=joined.value)
         return
 
     try:
-        await websocket.send_json(game_session.get_snapshot(current_user_id).model_dump())
-
         while True:
             message = await websocket.receive()
             if message["type"] == "websocket.disconnect":
                 break
 
             if not game_session.websocket_connected(current_user_id, websocket):
-                break
+                continue
 
             if message.get("text") is None:
                 continue

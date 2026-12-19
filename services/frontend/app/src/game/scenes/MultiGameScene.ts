@@ -9,7 +9,7 @@ import {
   type SnapshotPlayer,
 } from "../network/IGameSocket";
 import { Dungeon } from "../gameobjects/dungeon/Dungeon";
-import { GameType } from "../../utils/utils";
+import { GameEvent, GameType } from "../../utils/utils";
 import { gRandom } from "../map/random";
 import { tileSetMap } from "./GameScene";
 import KeyboardComponent from "../components/KeyboardComponent";
@@ -17,6 +17,8 @@ import { playerConfigs, PlayerNum } from "../gameobjects/Player";
 import PlayerMulti from "../gameobjects/PlayerMulti";
 import EnemyMulti from "../gameobjects/EnemyMulti";
 import type { DungeonConfig } from "../map/DungeonModels";
+import { GameEvents, GameManagerScene } from "./GameManagerScene";
+import { EventBus } from "../EventBus";
 
 function toDirectionFlag(vector: Phaser.Math.Vector2) {
   let flags = Direction.NONE;
@@ -37,6 +39,8 @@ function toDirectionFlag(vector: Phaser.Math.Vector2) {
 
 export default class MultiGameScene extends Scene implements INetworkScene {
   private playerId!: number;
+  private level: number | null = null;
+  private totalLevel: number | null = null;
   private dungeon!: Dungeon;
   private dungeonSeed: number | null = null;
   private pendingAction: Action | null = null;
@@ -44,6 +48,8 @@ export default class MultiGameScene extends Scene implements INetworkScene {
   private localInput: KeyboardComponent | null = null;
   private readonly players = new Map<number, PlayerMulti>();
   private readonly enemies = new Map<number, EnemyMulti>();
+  private exitDoorUnlocked: boolean = false;
+  private cameraTarget: PlayerMulti | null = null;
 
   constructor() {
     super("MultiGameScene");
@@ -51,6 +57,8 @@ export default class MultiGameScene extends Scene implements INetworkScene {
 
   create(snapshot: GameSnapshot) {
     this.playerId = snapshot.user_player_id;
+    this.level = null;
+    this.totalLevel = null;
     this.dungeon = new Dungeon(this, GameType.OnlineCoop);
     this.dungeonSeed = null;
     this.pendingAction = null;
@@ -58,14 +66,15 @@ export default class MultiGameScene extends Scene implements INetworkScene {
     this.localInput = null;
     this.players.clear();
     this.enemies.clear();
-    this.applyState(snapshot);
+    this.exitDoorUnlocked = false;
+    this.cameraTarget = null;
 
-    // FOR DEBUG
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, () => {
-      if (this.input.activePointer.leftButtonDown()) {
-        this.requestDebugCombat();
-      }
+    const listeners = this.activateUIActions();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.removeUIListeners(listeners);
     });
+
+    this.applyState(snapshot);
   }
 
   nextAction(): Action | null {
@@ -97,18 +106,22 @@ export default class MultiGameScene extends Scene implements INetworkScene {
   }
 
   applyState(snapshot: GameSnapshot) {
+    this.playerId = snapshot.user_player_id;
     if (snapshot.game_scene.dungeon_seed !== this.dungeonSeed) {
       const config: DungeonConfig = {
         roomCount: snapshot.game_scene.dungeon_config.room_count,
         roomWidth: snapshot.game_scene.dungeon_config.room_width,
         roomHeight: snapshot.game_scene.dungeon_config.room_height,
-        doorCount: snapshot.game_scene.dungeon_config.door_count
-      }
+        doorCount: snapshot.game_scene.dungeon_config.door_count,
+      };
 
       this.buildDungeon(snapshot.game_scene.dungeon_seed, config);
+      this.exitDoorUnlocked = false;
     }
     this.syncPlayers(snapshot.players);
     this.syncEnemies(snapshot.game_scene.enemies);
+    this.syncExitDoor(snapshot.game_scene.exit_door_unlocked);
+    this.syncLevelInfo(snapshot.level, snapshot.total_level);
   }
 
   private buildDungeon(seed: number, config: DungeonConfig) {
@@ -124,7 +137,6 @@ export default class MultiGameScene extends Scene implements INetworkScene {
     for (const id of idToDelete) {
       const player = this.players.get(id)!;
       if (player === this.localPlayer) {
-        this.cameras.main.stopFollow();
         this.localPlayer = null;
         this.localInput = null;
       }
@@ -141,11 +153,24 @@ export default class MultiGameScene extends Scene implements INetworkScene {
         if (isLocal) {
           this.localPlayer = player;
           this.localInput = new KeyboardComponent(player, playerConfig.keySchema);
-          this.cameras.main.startFollow(player);
         }
         this.players.set(state.player_id, player);
       }
       player.applyState(state);
+    }
+    this.updateCameraTarget();
+  }
+
+  private updateCameraTarget() {
+    const target = this.localPlayer ?? this.players.values().next().value ?? null;
+    if (target === this.cameraTarget) {
+      return;
+    }
+    this.cameraTarget = target;
+    if (target) {
+      this.cameras.main.startFollow(target);
+    } else {
+      this.cameras.main.stopFollow();
     }
   }
 
@@ -169,12 +194,42 @@ export default class MultiGameScene extends Scene implements INetworkScene {
     }
   }
 
-  private requestDebugCombat() {
-    this.pendingAction = {
-      type: ActionType.DEBUG_START_COMBAT, // use this field as debug
-      direction: Direction.NONE,
-      card: 0,
-      cards: [],
-    };
+  private syncExitDoor(unlocked: boolean): void {
+    if (this.exitDoorUnlocked || !unlocked) {
+      return;
+    }
+
+    GameManagerScene.EventsCenter.emit(GameEvents.LevelComplete);
+    this.exitDoorUnlocked = unlocked;
+  }
+
+  private syncLevelInfo(level: number, totalLevel: number) {
+    if (level === this.level && totalLevel === this.totalLevel) {
+      return;
+    }
+    this.level = level;
+    this.totalLevel = totalLevel;
+    this.emitLevelInfo();
+  }
+
+  private activateUIActions() {
+    const listeners: [string, () => void][] = [[GameEvent.getLevelInfo, () => this.emitLevelInfo()]];
+    for (const [event, handler] of listeners) {
+      EventBus.addListener(event, handler);
+    }
+    return listeners;
+  }
+
+  private removeUIListeners(listeners: [string, () => void][]) {
+    for (const [event, handler] of listeners) {
+      EventBus.removeListener(event, handler);
+    }
+  }
+
+  private emitLevelInfo() {
+    if (this.level === null) {
+      return;
+    }
+    EventBus.emit(GameEvent.levelInfo, this.level, this.totalLevel);
   }
 }

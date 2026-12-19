@@ -178,7 +178,6 @@ export default class GameSocket extends Phaser.Events.EventEmitter implements IG
     try {
       message = JSON.parse(event.data) as GameSnapshot;
     } catch {
-      console.warn("GameSocket: invalid JSON", event.data);
       return;
     }
     if (typeof message.type !== "string") {

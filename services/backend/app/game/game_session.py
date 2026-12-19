@@ -10,7 +10,7 @@ from fastapi import WebSocket, status
 from app.schemas.game import GameSnapshot, PlayerAction
 
 from .game_simulation import GameSimulation
-from .session_connection_manager import Connection, SessionConnectionManager
+from .session_connection_manager import SessionConnectionManager
 
 SESSION_TIMEOUT = 140.0
 
@@ -48,6 +48,7 @@ class GameSession:
         self.lock: asyncio.Lock = asyncio.Lock()
         self.time_since_last_action: float = monotonic()
         self.on_removed: Callable[[], Awaitable[None]] | None = None
+        self._callback_tasks: set[asyncio.Task[None]] = set()
 
     def start(self):
         if self.task:
@@ -66,7 +67,7 @@ class GameSession:
         self.task = None
 
         async with self.lock:
-            await self.connection_manager.drop_connections("Game session has stopped")
+            self.connection_manager.drop_connections("Game session has stopped")
 
     # TODO: Support spectators
     async def join(self, user_id: int, socket: WebSocket) -> JoinStatus:
@@ -96,18 +97,16 @@ class GameSession:
             if not self.connection_manager.is_user_connected(user_id):
                 self.game.disconnect_player(user_id)
 
-            if self.connection_manager.is_empty():
-                self.state = SessionState.WAITING_FOR_PLAYERS
+            self._wait_for_players_if_empty()
 
     async def remove_player(self, user_id: int) -> None:
         async with self.lock:
             if self.allowed_user_list is not None:
                 self.allowed_user_list.discard(user_id)
-            await self.connection_manager.close_connection(user_id, code=status.WS_1000_NORMAL_CLOSURE, reason="Left the game")
+            self.connection_manager.close_connection(user_id, code=status.WS_1000_NORMAL_CLOSURE, reason="Left the game")
             self.game.remove_player(user_id)
 
-            if self.connection_manager.is_empty():
-                self.state = SessionState.WAITING_FOR_PLAYERS
+            self._wait_for_players_if_empty()
 
     def websocket_connected(self, user_id: int, websocket: WebSocket) -> bool:
         return self.connection_manager.is_user_connected(user_id, websocket)
@@ -115,40 +114,29 @@ class GameSession:
     async def broadcast(self) -> None:
         async with self.lock:
             connected_users = self.connection_manager.get_user_connections()
+            for user in connected_users:
+                if user.failed:
+                    self.connection_manager.close_connection(
+                        user.user_id, user.websocket
+                    )
+                    if not self.connection_manager.is_user_connected(user.user_id):
+                        self.game.disconnect_player(user.user_id)
+                    continue
+                if user.user_id in self.game.players:
+                    user.push_snapshot(self.game.get_snapshot(user.user_id))
 
-        failed_deliveries: list[Connection] = []
-        for user in connected_users:
-            if user.user_id not in self.game.players:
-                continue # removed (left the lobby) while broadcasting
-            delivered = await user.send_snapshot(self.game.get_snapshot(user.user_id))
-            if not delivered:
-                failed_deliveries.append(user)
-
-        if not failed_deliveries:
-            return
-
-        async with self.lock:
-            for user in failed_deliveries:
-                await self.connection_manager.close_connection(
-                    user.user_id, user.websocket
-                )
-                if not self.connection_manager.is_user_connected(user.user_id):
-                    self.game.disconnect_player(user.user_id)
-
-            if self.connection_manager.is_empty():
-                self.state = SessionState.WAITING_FOR_PLAYERS
+            self._wait_for_players_if_empty()
 
     async def check_user_activity(self):
         async with self.lock:
-            timed_out_users = await self.connection_manager.time_out_inactive_users()
+            timed_out_users = self.connection_manager.time_out_inactive_users()
             for user_id in timed_out_users:
                 self.game.disconnect_player(user_id)
 
-            if self.connection_manager.is_empty():
-                self.state = SessionState.WAITING_FOR_PLAYERS
+            self._wait_for_players_if_empty()
 
     async def game_loop(self):
-        # [To Jose] The elapsed real time is accumulated, and as many fixed ticks are run as that
+        # The elapsed real time is accumulated, and as many fixed ticks are run as that
         # time requires (the same approach as the client's MultiGameManagerScene).
         # Sleeping only yields to the event loop until the next tick is due: if it
         # oversleeps, the extra time stays in the elapsed_time and is caught up on the
@@ -159,8 +147,11 @@ class GameSession:
         FIXED_TIME_STEP: float = 1.0 / 20.0
         # Upper bound of ticks run in one loop iteration, to avoid a long burst after a pause
         MAX_TICKS_PER_LOOP = 5
+        GAME_OVER_LINGER = 5.0
+
         elapsed_time = 0.0
         previous = monotonic()
+        game_end_at: float | None = None
 
         while True:
             if self.is_over():
@@ -181,6 +172,13 @@ class GameSession:
 
             if ticks > 0:
                 await self.broadcast()
+
+            if self.game.is_game_end():
+                game_end_at = monotonic() if game_end_at is None else game_end_at
+                if monotonic() - game_end_at > GAME_OVER_LINGER:
+                    async with self.lock:
+                        await self.connection_manager.drop_connections("Game over")
+                    break
 
             await asyncio.sleep(delay=max(0, FIXED_TIME_STEP - elapsed_time))
 
@@ -205,6 +203,12 @@ class GameSession:
 
         self.state = SessionState.SESSION_OVER
 
+        if self.on_removed is None:
+            return
+        callback = asyncio.create_task(self._notify_removed())
+        self._callback_tasks.add(callback)
+        callback.add_done_callback(self._callback_tasks.discard)
+
     def is_over(self) -> bool:
         if (
             self.state == SessionState.WAITING_FOR_PLAYERS
@@ -213,3 +217,13 @@ class GameSession:
             return True
 
         return self.state == SessionState.SESSION_OVER
+
+    def _wait_for_players_if_empty(self) -> None:
+        if self.connection_manager.is_empty() and self.state is not SessionState.SESSION_OVER:
+            self.state = SessionState.WAITING_FOR_PLAYERS
+
+    async def _notify_removed(self) -> None:
+        try:
+            await self.on_removed()
+        except Exception:
+            logger.exception("on_removed callback failed for session %s", self.id)

@@ -1,7 +1,5 @@
 DCOMP =			./docker-compose.yml
 
-VOLUME_DIRS =	$(HOME)/ft_transcendence
-
 ENV_FILE = .env
 ENV_SECRET_FILE = .env.secrets
 
@@ -39,7 +37,6 @@ setup: ensure-env
 # --profile dev: also rebuilds the Vite image, which the frontend test and
 # check targets run in even when the stack is in production mode.
 build: ensure-env
-	@mkdir -p $(VOLUME_DIRS)/frontend_data
 	$(COMPOSE) --profile dev build
 
 # Copy the proxy's local CA certificate out, to import it into a browser.
@@ -141,6 +138,9 @@ test-lobby:
 test-friends:
 	./scripts/test.sh friends
 
+test-game:
+	./scripts/test.sh game
+
 test-websocket:
 	./scripts/test.sh websocket
 
@@ -193,7 +193,6 @@ clean:
 
 fclean:
 	$(COMPOSE) --profile dev down -v || true
-	sudo rm -rf $(VOLUME_DIRS)
 	sudo rm -rf services/frontend/app/node_modules
 
 fre: fclean setup check up
@@ -203,7 +202,7 @@ fre: fclean setup check up
 	lint-backend lint-backend-fix dead-code \
 	test test-auth test-security test-2fa test-lobby \
 	test-frontend-pages test-frontend-utils\
-	test-validation test-presence test-combat \
+	test-validation test-presence test-combat test-game\
 	test-friends test-websocket test-frontend-components test-frontend-pages\
 	test-frontend test-frontend-contexts test-all \
 	migrate-db check-users-table check-2fa-migration \

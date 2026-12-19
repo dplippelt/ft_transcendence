@@ -9,8 +9,9 @@ import {
 import type { ReactNode } from "react";
 
 import { useAuth } from "./AuthContext";
-import { ApiError, getWsUrl } from "../api/http";
+import { ApiError, getWsUrl, invalidateSession } from "../api/http";
 import { getWebSocketTicket } from "../api/authApi";
+import { WebSocketCloseCode } from "../game/network/utils";
 
 // The structure of a message received from the backend
 // Unknown instead of any -> force to check the type before using the value
@@ -120,13 +121,8 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
                 // Invalid or forbidden HTTP authentication cannot be fixed by
                 // reconnecting with the same access token.
                 if (error instanceof ApiError && (error.status === 401 || error.status === 403))
-                {
-                    console.warn("WebSocket authentication rejected");
                     return;
-                }
 
-                // Do not log the error object or URL: they may contain credentials.
-                console.warn("WebSocket connection attempt failed");
                 scheduleReconnect(token);
                 return;
             }
@@ -141,15 +137,12 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
                 {
                     try
                     {
-                        // inner .catch for asynchronous Promise rejection
-                        void Promise.resolve(handler()).catch(error =>
-                        {
-                            console.error("WebSocket open handler failed", error);
-                        });
+                        // Handle rejected promises without interrupting other subscribers.
+                        void Promise.resolve(handler()).catch(() => {});
                     }
-                    catch (error) // for synchronous exception
+                    catch
                     {
-                        console.error("WebSocket open handler failed", error);
+                        // A synchronous failure must not stop other subscribers.
                     }
                 }
             });
@@ -183,14 +176,12 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
                 {
                     try
                     {
-                        void Promise.resolve(handler(message)).catch(error =>
-                        {
-                            console.error("WebSocket message handler failed", error);
-                        });
+                        // Handle rejected promises without interrupting other subscribers.
+                        void Promise.resolve(handler(message)).catch(() => {});
                     }
-                    catch (error)
+                    catch
                     {
-                        console.error("WebSocket message handler failed", error);
+                        // A synchronous failure must not stop other subscribers.
                     }
                 }
             });
@@ -202,7 +193,13 @@ export default function WebSocketProvider({ children }: { children: ReactNode })
 
                 socket = null;
 
-                if (event.code !== 1008) // WebSocket policy violated
+                if (event.code === WebSocketCloseCode.SESSION_INVALIDATED)
+                {
+                    invalidateSession(token, "websocket");
+                    return;
+                }
+
+                if (event.code !== WebSocketCloseCode.POLICY_VIOLATION) // WebSocket policy violated
                     scheduleReconnect(token);
             });
         }

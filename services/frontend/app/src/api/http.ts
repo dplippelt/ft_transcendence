@@ -53,7 +53,8 @@ export class ApiError extends Error
     }
 }
 
-type SessionInvalidationListener = (accessToken: string) => void;
+type SessionInvalidationSource = "http" | "websocket";
+type SessionInvalidationListener = (accessToken: string, source: SessionInvalidationSource) => void;
 
 const sessionInvalidationListeners = new Set<SessionInvalidationListener>();
 
@@ -62,6 +63,14 @@ export function subscribeSessionInvalidation(listener: SessionInvalidationListen
 {
     sessionInvalidationListeners.add(listener);
     return () => sessionInvalidationListeners.delete(listener);
+}
+
+// HTTP responses and terminal WebSocket closures use the same token-scoped
+// invalidation path. A stale connection must not clear a newer login.
+export function invalidateSession(accessToken: string, source: SessionInvalidationSource = "http"): void
+{
+    for (const listener of sessionInvalidationListeners)
+        listener(accessToken, source);
 }
 
 function getApiError(error: BackendError | undefined,): { message: string; code?: string; validationErrors?: ValidationError[]; }
@@ -130,8 +139,7 @@ export async function apiRequest<T>(
             (response.status === 403 && apiError.code === "ACCOUNT_INACTIVE")
         ))
         {
-            for (const listener of sessionInvalidationListeners)
-                listener(accessToken);
+            invalidateSession(accessToken);
         }
     
         throw new ApiError(

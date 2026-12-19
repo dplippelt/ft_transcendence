@@ -111,6 +111,8 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 	// Symbol is used for identifying a lifetime of a conversation,
 	const conversationRevisionRef = useRef<Map<string, symbol>>(new Map());
 	const accessTokenRef = useRef<string | null>(null);
+	// A delayed friends snapshot must not recreate a deleted conversation.
+	const deletedFriendIDsRef = useRef<Set<string>>(new Set());
 
 	// This clears all conversation-related tracking information
 	const clearChatTracking = useCallback(() =>
@@ -133,6 +135,7 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 	useLayoutEffect(() =>
 	{
 		resetChatHistory();
+		deletedFriendIDsRef.current.clear();
 		accessTokenRef.current = auth.status === "authenticated" ? auth.accessToken : null;
 
 		return () =>
@@ -151,7 +154,7 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 		const accessToken = auth.accessToken;
 		const currentUserId = auth.user?.id;
 
-		if ( !accessToken || accessTokenRef.current !== accessToken || currentUserId === undefined )
+		if ( !accessToken || accessTokenRef.current !== accessToken || currentUserId === undefined || deletedFriendIDsRef.current.has(friendID) )
 			return;
 
 		const revision = conversationRevisionRef.current.get(friendID) ?? Symbol();
@@ -494,6 +497,16 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 			});
 		});
 
+		const unsubscribeAccountDeleted = subscribe("account_deleted", payload =>
+		{
+			if ( accessTokenRef.current !== accessToken || typeof payload.user_id !== "number" )
+				return;
+
+			const friendID = String(payload.user_id);
+			deletedFriendIDsRef.current.add(friendID);
+			removeChatHistoryEntry(friendID);
+		});
+
 		const unsubscribeChatMessage = subscribe("chat_message", payload =>
 		{
 			if ( accessTokenRef.current !== accessToken )
@@ -550,8 +563,9 @@ export default function ChatHistoryProvider( { children } : {children: ReactNode
 			unsubscribeOpen();
 			unsubscribeConversationRead();
 			unsubscribeChatMessage();
+			unsubscribeAccountDeleted();
 		};
-	}, [auth.status, auth.accessToken, auth.user?.id, subscribe, subscribeOpen]);
+	}, [auth.status, auth.accessToken, auth.user?.id, subscribe, subscribeOpen, removeChatHistoryEntry]);
 
 	const value = useMemo(() => (
 	{

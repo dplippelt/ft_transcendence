@@ -294,6 +294,92 @@ describe("Lobby chat integration", () =>
         expect(context.getChatHistory("7")?.map(item => item.id)).toEqual([1, 2, 3]);
     });
 
+    it("removes a deleted user's cached messages and ignores late history and live events", async () =>
+    {
+        await render();
+        receive(message(1));
+        receive(message(2, 2));
+
+        const pending = deferred<ILobbyMessageResponse[]>();
+        apiMock.getLobbyMessages.mockReturnValueOnce(pending.promise);
+        let loading!: Promise<void>;
+        await act(async () => { loading = context.loadLobbyMessages("7"); });
+        await act(async () =>
+        {
+            websocketMock.messages.get("account_deleted")?.forEach(handler =>
+                handler({ type: "account_deleted", user_id: 2 })
+            );
+        });
+        expect(context.getChatHistory("7")?.map(item => item.id)).toEqual([1]);
+
+        receive(message(3, 2));
+        receive(message(4));
+        await act(async () =>
+        {
+            pending.resolve([message(1), message(2, 2)]);
+            await loading;
+        });
+        expect(context.getChatHistory("7")?.map(item => item.id)).toEqual([1, 4]);
+    });
+
+    it("removes deleted messages missed during a disconnect when history is refreshed", async () =>
+    {
+        await render();
+        receive(message(1));
+        receive(message(2, 2));
+        apiMock.getLobbyMessages.mockResolvedValueOnce([message(1)]);
+
+        await act(async () => { await context.loadLobbyMessages("7"); });
+        expect(context.getChatHistory("7")?.map(item => item.id)).toEqual([1]);
+    });
+
+    it("removes invitations from a deleted user and ignores late invitations from them", async () =>
+    {
+        await render();
+        const invite = {
+            type: "lobby_invite", lobby_id: 9, invitation_id: "invite-1",
+            lobby_name: "Bob's lobby", inviter: lobby.members[1].user,
+        };
+        await act(async () =>
+        {
+            websocketMock.messages.get("lobby_invite")?.forEach(handler => handler(invite));
+        });
+        expect(context.lobbyInvites).toHaveLength(1);
+        await act(async () =>
+        {
+            websocketMock.messages.get("account_deleted")?.forEach(handler =>
+                handler({ type: "account_deleted", user_id: 2 })
+            );
+        });
+        expect(context.lobbyInvites).toEqual([]);
+        await act(async () =>
+        {
+            websocketMock.messages.get("lobby_invite")?.forEach(handler => handler(invite));
+        });
+        expect(context.lobbyInvites).toEqual([]);
+    });
+
+    it("drops an invitation when a refreshed lobby no longer contains its inviter", async () =>
+    {
+        await render();
+        const invite = {
+            type: "lobby_invite", lobby_id: 9, invitation_id: "invite-1",
+            lobby_name: "Other lobby", inviter: lobby.members[1].user,
+        };
+        await act(async () =>
+        {
+            websocketMock.messages.get("lobby_invite")?.forEach(handler => handler(invite));
+        });
+        expect(context.lobbyInvites).toHaveLength(1);
+        const remainingHost = {
+            ...lobby.members[0],
+            user: { ...lobby.members[0].user, id: 3, username: "charlie" },
+        };
+        apiMock.getLobbies.mockResolvedValueOnce([lobby, { ...lobby, id: 9, members: [remainingHost] }]);
+        await act(async () => { await context.refreshLobbies(); });
+        expect(context.lobbyInvites).toEqual([]);
+    });
+
     it("loads history when the lobby chat mounts and after the shared WebSocket reconnects", async () =>
     {
         apiMock.getLobbyMessages
