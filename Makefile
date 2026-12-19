@@ -191,9 +191,15 @@ re: ensure-env
 clean:
 	$(MAKE) down || true
 
+# The containers write root-owned files into the bind-mounted source
+# (node_modules, dist, __pycache__). Delete them from a throwaway container,
+# which runs as root, so no sudo is needed. This must not be the frontend
+# service: its anonymous node_modules volume hides the host folder.
 fclean:
 	$(COMPOSE) --profile dev down -v || true
-	sudo rm -rf services/frontend/app/node_modules
+	docker run --rm -v "$(CURDIR)/services:/services" alpine sh -c '\
+		rm -rf /services/frontend/app/node_modules /services/frontend/app/dist && \
+		find /services/backend -name __pycache__ -type d -prune -exec rm -rf {} +'
 
 fre: fclean setup check up
 
