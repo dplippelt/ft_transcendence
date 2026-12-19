@@ -294,7 +294,7 @@ export function errorMsg(error: ErrorType): string
         case ErrorType.twoFactorRecoveryCodeRequired:
             return "Recovery code is required.";
         case ErrorType.invalidTwoFactorCode:
-            return "Invalid authentication code.";
+            return "Invalid or already used authentication code.";
         case ErrorType.invalidTwoFactorRecoveryCode:
             return "Invalid or already used recovery code.";
         case ErrorType.twoFactorChallengeInvalid:
