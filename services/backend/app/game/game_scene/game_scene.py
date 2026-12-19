@@ -32,8 +32,8 @@ class GameScene:
     def __init__(self):
         self.dungeon_config = DungeonConfig(
             room_count=Bound2D(3, 5),
-            room_width=Bound2D(3, 7),
-            room_height=Bound2D(3, 7),
+            room_width=Bound2D(4, 7),
+            room_height=Bound2D(4, 7),
             door_count=Bound2D(2, 6),
         )
         self.dungeon_seed = getrandbits(32)

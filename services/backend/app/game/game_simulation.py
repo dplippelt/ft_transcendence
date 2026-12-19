@@ -85,7 +85,7 @@ class GameSimulation:
             player_id=player.player_id,
             enemy_id=enemy_id,
             player=CombatPlayerStatus(hp=player.hp, max_hp=player.max_hp, mp=player.mp, max_mp=player.max_mp),
-            enemy=EnemyLevel.EASY.value,  # TODO should be from the enemy's level
+            enemy=EnemyLevel.EASY.value,
             ops_mask=self.ops_mask,
         )
         combat.start(self.tick_id)

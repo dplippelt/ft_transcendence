@@ -31,8 +31,7 @@ export class GameManagerScene extends Scene {
   private _gameType!: GameType;
   private _pendingCombatScene: Phaser.Scene | null = null;
   private _exitedPlayers: Set<Player>;
-  private readonly _totalLevels: number = 2; // TODO: Hard-coded for now
-                                    // // TODO: change back to intended max level count (was 5)
+  private readonly _totalLevels: number = 2;
   private _currentLevel: number = 1;
   private _operators: Operator[];
 
