@@ -65,8 +65,14 @@ export enum PlayerState {
   LEAVE = 1 << 4,
 }
 
+export enum PlayerRole {
+  Knight = 0,
+  Soldier = 1,
+}
+
 export interface SnapshotPlayer {
   player_id: number;
+  role: PlayerRole;
   x: number;
   y: number;
   sequence: number;
