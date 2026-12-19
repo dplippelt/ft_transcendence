@@ -175,6 +175,9 @@ class GameScene:
             exit_door_unlocked=self.level.get_level_state() in (LevelState.LEVEL_CLEARED, LevelState.LEVEL_WON)
         )
 
+    def is_completed(self) -> bool:
+        return self.level.get_level_state() == LevelState.LEVEL_WON
+
     def _player_update(self, delta_time: float) -> None:
         for player_id, input in self.player_inputs.items():
             player = self.entities.get(player_id)

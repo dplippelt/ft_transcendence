@@ -37,7 +37,7 @@ export default function App()
 
   // Event emitted from the PhaserGame component
   const currentScene = (scene: Phaser.Scene) => {
-    console.log(`current loaded scene: ${scene.scene.key}`);
+    void scene;
   }
 
   return (
