@@ -131,13 +131,13 @@ class GameSimulation:
     def _next_level(self) -> None:
         new_level = GameScene()
         for player in self.players.values():
-            if player.state & PlayerState.ALIVE:
-                game_player = new_level.create_player()
-                player.x = game_player.x
-                player.y = game_player.y
-                player.player_id = game_player.id
-                player.hp = player.max_hp
-                player.mp = player.max_mp
+            game_player = new_level.create_player()
+            player.x = game_player.x
+            player.y = game_player.y
+            player.player_id = game_player.id
+            player.hp = player.max_hp
+            player.mp = player.max_mp
+            player.state |= PlayerState.ALIVE
 
         self.game_scene = new_level
         self.level += 1
