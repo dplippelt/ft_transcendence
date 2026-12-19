@@ -40,6 +40,11 @@ class PlayerState(IntFlag):
     LEAVE = auto()
 
 
+class PlayerRole(IntEnum):
+    KNIGHT = 0
+    SOLDIER = 1
+
+
 class Action(BaseModel):
     type: ActionType
     direction: Direction
@@ -61,6 +66,7 @@ class Entity(BaseModel):
 
 class Player(Entity):
     player_id: int
+    role: PlayerRole
     sequence: int
     state: PlayerState
     hp: int

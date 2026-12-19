@@ -661,6 +661,7 @@ def _register_game_session(user: User, lobby_id: int, session: GameSession) -> l
         user_ids.append(host.user_id)
 
         session.allowed_user_list = set(user_ids)
+        session.game.host_user_id = host.user_id
         _active_lobbies[lobby_id] = session
         # Nothing was changed: committing only releases the lock
         db.commit()

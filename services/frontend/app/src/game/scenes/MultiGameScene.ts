@@ -7,7 +7,9 @@ import {
   type GameSnapshot,
   type SnapshotEnemy,
   type SnapshotPlayer,
+  PlayerRole,
 } from "../network/IGameSocket";
+import { AssetsKey } from "../Assets";
 import { Dungeon } from "../gameobjects/dungeon/Dungeon";
 import { GameEvent, GameType } from "../../utils/utils";
 import { gRandom } from "../map/random";
@@ -19,6 +21,12 @@ import EnemyMulti from "../gameobjects/EnemyMulti";
 import type { DungeonConfig } from "../map/DungeonModels";
 import { GameEvents, GameManagerScene } from "./GameManagerScene";
 import { EventBus } from "../EventBus";
+
+// The server assigns each player a fixed role, so both clients draw the same sprites.
+const roleTextures: Record<PlayerRole, AssetsKey> = {
+  [PlayerRole.Knight]: AssetsKey.Knight,
+  [PlayerRole.Soldier]: AssetsKey.Soldier,
+};
 
 function toDirectionFlag(vector: Phaser.Math.Vector2) {
   let flags = Direction.NONE;
@@ -148,11 +156,11 @@ export default class MultiGameScene extends Scene implements INetworkScene {
       let player = this.players.get(state.player_id);
       if (!player) {
         const isLocal = state.player_id === this.playerId;
-        const playerConfig = playerConfigs[isLocal ? PlayerNum.One : PlayerNum.Two];
-        player = new PlayerMulti(this, state, playerConfig, this.dungeon);
+        player = new PlayerMulti(this, state, roleTextures[state.role], this.dungeon);
         if (isLocal) {
           this.localPlayer = player;
-          this.localInput = new KeyboardComponent(player, playerConfig.keySchema);
+          // Controls do not depend on the role: the local player always uses player one's keys.
+          this.localInput = new KeyboardComponent(player, playerConfigs[PlayerNum.One].keySchema);
         }
         this.players.set(state.player_id, player);
       }

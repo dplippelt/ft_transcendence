@@ -11,6 +11,7 @@ from app.schemas.game import (
     GameState,
     Player,
     PlayerAction,
+    PlayerRole,
     PlayerState,
 )
 
@@ -28,6 +29,7 @@ class GameSimulation:
         self.total_level = total_level
         self.game_scene = GameScene()
         self.players: dict[int, Player] = {}
+        self.host_user_id: int | None = None  # the host plays the knight, everyone else the soldier
         self.player_actions: dict[int, deque[PlayerAction]] = {}
 
         self.combats: dict[int, CombatManager] = {}  # key: user_id
@@ -175,12 +177,13 @@ class GameSimulation:
             ):
                 self._start_combat(user_id, game_player.in_combat_with)
 
-    def create_player(self) -> Player:
+    def create_player(self, role: PlayerRole) -> Player:
         game_player = self.game_scene.create_player()
         return Player(
             x=game_player.x,
             y=game_player.y,
             player_id=game_player.id,
+            role=role,
             state=PlayerState.ALIVE | PlayerState.CONNECTED,
             sequence=0,
             hp=10,
@@ -191,7 +194,9 @@ class GameSimulation:
 
     def connect_player(self, user_id: int):
         if user_id not in self.players:
-            self.players[user_id] = self.create_player()
+            # A player who disconnects stays in self.players, so they keep their role on reconnect.
+            role = PlayerRole.KNIGHT if user_id == self.host_user_id else PlayerRole.SOLDIER
+            self.players[user_id] = self.create_player(role)
 
         player = self.players[user_id]
         player.state |= PlayerState.CONNECTED
