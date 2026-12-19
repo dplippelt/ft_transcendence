@@ -13,7 +13,7 @@ import LobbyInviteNotifications from "../../src/components/LobbyInviteNotificati
 import { ApiError } from "../../src/api/http";
 import type { LobbyInvite } from "../../src/contexts/LobbiesContext";
 import { ErrorType } from "../../src/utils/errors";
-import { DEFAULT_OPS_MASK, GameEvent, GameState, GameType, getPathToGame, RegistryKey, type GameURL } from "../../src/utils/utils";
+import { DEFAULT_OPS_MASK, GameEvent, GameState, GameType, getPathToGame, getPathToOnlineGame, RegistryKey, type GameURL } from "../../src/utils/utils";
 
 const mocks = vi.hoisted(() => ({
     auth: {
@@ -107,7 +107,7 @@ describe("Offline game start restriction", () =>
 {
     const ops = parseInt(DEFAULT_OPS_MASK, 2);
     const singlePlayer = getPathToGame(ops, GameType.SinglePlayer);
-    const online = getPathToGame(ops, GameType.OnlineCoop, "123");
+    const online = getPathToOnlineGame("123");
     const localCoop = getPathToGame(ops, GameType.LocalCoop);
     let root: Root;
     let container: HTMLDivElement;

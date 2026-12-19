@@ -11,7 +11,7 @@ import ProtectedRoute from "../../src/components/ProtectedRoute";
 import SessionExpirationHandler from "../../src/components/SessionExpirationHandler";
 import Auth from "../../src/pages/Auth/Auth";
 import PhaserGame from "../../src/pages/PhaserGame/PhaserGame";
-import { DEFAULT_OPS_MASK, GameType, getPathToGame, RegistryKey, type GameURL } from "../../src/utils/utils";
+import { DEFAULT_OPS_MASK, GameType, getPathToGame, getPathToOnlineGame, RegistryKey, type GameURL } from "../../src/utils/utils";
 import { ErrorType } from "../../src/utils/errors";
 
 const gameMocks = vi.hoisted(() => ({
@@ -157,7 +157,7 @@ describe("Central session expiration", () =>
         "/profile/42",
         "/multiplayer/lobby/7",
         getPathToGame(parseInt(DEFAULT_OPS_MASK, 2), GameType.LocalCoop),
-        getPathToGame(parseInt(DEFAULT_OPS_MASK, 2), GameType.OnlineCoop, "123"),
+        getPathToOnlineGame("123"),
     ])(
         "clears an invalid session and redirects from %s with a notice", async route =>
         {
@@ -225,7 +225,7 @@ describe("Central session expiration", () =>
 
     it("destroys a background multiplayer game without leaving a public page", async () =>
     {
-        await render(getPathToGame(parseInt(DEFAULT_OPS_MASK, 2), GameType.OnlineCoop, "123"), true);
+        await render(getPathToOnlineGame("123"), true);
         expect(gameMocks.start).toHaveBeenCalledTimes(1);
 
         await act(async () => { navigate("/privacy"); });
@@ -247,7 +247,7 @@ describe("Central session expiration", () =>
 
     it("destroys the running multiplayer game when its session expires", async () =>
     {
-        await render(getPathToGame(parseInt(DEFAULT_OPS_MASK, 2), GameType.OnlineCoop, "123"), true);
+        await render(getPathToOnlineGame("123"), true);
         expect(gameMocks.start).toHaveBeenCalledTimes(1);
         expect(gameRef.current).not.toBeNull();
 

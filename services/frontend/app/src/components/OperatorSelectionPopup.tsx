@@ -12,11 +12,16 @@ import useGameStartRestriction from "../hooks/useGameStartRestriction";
 
 interface IOperatorSelectionPopup
 {
-  gameType: GameType;
+	gameType: GameType;
 	setPopupType: React.Dispatch<React.SetStateAction<PopupType>>;
+	// Starts the game instead of navigating to it (online co-op: the server
+	// creates the session and both players are sent to it).
+	onStart?: ( ops: number ) => void;
+	// The start request is in flight: Start is disabled, Cancel still closes the popup.
+	pending?: boolean;
 }
 
-export default function OperatorSelectionPopup( { gameType, setPopupType } : IOperatorSelectionPopup )
+export default function OperatorSelectionPopup( { gameType, setPopupType, onStart, pending=false } : IOperatorSelectionPopup )
 {
 	const navigate = useNavigate();
 	const { operators, saveOperators } = useOperators();
@@ -27,7 +32,10 @@ export default function OperatorSelectionPopup( { gameType, setPopupType } : IOp
 
 	function handleStart()
 	{
-		if (gameType === GameType.SinglePlayer || gameType === GameType.LocalCoop)
+		if (pending)
+			return;
+
+		if (!onStart)
 		{
 			const restriction = getOfflineGameRestriction();
 			if (restriction !== ErrorType.none)
@@ -45,8 +53,16 @@ export default function OperatorSelectionPopup( { gameType, setPopupType } : IOp
 			return;
 		}
 		setError(ErrorType.none);
-		setPopupType(PopupType.none);
 		saveOperators(ops);
+
+		if (onStart)
+		{
+			onStart(ops);
+			return;
+		}
+		if (gameType === GameType.OnlineCoop)
+			return;
+		setPopupType(PopupType.none);
 		navigate(getPathToGame(ops, gameType));
 	}
 
@@ -62,7 +78,7 @@ export default function OperatorSelectionPopup( { gameType, setPopupType } : IOp
 			<OperatorSettings setOps={setOps} extraStyling={styles.checkbox} />
 			<PopupButtons>
 				<MossButton label="Cancel" onClick={handleCancel} />
-				<MossButton label="Start" onClick={handleStart} />
+				<MossButton label="Start" onClick={handleStart} disabled={pending} />
 			</PopupButtons>
 		</>
 	)
