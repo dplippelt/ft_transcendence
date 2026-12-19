@@ -32,6 +32,7 @@ export class MultiGameManagerScene extends Scene {
   private _elapsedTime: number = 0;
   private _isGameOver: boolean = false;
   private _isGameVisible: boolean = true;
+  private _isChatFocused: boolean = false;
 
   constructor() {
     super("multi-game-manager");
@@ -83,10 +84,12 @@ export class MultiGameManagerScene extends Scene {
     });
 
     EventBus.addListener(GameEvent.gameVis, this.onGameVisChange, this);
+    EventBus.addListener(GameEvent.chatFocus, this.onChatFocusChange, this);
 
     this.events.once(Phaser.Scenes.Events.DESTROY, () => {
       window.clearInterval(keepAlive);
       EventBus.removeListener(GameEvent.gameVis, this.onGameVisChange, this);
+      EventBus.removeListener(GameEvent.chatFocus, this.onChatFocusChange, this);
     });
   }
 
@@ -94,7 +97,35 @@ export class MultiGameManagerScene extends Scene {
     this._isGameVisible = visible;
   }
 
+  private onChatFocusChange(focused: boolean) {
+    this._isChatFocused = focused;
+  }
+
+  /* Disables keyboard input and capture for the game scenes while the chat is focused
+   * (or the game is not visible), so keys like WASD and Backspace reach the chat input.
+   * Applied every frame instead of on change: MultiGameScene is re-created on reconnect and
+   * its KeyboardComponent calls enableGlobalCapture() when the local player spawns. */
+  private updateGlobalCapture() {
+    const shouldCapture = this._isGameVisible && !this._isChatFocused;
+
+    for (const scene of [this._gameScene, this._combatScene]) {
+      const keyboard = scene?.input?.keyboard;
+      if (!keyboard)
+        continue;
+
+      if (keyboard.enabled && !shouldCapture)
+        keyboard.resetKeys(); // so a held key doesn't keep the player moving
+      keyboard.enabled = shouldCapture;
+
+      if (shouldCapture)
+        keyboard.enableGlobalCapture();
+      else
+        keyboard.disableGlobalCapture();
+    }
+  }
+
   update(time: number, delta: number) {
+    this.updateGlobalCapture();
     const socket = this._gameSocket;
     if (!socket?.isOpen || !this._fixedTimeStep) {
       return;
