@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { startTransition, useContext, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../contexts/AuthContext";
@@ -74,9 +74,15 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
             const fromLobbyOrGame = location.pathname.startsWith(RoutePath.mpLobby)
                 || location.pathname.startsWith(RoutePath.game);
             navigate(`${RoutePath.mpLobby}/${invite.lobby_id}`, { replace: fromLobbyOrGame });
+            // React Router applies navigations in a transition. Clearing the flag
+            // in the same transition renders both together; a plain update would
+            // render first and let the old Lobby page redirect.
+            startTransition(() => setLobbySwitchPending(false));
         }
         catch (cause)
         {
+            // No navigation to wait for.
+            setLobbySwitchPending(false);
             const mapped = mapLobbyApiError(cause);
             if (mapped === ErrorType.lobbySwitchConfirmationRequired)
             {
@@ -92,9 +98,6 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
         }
         finally
         {
-            // Cleared after navigate(), in the same render, so the old lobby
-            // entry is already replaced when the Lobby page could redirect.
-            setLobbySwitchPending(false);
             setJoining(false);
         }
     }

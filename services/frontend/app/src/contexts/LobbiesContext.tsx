@@ -194,7 +194,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
     // True while an accepted invitation is switching lobbies, until the new
     // lobby has been navigated to. The old lobby's membership update can
     // arrive before the switch response, so the Lobby page must not redirect.
-    const [lobbySwitchPending, setLobbySwitchPending] = useState(false);
+    const [lobbySwitchPending, setLobbySwitchPending] = useState<boolean>(false);
     // Included token and id to ensure lobby info belongs to specific user instead of global loading status
     const [lobbySnapshot, setLobbySnapshot] = useState<{
         token: string;
@@ -785,7 +785,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         clearStartedMultiGame,
         setLobbySwitchPending,
     ]);
-    
+
     return (
         <LobbiesContext.Provider value={value}>
             {children}
