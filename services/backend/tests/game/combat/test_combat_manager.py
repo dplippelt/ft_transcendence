@@ -35,7 +35,7 @@ def make_combat(
         combat_id="c1",
         player_id=7,
         enemy_id=3,
-        player=CombatPlayerStatus(hp=hp, max_hp=hp, mp=mp),
+        player=CombatPlayerStatus(hp=hp, max_hp=hp, mp=mp, max_mp=mp),
         enemy=enemy,
         ops_mask=OPERATOR_MASK,
         config=config,
@@ -67,7 +67,7 @@ def test_state_before_start_is_an_error():
         combat_id="c1",
         player_id=7,
         enemy_id=3,
-        player=CombatPlayerStatus(hp=10, max_hp=10, mp=5),
+        player=CombatPlayerStatus(hp=10, max_hp=10, mp=5, max_mp=5),
         enemy=NORMAL,
         ops_mask=OPERATOR_MASK,
     )
@@ -281,7 +281,7 @@ def test_returned_state_does_not_change_afterwards():
     assert combat.get_state().player.hp == 10 - NORMAL.attack_damage
 
 def test_templates_are_not_modified():
-    player = CombatPlayerStatus(hp=10, max_hp=10, mp=5)
+    player = CombatPlayerStatus(hp=10, max_hp=10, mp=5, max_mp=5)
     combat = CombatManager("c1", 7, 3, player, EnemyLevel.EASY.value, OPERATOR_MASK)
     combat.start(START)
     card_ids = find_formula(combat, hit=True)

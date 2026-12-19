@@ -9,7 +9,7 @@ import {
   type SnapshotPlayer,
 } from "../network/IGameSocket";
 import { Dungeon } from "../gameobjects/dungeon/Dungeon";
-import { GameType } from "../../utils/utils";
+import { GameEvent, GameType } from "../../utils/utils";
 import { gRandom } from "../map/random";
 import { tileSetMap } from "./GameScene";
 import KeyboardComponent from "../components/KeyboardComponent";
@@ -18,6 +18,7 @@ import PlayerMulti from "../gameobjects/PlayerMulti";
 import EnemyMulti from "../gameobjects/EnemyMulti";
 import type { DungeonConfig } from "../map/DungeonModels";
 import { GameEvents, GameManagerScene } from "./GameManagerScene";
+import { EventBus } from "../EventBus";
 
 function toDirectionFlag(vector: Phaser.Math.Vector2) {
   let flags = Direction.NONE;
@@ -38,6 +39,8 @@ function toDirectionFlag(vector: Phaser.Math.Vector2) {
 
 export default class MultiGameScene extends Scene implements INetworkScene {
   private playerId!: number;
+  private level: number | null = null;
+  private totalLevel: number | null = null;
   private dungeon!: Dungeon;
   private dungeonSeed: number | null = null;
   private pendingAction: Action | null = null;
@@ -54,6 +57,8 @@ export default class MultiGameScene extends Scene implements INetworkScene {
 
   create(snapshot: GameSnapshot) {
     this.playerId = snapshot.user_player_id;
+    this.level = null;
+    this.totalLevel = null;
     this.dungeon = new Dungeon(this, GameType.OnlineCoop);
     this.dungeonSeed = null;
     this.pendingAction = null;
@@ -63,14 +68,13 @@ export default class MultiGameScene extends Scene implements INetworkScene {
     this.enemies.clear();
     this.exitDoorUnlocked = false;
     this.cameraTarget = null;
-    this.applyState(snapshot);
 
-    // FOR DEBUG
-    this.input.on(Phaser.Input.Events.POINTER_DOWN, () => {
-      if (this.input.activePointer.leftButtonDown()) {
-        this.requestDebugCombat();
-      }
+    const listeners = this.activateUIActions();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.removeUIListeners(listeners);
     });
+
+    this.applyState(snapshot);
   }
 
   nextAction(): Action | null {
@@ -102,6 +106,7 @@ export default class MultiGameScene extends Scene implements INetworkScene {
   }
 
   applyState(snapshot: GameSnapshot) {
+    this.playerId = snapshot.user_player_id;
     if (snapshot.game_scene.dungeon_seed !== this.dungeonSeed) {
       const config: DungeonConfig = {
         roomCount: snapshot.game_scene.dungeon_config.room_count,
@@ -116,6 +121,7 @@ export default class MultiGameScene extends Scene implements INetworkScene {
     this.syncPlayers(snapshot.players);
     this.syncEnemies(snapshot.game_scene.enemies);
     this.syncExitDoor(snapshot.game_scene.exit_door_unlocked);
+    this.syncLevelInfo(snapshot.level, snapshot.total_level);
   }
 
   private buildDungeon(seed: number, config: DungeonConfig) {
@@ -197,12 +203,33 @@ export default class MultiGameScene extends Scene implements INetworkScene {
     this.exitDoorUnlocked = unlocked;
   }
 
-  private requestDebugCombat() {
-    this.pendingAction = {
-      type: ActionType.DEBUG_START_COMBAT, // use this field as debug
-      direction: Direction.NONE,
-      card: 0,
-      cards: [],
-    };
+  private syncLevelInfo(level: number, totalLevel: number) {
+    if (level === this.level && totalLevel === this.totalLevel) {
+      return;
+    }
+    this.level = level;
+    this.totalLevel = totalLevel;
+    this.emitLevelInfo();
+  }
+
+  private activateUIActions() {
+    const listeners: [string, () => void][] = [[GameEvent.getLevelInfo, () => this.emitLevelInfo()]];
+    for (const [event, handler] of listeners) {
+      EventBus.addListener(event, handler);
+    }
+    return listeners;
+  }
+
+  private removeUIListeners(listeners: [string, () => void][]) {
+    for (const [event, handler] of listeners) {
+      EventBus.removeListener(event, handler);
+    }
+  }
+
+  private emitLevelInfo() {
+    if (this.level === null) {
+      return;
+    }
+    EventBus.emit(GameEvent.levelInfo, this.level, this.totalLevel);
   }
 }
