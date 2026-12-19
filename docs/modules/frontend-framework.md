@@ -26,7 +26,7 @@ TypeScript provides typed interfaces between components, API responses and share
 - **Shared state management.** Authentication, friends, presence and lobby state must remain consistent across different pages. We used React contexts to manage shared state instead of duplicating logic within individual pages. The trade-off is that context dependencies and lifecycle management require careful coordination.
 - **Parallel development.** Developing UI components against mock data allowed frontend and backend development to progress independently. However, integrating the actual APIs required reworking parts of the frontend logic and aligning data contracts and component responsibilities.
 
-## Contributions
+**Contributions**
 
 - dlippelt: UI structure, routing, contexts and React–Phaser integration.
 - bewong: API layer, shared WebSocket context, authentication and session state.

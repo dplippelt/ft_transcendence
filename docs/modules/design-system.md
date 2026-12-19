@@ -24,3 +24,7 @@ The pixel-art game needed one consistent look across the menus and the in-game i
 
 - **One style for two renderers.** The in-game interface is drawn by React on top of the Phaser canvas, so it uses the same components and palette as the rest of the application.
 - **Reuse over copies.** Shared mixins and components keep more than 20 pages consistent without duplicating styles.
+
+**Contributions**
+
+- dlippelt: Palette, mixins, fonts and reusable components (#3, #10, #17).

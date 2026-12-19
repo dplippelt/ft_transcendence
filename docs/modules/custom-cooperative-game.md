@@ -94,3 +94,9 @@ This section covers the technical challenges the module addresses. Each member's
 - **Believable enemies.** The enemies need readable, stable behavior (wandering, spotting, chasing, giving up and returning) without becoming perfect pursuers.
 - **A shared world for two players.** One camera has to follow both players, and the game has to handle one player dying or leaving early without trapping the other.
 - **Two rendering systems in one game.** React and Phaser have separate lifecycles, and the interface has to stay in sync with the game state at any window size.
+
+**Contributions**
+
+- jboon: Phaser setup, player movement, dungeon generation, enemy AI and the game manager scene (#1, #4, #14, #20, #30).
+- tmitsuya: Combat system: cards, deck and hand, equation evaluation, turns, target numbers, animations and selected operators (#5, #9, #15, #19, #23, #44, #58, #65).
+- dlippelt: Local co-op, game UI, the React↔Phaser bridge and the How to Play manual (#26, #42, #53, #57, #63, #67, #75).

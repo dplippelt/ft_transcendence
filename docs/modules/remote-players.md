@@ -23,8 +23,6 @@ Online co-op uses an authoritative server:
 - Slow connections: smaller snapshots that carry only the player's own combat, a sender task per connection that always sends the latest snapshot, and skipping a backlog of idle inputs (#113).
 - Lobby and game session: Resume and Leave buttons, handing the host role to the guest, and no joining or inviting while a game is running. A player who resumed alone no longer gets a frozen game (#99).
 - End of the game: the server decides the result. The team wins after the last level and loses when every player is defeated, and both players see the same result. The final state is sent for 5 s before the session closes (#121). Only players who are still alive move to the next level, with HP and MP restored (#123).
-- Game sockets use single-use tickets (#97), and a running game can be resumed from the lobby (#99).
-- jboon: game sessions, connection management, map generation, physics and enemy spawning.
 
 ---
 
@@ -37,3 +35,8 @@ Online co-op uses an authoritative server:
 - **Lobby and game session in sync.** Players leave or resume a running game from the lobby, the host role passes to the guest when the host leaves, and nobody can join or be invited while a game is running. A player who resumed alone used to get a frozen game; now only the first start waits for both players (#99).
 - **One game, two languages.** Single player runs in the browser in TypeScript, while online co-op runs on the server in Python. The deck, target numbers, equation evaluation, turns and damage were ported to Python with the same rules, and the dungeon uses the same Mersenne Twister generator, so both modes play the same (#69, #78).
 - **Rendering from fixed-rate snapshots.** The server sends 20 snapshots per second, while the browser draws at the screen's frame rate. Characters are interpolated towards their latest position, combat events carry sequence numbers and are played one after another, and the client jumps to the full state when it misses events, falls too far behind or the tab is hidden (#82, #84, #89).
+
+**Contributions**
+
+- tmitsuya: Server-side combat and the fixed-tick game loop, client synchronization, reconnection, slow-connection handling, lobby and game-session handling, and the end of the game (#71, #78, #82, #84, #89, #96, #97, #99, #102, #109, #110, #113, #121, #123).
+- jboon: Game sessions, connection management, map generation, physics and enemy spawning (#47, #69, #105, #106).

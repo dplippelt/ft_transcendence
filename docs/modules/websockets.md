@@ -35,4 +35,4 @@ WebSockets provide persistent, bidirectional communication. We separated general
 - bewong: Shared socket, tickets, presence and notifications (#76, #79, #80, #83, #88).
 - spyun: Chat delivery (#22).
 - jboon: Game session connection management (#47).
-- tmitsuya: Game synchronization and reconnection (#82, #84, #96, #97, #102)**, slow-connection handling (#113).** .
+- tmitsuya: Game synchronization and reconnection (#82, #84, #96, #97, #102), slow-connection handling (#113).
