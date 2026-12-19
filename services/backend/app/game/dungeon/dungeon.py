@@ -1,9 +1,10 @@
 import random
 
-from app.game.dungeon.dungeon_models import DungeonConfig, RoomType, Tile
+from app.game.dungeon.dungeon_models import DungeonConfig, Room, RoomType, Tile
 from app.game.dungeon.map_builder import Map, MapBuilder
 from app.game.dungeon.room_setup import RoomSetup
 from app.game.game_scene.physics_world import Body, Box, PhysicsWorld
+from app.game.math_utils.random_util import random_point
 from app.game.math_utils.vector2 import Vector2
 
 
@@ -24,7 +25,11 @@ class Dungeon:
         self.__door_passage(physics_world)
 
     def get_player_spawn_point(self) -> Vector2:
-        if self.map is None or self.map.entrance is None or self.map.entrance.tile_node is None:
+        if (
+            self.map is None
+            or self.map.entrance is None
+            or self.map.entrance.tile_node is None
+        ):
             raise RuntimeError("Unable to retrieve player spawn point")
 
         return self.map.entrance.tile_node.position.to_vector2()
@@ -38,6 +43,24 @@ class Dungeon:
             for room in self.map.rooms
             if room.type is RoomType.STANDARD and room.tile_node is not None
         ]
+
+    def position_to_room(self, position: Vector2) -> Room | None:
+        if self.map is None:
+            return None
+
+        tile_position = position.to_vector2int()
+        for room in self.map.rooms:
+            if room.aabb.is_point_within(tile_position):
+                return room
+        return None
+
+    def get_random_position_in_room(self, position: Vector2) -> Vector2:
+        room = self.position_to_room(position)
+        if room is None:
+            return position
+
+        inside = room.aabb.clone().shrink()
+        return random_point(inside.min, inside.max).to_vector2()
 
     def __create_wall_colliders(self, physics_world: PhysicsWorld) -> None:
         if self.map is None:

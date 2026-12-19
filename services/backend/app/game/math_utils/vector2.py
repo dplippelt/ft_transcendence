@@ -92,6 +92,9 @@ class Vector2:
 
         return self
 
+    def to_vector2int(self) -> "Vector2Int":
+        return Vector2Int(math.floor(self.x), math.floor(self.y))
+
     def __str__(self):
         return f'<{self.x}, {self.y}>'
 
