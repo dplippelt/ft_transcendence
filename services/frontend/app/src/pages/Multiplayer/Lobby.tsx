@@ -49,11 +49,21 @@ import {
 import { useCurrentUser, } from "../../contexts/AuthContext";
 import OperatorSelectionPopup from "../../components/OperatorSelectionPopup";
 
+// How long Start game stays disabled after a start request when the lobby
+// never reports the game (e.g. the websocket is down or the request hangs).
+const START_PENDING_TIMEOUT_MS = 10_000;
+
 interface IHostButtons
 {
 	lobbyID: string;
     setPopupType: React.Dispatch<React.SetStateAction<PopupType>>;
     setIsExiting: React.Dispatch<React.SetStateAction<boolean>>;
+	startPending: boolean;
+}
+
+interface IStartGameButton extends IInvitePopup
+{
+	startPending: boolean;
 }
 
 interface IGuestButtons
@@ -170,19 +180,19 @@ function LobbyWindow({ lobbyID }: ILobbyWindow,)
 	);
 }
 
-function StartGameButton({ lobbyID, setPopupType }: IInvitePopup)
+function StartGameButton({ lobbyID, setPopupType, startPending }: IStartGameButton)
 {
-    const { lobbies } = useLobbies();
-    const numPlayers = lobbies[lobbyID] ?.members.length ?? 0;
+	const { lobbies } = useLobbies();
+	const numPlayers = lobbies[lobbyID] ?.members.length ?? 0;
 
-    return (
-        <BottomButton
-            label="Start game"
-            onClick={ () => setPopupType(PopupType.operatorSelection) }
-            disabled={numPlayers !== 2}
-            mobilePosition={ MobilePosition.top }
-        />
-    );
+	return (
+		<BottomButton
+			label="Start game"
+			onClick={ () => setPopupType(PopupType.operatorSelection) }
+			disabled={numPlayers !== 2 || startPending}
+			mobilePosition={ MobilePosition.top }
+		/>
+	);
 }
 
 function ResumeButton({ lobbyID }: ILobbyWindow )
@@ -314,7 +324,7 @@ function CloseButton({ lobbyID, setIsExiting }: IGuestButtons)
     );
 }
 
-function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
+function HostButtons({ lobbyID, setPopupType,  setIsExiting, startPending, }: IHostButtons,)
 {
     const { lobbies } = useLobbies();
     const inGame = lobbies[lobbyID]?.in_game ?? false;
@@ -326,7 +336,7 @@ function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
             <InviteButton lobbyID={lobbyID} setPopupType={setPopupType} />
             {inGame
                 ? <ResumeButton lobbyID={lobbyID}/>
-                : <StartGameButton lobbyID={lobbyID} setPopupType={setPopupType} />
+                : <StartGameButton lobbyID={lobbyID} setPopupType={setPopupType} startPending={startPending} />
             }
 		</BottomButtons>
 	);
@@ -379,39 +389,55 @@ function LobbyPage()
 	const { lobbyID } = useParams();
 	const user = useCurrentUser();
 	const location = useLocation();
-    const isHistoryTraversal = useHistoryTraversal();
+  const isHistoryTraversal = useHistoryTraversal();
 	const lobby = lobbyID ? lobbies[lobbyID] : undefined
 	const host = lobby ? getHost(lobby) : undefined;
 	const isMember = lobby?.members.some( member => member.user.id === user.id,) ?? false;
-    const isHost = host?.user.id === user.id;
-    // LobbyPage is keyed by location.key. Capture the entry's initial snapshot
-    // so membership changes during a normal visit do not restart the entry effect.
-    const [skipHistoryLoad] = useState(() =>
-        isHistoryTraversal && lobbyListStatus === "ready" && !isMember);
+  const isHost = host?.user.id === user.id;
+  // LobbyPage is keyed by location.key. Capture the entry's initial snapshot
+  // so membership changes during a normal visit do not restart the entry effect.
+  const [skipHistoryLoad] = useState(() =>
+      isHistoryTraversal && lobbyListStatus === "ready" && !isMember);
 	const [isExiting, setIsExiting] = useState(false);
 	const [joinStatus, setJoinStatus,] = useState<JoinStatus>(JoinStatus.pending,);
 	const [popupType,setPopupType,] = useState<PopupType>(PopupType.none,);
-    const canStartGame = lobby?.members.length === 2 && !lobby.in_game;
+	const [startPending, setStartPending] = useState(false);
+	const startTimeoutRef = useRef<number | undefined>(undefined);
+	const inGame = lobby?.in_game ?? false;
+	const canStartGame = lobby?.members.length === 2 && !inGame;
 
-    // The guest left or the game started while the host was choosing.
-    useEffect(() =>
-    {
-        if (popupType === PopupType.operatorSelection && !canStartGame)
-            setPopupType(PopupType.none);
-    }, [popupType, canStartGame]);
+	if (popupType === PopupType.operatorSelection && !canStartGame)
+		setPopupType(PopupType.none);
 
-    async function startOnlineGame(ops: number)
-    {
-        try
-        {
-            await lobbyStartGame(lobbyID!, ops);
-        }
-        catch (error)
-        {
-            setPopupType(PopupType.none);
-            setError(mapLobbyApiError(error));
-        }
-    }
+	// A start stays pending until the lobby reports the game, so Start game
+	// can't send a second request in between. The timeout re-enables it if
+	// that report never comes or the request hangs.
+	if (startPending && inGame)
+		setStartPending(false);
+
+	useEffect(() => () => window.clearTimeout(startTimeoutRef.current), []);
+
+	async function startOnlineGame(ops: number)
+	{
+		if (startPending)
+			return;
+
+		setStartPending(true);
+		window.clearTimeout(startTimeoutRef.current);
+		startTimeoutRef.current = window.setTimeout(() => setStartPending(false), START_PENDING_TIMEOUT_MS);
+		try
+		{
+			await lobbyStartGame(lobbyID!, ops);
+			setPopupType(PopupType.none);
+		}
+		catch (error)
+		{
+			window.clearTimeout(startTimeoutRef.current);
+			setStartPending(false);
+			setPopupType(PopupType.none);
+			setError(mapLobbyApiError(error));
+		}
+	}
 
 	useEffect(() =>
 	{
@@ -525,6 +551,7 @@ function LobbyPage()
 							lobbyID={ lobbyID! }
 							setPopupType={ setPopupType }
 							setIsExiting={ setIsExiting }
+							startPending={ startPending }
 						/>
 				}
 
@@ -557,7 +584,8 @@ function LobbyPage()
                             <OperatorSelectionPopup
                                 gameType={GameType.OnlineCoop}
                                 setPopupType={setPopupType}
-                                onStart={startOnlineGame}
+                                onStart={ops => void startOnlineGame(ops)}
+                                pending={startPending}
                             />
                         </Popup>
                 }

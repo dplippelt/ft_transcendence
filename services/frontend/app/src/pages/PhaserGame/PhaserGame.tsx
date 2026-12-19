@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import StartGame from "../../game/main";
 import { EventBus } from "../../game/EventBus";
 import { matchPath, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { CombatEvent, DEFAULT_OPS_MASK, GameConnectionStatus, GameEvent, GameState, GameType, getPathFromGameURL, isValidGameType, isValidOpsMaskStr, parseGameURL as parseGameURLParams, RouteParam, RegistryKey, requiresGameLogin, RouteParamKey, RouteParamValue, RoutePath, type GameURL } from "../../utils/utils";
+import { CombatEvent, DEFAULT_OPS_MASK, GameConnectionStatus, GameEvent, GameState, GameType, getPathFromGameURL, getPathToOnlineGame, isValidGameType, isValidOpsMaskStr, parseGameURL as parseGameURLParams, RouteParam, RegistryKey, requiresGameLogin, RouteParamKey, RouteParamValue, RoutePath, type GameURL } from "../../utils/utils";
 import styles from "./PhaserGame.module.scss";
 import { useAuth } from "../../contexts/AuthContext";
 import GameUI from "../../components/Game/GameUI";
@@ -82,6 +82,9 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
   const gameType = searchParams.get(RouteParamKey.type);
   const sessionId = searchParams.get(RouteParamKey.session);
   const isOnline = gameType === RouteParamValue.onlineCoop;
+  // Online games take their operators from the host, on the server: an ops
+  // parameter in an online URL is ignored and stripped from the URL.
+  const hasStrayOps = isOnline && opsMask !== null;
   const requiresLogin = requiresGameLogin(gameType);
   const gameURLParams = useMemo(() => parseGameURLParams(opsMask, gameType, sessionId), [opsMask, gameType, sessionId]);
   const runningGameURL = gameRef.current?.registry.get(RegistryKey.gameURL) as GameURL | undefined;
@@ -166,7 +169,7 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
     // The existing instance can become visible on POP without running StartGame.
     if ( isHistoryRestore )
       return false;
-    if ( gameURLParams === null )
+    if ( gameURLParams === null || hasStrayOps )
       return false;
     if ( sessionExpired || auth.status === "loading" )
       return false;
@@ -174,7 +177,7 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
       return false;
     if ( requiresLogin && !loggedIn )
       return false;
-    if ( !loggedIn && !isOnline && gameURLParams.opsMask !== DEFAULT_OPS_MASK )
+    if ( !loggedIn && gameURLParams.opsMask !== DEFAULT_OPS_MASK )
       return false;
     return true;
   }
@@ -226,12 +229,9 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
     }
 
     function navToValidGameUrl() {
-      if (isOnline && !sessionId) {
-        navigate(RoutePath.multiplayer, {replace: true});
-        return ;
-      }
       if (isOnline) {
-        redirectToGameUrl({ opsMask: null, gameType: GameType.OnlineCoop, sessionId });
+        // Only the URL changes: a running game for this session keeps going.
+        navigate(sessionId ? getPathToOnlineGame(sessionId) : RoutePath.multiplayer, { replace: true });
         return;
       }
 
@@ -307,7 +307,7 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
         return;
     }
 
-    if (!gameURLParams)
+    if (!gameURLParams || hasStrayOps)
     {
         navToValidGameUrl();
         return;
@@ -318,7 +318,7 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
       return;
     }
 
-    if ( !loggedIn && !isOnline && gameURLParams.opsMask !== DEFAULT_OPS_MASK ) {
+    if ( !loggedIn && gameURLParams.opsMask !== DEFAULT_OPS_MASK ) {
       redirectToGameUrl({ opsMask: DEFAULT_OPS_MASK, gameType: GameType.SinglePlayer, sessionId: null });
       return;
     }
@@ -339,7 +339,7 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
   // gameState is in the dependency list because cleanupGame() removes all
   // listeners for these events and resets gameState, so this forces
   // re-registration when a new game starts from the Game Over screen
-  [location.pathname, isGameURL, gameState, gameType, requiresLogin, loggedIn, auth.status, sessionExpired, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef, offlineGameRestriction, setError, navigate, isOnline, sessionId, staleGameEntry]);
+  [location.pathname, isGameURL, gameState, gameType, requiresLogin, loggedIn, auth.status, sessionExpired, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef, offlineGameRestriction, setError, navigate, isOnline, hasStrayOps, sessionId, staleGameEntry]);
 
   useEffect(() => {
     function updateInCombat( inCombat: boolean ) { setInCombat(inCombat); }

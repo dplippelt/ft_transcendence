@@ -16,10 +16,12 @@ interface IOperatorSelectionPopup
 	setPopupType: React.Dispatch<React.SetStateAction<PopupType>>;
 	// Starts the game instead of navigating to it (online co-op: the server
 	// creates the session and both players are sent to it).
-	onStart?: ( ops: number ) => Promise<void>;
+	onStart?: ( ops: number ) => void;
+	// The start request is in flight: Start is disabled, Cancel still closes the popup.
+	pending?: boolean;
 }
 
-export default function OperatorSelectionPopup( { gameType, setPopupType, onStart } : IOperatorSelectionPopup )
+export default function OperatorSelectionPopup( { gameType, setPopupType, onStart, pending=false } : IOperatorSelectionPopup )
 {
 	const navigate = useNavigate();
 	const { operators, saveOperators } = useOperators();
@@ -27,20 +29,6 @@ export default function OperatorSelectionPopup( { gameType, setPopupType, onStar
 
 	const [ops, setOps] = useState<number>(operators);
 	const [error, setError] = useState<ErrorType>(ErrorType.none);
-	const [pending, setPending] = useState<boolean>(false);
-
-	async function startOnline( start: ( ops: number ) => Promise<void> )
-	{
-		setPending(true);
-		try
-		{
-			await start(ops);
-		}
-		finally
-		{
-			setPending(false);
-		}
-	}
 
 	function handleStart()
 	{
@@ -69,7 +57,7 @@ export default function OperatorSelectionPopup( { gameType, setPopupType, onStar
 
 		if (onStart)
 		{
-			void startOnline(onStart);
+			onStart(ops);
 			return;
 		}
 		if (gameType === GameType.OnlineCoop)
