@@ -236,42 +236,52 @@ export function isValidGameType( gameType: string ) : boolean
 	}
 }
 
-export function getPathToGame( ops: number, type: GameType, sessionId?: string | null) : string
+// Offline games only: online games take their operators from the host, on the server.
+export function getPathToGame( ops: number, type: GameType.SinglePlayer | GameType.LocalCoop ) : string
 {
-    const params: Partial<Record<RouteParamKey, string>> = {
-        [RouteParamKey.ops]: getOperatorsMask(ops),
-        [RouteParamKey.type]: type,
-    };
-    if (type === GameType.OnlineCoop && sessionId) {
-        params[RouteParamKey.session] = sessionId;
-    }
-	return buildRoute(RoutePath.game, params);
+	return buildRoute(RoutePath.game, {
+		[RouteParamKey.ops]: getOperatorsMask(ops),
+		[RouteParamKey.type]: type,
+	});
+}
+
+export function getPathToOnlineGame( sessionId: string ) : string
+{
+	return buildRoute(RoutePath.game, {
+		[RouteParamKey.type]: GameType.OnlineCoop,
+		[RouteParamKey.session]: sessionId,
+	});
+}
+
+export function getPathFromGameURL( gameURL: GameURL ) : string
+{
+	if (gameURL.gameType === GameType.OnlineCoop)
+		return getPathToOnlineGame(gameURL.sessionId!);
+	return getPathToGame(parseInt(gameURL.opsMask!, 2), gameURL.gameType);
 }
 
 export type GameURL =
 {
-  opsMask: string,
+  // null for online games: the server holds the host's operators.
+  opsMask: string | null,
   gameType: GameType,
   sessionId: string | null;
 }
 
 export function parseGameURL(opsMask: string | null, gameType: string | null, sessionId: string | null) : GameURL | null
 {
-	if ( !opsMask
-		|| !gameType
-		|| !isValidOpsMaskStr(opsMask)
-		|| !isValidGameType(gameType)
-	) return null;
+	if ( !gameType || !isValidGameType(gameType) )
+		return null;
 
-    if (gameType === GameType.OnlineCoop && !sessionId) {
-        return null;
-    }
-
-	const gameURL: GameURL = {
-		opsMask: opsMask,
-		gameType: gameType as GameType,
-        sessionId: gameType === GameType.OnlineCoop ? sessionId : null,
+	if ( gameType === GameType.OnlineCoop )
+	{
+		if ( !sessionId )
+			return null;
+		return { opsMask: null, gameType: GameType.OnlineCoop, sessionId };
 	}
 
-	return gameURL;
+	if ( !opsMask || !isValidOpsMaskStr(opsMask) )
+		return null;
+
+	return { opsMask, gameType: gameType as GameType, sessionId: null };
 }

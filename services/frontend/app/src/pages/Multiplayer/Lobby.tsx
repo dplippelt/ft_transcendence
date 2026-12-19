@@ -15,6 +15,7 @@ import { MenuTitle } from "../../components/PageTitle";
 import SideBar from "../../components/SideBar";
 import {
 	PopupType,
+	GameType,
 	AvatarSize,
 	RoutePath,
 	MobilePosition,
@@ -46,7 +47,7 @@ import {
 } from "../../utils/errors";
 
 import { useCurrentUser, } from "../../contexts/AuthContext";
-import { useOperators } from "../../contexts/OperatorContext";
+import OperatorSelectionPopup from "../../components/OperatorSelectionPopup";
 
 interface IHostButtons
 {
@@ -169,41 +170,16 @@ function LobbyWindow({ lobbyID }: ILobbyWindow,)
 	);
 }
 
-function StartGameButton({ lobbyID }: ILobbyWindow)
+function StartGameButton({ lobbyID, setPopupType }: IInvitePopup)
 {
-    const { setError } = useError();
-    const { lobbies, lobbyStartGame} = useLobbies();
+    const { lobbies } = useLobbies();
     const numPlayers = lobbies[lobbyID] ?.members.length ?? 0;
-    const [startPending, setStartPending] = useState(false);
-    const startDisabled = numPlayers !== 2 || startPending;
-    const { operators } = useOperators();
-
-
-	async function onStartGame()
-	{
-		if (startDisabled)
-			return;
-
-        setStartPending(true);
-        try
-        {
-            await lobbyStartGame(lobbyID, operators);
-        }
-        catch (error)
-        {
-            setError(mapLobbyApiError(error));
-        }
-        finally
-        {
-            setStartPending(false);
-        }
-	}
 
     return (
         <BottomButton
             label="Start game"
-            onClick={onStartGame}
-            disabled={startDisabled}
+            onClick={ () => setPopupType(PopupType.operatorSelection) }
+            disabled={numPlayers !== 2}
             mobilePosition={ MobilePosition.top }
         />
     );
@@ -350,7 +326,7 @@ function HostButtons({ lobbyID, setPopupType,  setIsExiting, }: IHostButtons,)
             <InviteButton lobbyID={lobbyID} setPopupType={setPopupType} />
             {inGame
                 ? <ResumeButton lobbyID={lobbyID}/>
-                : <StartGameButton lobbyID={lobbyID} />
+                : <StartGameButton lobbyID={lobbyID} setPopupType={setPopupType} />
             }
 		</BottomButtons>
 	);
@@ -399,7 +375,7 @@ export default function Lobby()
 function LobbyPage()
 {
 	const { error, setError } = useError();
-	const { lobbies, lobbyListStatus, lobbySwitchPending, loadLobby, joinLobby, } = useLobbies();
+	const { lobbies, lobbyListStatus, lobbySwitchPending, loadLobby, joinLobby, lobbyStartGame, } = useLobbies();
 	const { lobbyID } = useParams();
 	const user = useCurrentUser();
 	const location = useLocation();
@@ -415,6 +391,27 @@ function LobbyPage()
 	const [isExiting, setIsExiting] = useState(false);
 	const [joinStatus, setJoinStatus,] = useState<JoinStatus>(JoinStatus.pending,);
 	const [popupType,setPopupType,] = useState<PopupType>(PopupType.none,);
+    const canStartGame = lobby?.members.length === 2 && !lobby.in_game;
+
+    // The guest left or the game started while the host was choosing.
+    useEffect(() =>
+    {
+        if (popupType === PopupType.operatorSelection && !canStartGame)
+            setPopupType(PopupType.none);
+    }, [popupType, canStartGame]);
+
+    async function startOnlineGame(ops: number)
+    {
+        try
+        {
+            await lobbyStartGame(lobbyID!, ops);
+        }
+        catch (error)
+        {
+            setPopupType(PopupType.none);
+            setError(mapLobbyApiError(error));
+        }
+    }
 
 	useEffect(() =>
 	{
@@ -547,11 +544,20 @@ function LobbyPage()
                             <ErrorPopup/>
                         </Popup>
                     :
-                    popupType === PopupType.inviteFriend &&
+                    popupType === PopupType.inviteFriend ?
                         <Popup>
                             <InviteFriendPopup
                                 lobbyID={lobbyID!}
                                 setPopupType={setPopupType}
+                            />
+                        </Popup>
+                    :
+                    popupType === PopupType.operatorSelection && isHost &&
+                        <Popup>
+                            <OperatorSelectionPopup
+                                gameType={GameType.OnlineCoop}
+                                setPopupType={setPopupType}
+                                onStart={startOnlineGame}
                             />
                         </Popup>
                 }

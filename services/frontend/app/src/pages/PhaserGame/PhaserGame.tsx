@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import StartGame from "../../game/main";
 import { EventBus } from "../../game/EventBus";
 import { matchPath, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { CombatEvent, DEFAULT_OPS_MASK, GameConnectionStatus, GameEvent, GameState, GameType, getPathToGame, isValidGameType, isValidOpsMaskStr, parseGameURL as parseGameURLParams, RouteParam, RegistryKey, requiresGameLogin, RouteParamKey, RouteParamValue, RoutePath, type GameURL } from "../../utils/utils";
+import { CombatEvent, DEFAULT_OPS_MASK, GameConnectionStatus, GameEvent, GameState, GameType, getPathFromGameURL, isValidGameType, isValidOpsMaskStr, parseGameURL as parseGameURLParams, RouteParam, RegistryKey, requiresGameLogin, RouteParamKey, RouteParamValue, RoutePath, type GameURL } from "../../utils/utils";
 import styles from "./PhaserGame.module.scss";
 import { useAuth } from "../../contexts/AuthContext";
 import GameUI from "../../components/Game/GameUI";
@@ -154,9 +154,8 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
     cleanupGame();
   }
 
-  const redirectToGameUrl = useCallback(( opsMask: string, gameType: GameType, sessionId?: string | null ) => {
-    const ops = parseInt(opsMask, 2);
-    navigate(getPathToGame(ops, gameType, sessionId), { replace: true });
+  const redirectToGameUrl = useCallback(( gameURL: GameURL ) => {
+    navigate(getPathFromGameURL(gameURL), { replace: true });
     if ( gameRef.current )
       cleanupGame();
   }, [navigate, cleanupGame, gameRef]);
@@ -175,7 +174,7 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
       return false;
     if ( requiresLogin && !loggedIn )
       return false;
-    if ( !loggedIn && gameURLParams.opsMask !== DEFAULT_OPS_MASK )
+    if ( !loggedIn && !isOnline && gameURLParams.opsMask !== DEFAULT_OPS_MASK )
       return false;
     return true;
   }
@@ -231,6 +230,11 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
         navigate(RoutePath.multiplayer, {replace: true});
         return ;
       }
+      if (isOnline) {
+        redirectToGameUrl({ opsMask: null, gameType: GameType.OnlineCoop, sessionId });
+        return;
+      }
+
       const validGameType = gameType && isValidGameType(gameType)
         ? gameType as GameType
         : GameType.SinglePlayer;
@@ -239,7 +243,7 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
         ? opsMask
         : DEFAULT_OPS_MASK;
 
-      redirectToGameUrl(validOpsMask, validGameType, sessionId);
+      redirectToGameUrl({ opsMask: validOpsMask, gameType: validGameType, sessionId: null });
     }
 
     // Expiration must also destroy games preserved on public pages.
@@ -263,7 +267,7 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
 
         if (activeURL)
         {
-            navigate(getPathToGame(parseInt(activeURL.opsMask, 2), activeURL.gameType, activeURL.sessionId), { replace: true });
+            navigate(getPathFromGameURL(activeURL), { replace: true });
             return;
         }
 
@@ -287,7 +291,7 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
         const activeGameURL = gameRef.current?.registry.get(RegistryKey.gameURL) as GameURL | undefined;
         if (loggedIn && activeGameURL?.gameType === GameType.OnlineCoop && activeGameURL.sessionId)
         {
-            navigate(getPathToGame(parseInt(activeGameURL.opsMask, 2), activeGameURL.gameType, activeGameURL.sessionId), { replace: true });
+            navigate(getPathFromGameURL(activeGameURL), { replace: true });
             return;
         }
 
@@ -310,12 +314,12 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
     }
 
     if ( requiresLogin && !loggedIn ) {
-      redirectToGameUrl(DEFAULT_OPS_MASK, GameType.SinglePlayer);
+      redirectToGameUrl({ opsMask: DEFAULT_OPS_MASK, gameType: GameType.SinglePlayer, sessionId: null });
       return;
     }
 
-    if ( !loggedIn && gameURLParams.opsMask !== DEFAULT_OPS_MASK ) {
-      redirectToGameUrl(DEFAULT_OPS_MASK, GameType.SinglePlayer);
+    if ( !loggedIn && !isOnline && gameURLParams.opsMask !== DEFAULT_OPS_MASK ) {
+      redirectToGameUrl({ opsMask: DEFAULT_OPS_MASK, gameType: GameType.SinglePlayer, sessionId: null });
       return;
     }
 
