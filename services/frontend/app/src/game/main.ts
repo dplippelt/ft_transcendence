@@ -12,7 +12,8 @@ export interface StartGameOptions {
 
 const gameConfig: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
-  banner: false,
+  banner: false, // no "Phaser v4.1.0" log in the console
+  audio: { noAudio: true }, // the game has no sound: never create an Audio Context
   disableContextMenu: true,
   transparent: true,
   scale: {

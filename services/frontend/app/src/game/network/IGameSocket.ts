@@ -54,6 +54,7 @@ export enum ServerGameState {
   RUNNING = 2,
   LEVEL_COMPLETE = 3,
   GAME_OVER = 4,
+  GAME_WON = 5,
 }
 
 export enum PlayerState {
