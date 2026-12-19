@@ -50,8 +50,8 @@ export default function DeleteAccountPopup({ setPopupType }: IDeleteAccountPopup
             <div className={styles.title}>Delete account?</div>
 
             <div className={styles.warning}>
-                This cannot be undone. You will be logged out and can no longer log in with this account.
-                Your avatar and two-factor authentication data will be removed.
+                This cannot be undone. Your account, profile, friends and messages will be permanently deleted,
+                and you will be logged out.
             </div>
 
             { error !== ErrorType.none && <ErrorText error={error}/> }
