@@ -20,16 +20,16 @@ export default function OperatorSelectionPopup( { gameType, setPopupType } : IOp
 {
 	const navigate = useNavigate();
 	const { operators, saveOperators } = useOperators();
-	const { getSinglePlayerRestriction, refreshLobbies } = useGameStartRestriction();
+	const { getOfflineGameRestriction, refreshLobbies } = useGameStartRestriction();
 
 	const [ops, setOps] = useState<number>(operators);
 	const [error, setError] = useState<ErrorType>(ErrorType.none);
 
 	function handleStart()
 	{
-		if (gameType === GameType.SinglePlayer)
+		if (gameType === GameType.SinglePlayer || gameType === GameType.LocalCoop)
 		{
-			const restriction = getSinglePlayerRestriction();
+			const restriction = getOfflineGameRestriction();
 			if (restriction !== ErrorType.none)
 			{
 				setError(restriction);

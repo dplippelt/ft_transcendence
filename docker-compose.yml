@@ -1,13 +1,35 @@
 services:
-  frontend:
+  # The only published service: terminates TLS, serves the built frontend and
+  # routes /api and /uploads to the backend. `make dev` (docker-compose.dev.yml)
+  # switches it to forwarding to the Vite dev server instead.
+  proxy:
     build:
       context: ./services/frontend
-      dockerfile: Dockerfile
+      target: proxy
+    restart: unless-stopped
+    ports:
+      - "${HTTPS_PORT:-8443}:${HTTPS_PORT:-8443}"
+    environment:
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://localhost:8443}
+      FE_PORT: ${FE_PORT}
+    volumes:
+      - ./services/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Holds Caddy's local CA, so it stays trusted across container recreation.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+
+  # Vite dev server. Not started in production; used by `make dev` and by the
+  # frontend test and check targets (`docker compose run` starts it on demand).
+  frontend:
+    profiles: ["dev"]
+    build:
+      context: ./services/frontend
+      target: dev
     container_name: ${CONTAINER_FE}
     image: ${CONTAINER_FE}
     restart: unless-stopped
-    ports:
-      - "${FE_PORT}:${FE_PORT}"
     environment:
       - FE_PORT=${FE_PORT}
     volumes:
@@ -16,35 +38,48 @@ services:
 
   backend:
     build: ./services/backend
-    ports:
-      - "8000:8000"
+    restart: unless-stopped
     volumes:
-      - ./services/backend/app:/app/app
-      - ./services/backend/tests:/app/tests
       - avatar_data:/app/uploads
+    # The backend creates its tables on startup, so wait until PostgreSQL
+    # accepts connections, not just until its container has started.
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       SECRET_KEY: ${SECRET_KEY}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
-      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/auth/google/redirect/callback}
-      FRONTEND_ORIGIN: "http://localhost:${FE_PORT}"
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-${PUBLIC_ORIGIN:-https://localhost:8443}/api/auth/google/redirect/callback}
+      FRONTEND_ORIGIN: ${PUBLIC_ORIGIN:-https://localhost:8443}
+      # Trust X-Forwarded-* so rate limits see the real client address. Safe only
+      # while the backend publishes no port and is reached through the proxy.
+      FORWARDED_ALLOW_IPS: "*"
       TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY}
       TWO_FACTOR_RECOVERY_HMAC_KEY: ${TWO_FACTOR_RECOVERY_HMAC_KEY}
 
   db:
     image: postgres:16
+    restart: unless-stopped
+    healthcheck:
+      # Over TCP: during first-time setup the image runs a temporary server on
+      # the Unix socket only, which would pass a socket check too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+      # First startup initializes the data directory, which can take a while.
+      start_period: 60s
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
 volumes:
   postgres_data:
   avatar_data:
+  caddy_data:
+  caddy_config:

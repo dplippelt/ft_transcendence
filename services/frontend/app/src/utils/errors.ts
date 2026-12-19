@@ -101,7 +101,7 @@ export enum ErrorType
     clipboardCopyFailed,
 
     noOperatorsSelected,
-    singlePlayerBlockedByMultiplayer,
+    offlineGameBlockedByMultiplayer,
     gameStartCheckingSession,
     gameStartSessionUnavailable,
     gameStartCheckingLobby,
@@ -319,8 +319,8 @@ export function errorMsg(error: ErrorType): string
             return "Could not copy to clipboard.";
         case ErrorType.noOperatorsSelected:
             return "You must select at least 1 operator";
-        case ErrorType.singlePlayerBlockedByMultiplayer:
-            return "Leave your current multiplayer lobby or game before starting a single-player game.";
+        case ErrorType.offlineGameBlockedByMultiplayer:
+            return "Leave your current online lobby or game before starting a single-player or local co-op game.";
         case ErrorType.gameStartCheckingSession:
             return "Checking your login session. Please wait.";
         case ErrorType.gameStartSessionUnavailable:

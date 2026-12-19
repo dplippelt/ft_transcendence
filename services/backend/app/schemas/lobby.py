@@ -104,5 +104,9 @@ class LobbyInviteResponse(BaseModel):
     delivered: bool
 
 
+class LobbyStartGameRequest(BaseModel):
+    ops_mask: int = Field(ge=1, le=0b11111, strict=True)
+
+
 class LobbyGameResponse(BaseModel):
     game_session_id: str
