@@ -108,7 +108,7 @@ input[type="checkbox"]
 	width: 0.7rem;
 	height: 0.7rem;
 	margin: auto;
-	border: 2px solid $grey-brown;
+	border: 2px solid $checkbox-border-color;
 	background-color: $input-bg-color;
 	cursor: pointer;
 
@@ -117,7 +117,7 @@ input[type="checkbox"]
 		content: "";
 		width: 0.4rem;
 		height: 0.4rem;
-		background-color: $creme-beige-dark;
+		background-color: $checkbox-check-color;
 		clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%); // A checkmark shape
 		transform: scale(0);
 	}
