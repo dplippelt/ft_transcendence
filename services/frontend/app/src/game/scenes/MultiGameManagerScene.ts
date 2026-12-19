@@ -31,6 +31,7 @@ export class MultiGameManagerScene extends Scene {
   private _fixedTimeStep: number | null = null;
   private _elapsedTime: number = 0;
   private _isGameOver: boolean = false;
+  private _isGameVisible: boolean = true;
 
   constructor() {
     super("multi-game-manager");
@@ -75,9 +76,22 @@ export class MultiGameManagerScene extends Scene {
         this._gameSocket.sendAction(NONE_ACTION);
       }
     }, 1000);
+
+    this.input.keyboard?.on("keydown-ESC", () => {
+      if (!this._isGameVisible) return; // Ignore ESC when game is not visible.
+      EventBus.emit(GameEvent.gameMenu);
+    });
+
+    EventBus.addListener(GameEvent.gameVis, this.onGameVisChange, this);
+
     this.events.once(Phaser.Scenes.Events.DESTROY, () => {
       window.clearInterval(keepAlive);
+      EventBus.removeListener(GameEvent.gameVis, this.onGameVisChange, this);
     });
+  }
+
+  private onGameVisChange(visible: boolean) {
+    this._isGameVisible = visible;
   }
 
   update(time: number, delta: number) {
