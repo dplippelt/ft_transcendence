@@ -102,7 +102,7 @@ The containers use Node.js 22 (frontend build), Python 3.13 (backend), PostgreSQ
    make migrate-db
    ```
 
-   Warning: some migrations are destructive (for example, of two usernames that differ only in capitalization, the newer is renamed to `<username>_<id>`). Back up important data first.
+   Warning: some migrations modify or remove existing data, including legacy tables, duplicate records and conflicting usernames. Back up important data first.
 
 7. **Stop the application** with `make down`. Data is kept; `make` starts it again.
 
