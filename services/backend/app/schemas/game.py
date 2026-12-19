@@ -40,15 +40,6 @@ class PlayerState(IntFlag):
     LEAVE = auto()
 
 
-class EnemyFSMState(IntEnum):
-    IDLE = auto()
-    WANDER = auto()
-    CHASE = auto()
-    COMBAT = auto()
-    RECALL = auto()
-    DEAD = auto()
-
-
 class Action(BaseModel):
     type: ActionType
     direction: Direction
@@ -78,7 +69,6 @@ class Player(Entity):
 
 class Enemy(Entity):
     enemy_id: int
-    fsm_state: EnemyFSMState
 
 
 class DungeonConfigState(BaseModel):

@@ -61,11 +61,11 @@ class PhysicsWorld:
 
         return nearest
 
-    def circle_overlap(self, point: Vector2, radius: float) -> list[Body]:
+    def circle_overlap(self, point: Vector2, radius: float, include_static: bool = True) -> list[Body]:
         overlaps: list[Body] = []
 
         for body in self.bodies:
-            if self.__overlap_circle(point, radius, body.box):
+            if body.is_static == include_static and self.__overlap_circle(point, radius, body.box):
                 overlaps.append(body)
 
         return overlaps

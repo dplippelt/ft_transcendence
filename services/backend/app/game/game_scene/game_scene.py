@@ -1,61 +1,30 @@
-from dataclasses import dataclass, field
-from enum import IntEnum, auto
 from random import getrandbits
-from typing import ClassVar
 
 from app.game.dungeon.dungeon import Dungeon
 from app.game.dungeon.dungeon_models import DungeonConfig
+from app.game.game_scene.enemy_states import create_enemy_states
+from app.game.game_scene.finite_state_machine import FiniteStateMachine
+from app.game.game_scene.game_models import (
+    ENEMY_SPEED,
+    MIN_SPEED,
+    PLAYER_SPEED,
+    SHELL_WIDTH,
+    Blackboard,
+    Entity,
+    EntityState,
+    EntityType,
+    PlayerState,
+)
 from app.game.game_scene.physics_world import Body, Box, CollisionData, PhysicsWorld
+from app.game.game_scene.world_context import WorldContext
 from app.game.math_utils.bounding_box import Bound2D
 from app.game.math_utils.vector2 import Vector2
 from app.schemas.game import (
     Direction,
     DungeonConfigState,
     Enemy,
-    EnemyFSMState,
     GameSceneState,
 )
-
-MIN_SPEED: float = 1e-6
-PLAYER_SPEED: float = 7.0
-ENEMY_SPEED: float = 6.0
-SHELL_WIDTH: float = 0.01
-
-class EntityType(IntEnum):
-    PLAYER = auto()
-    ENEMY = auto()
-
-
-class EntityState(IntEnum):
-    ALIVE = auto()
-    IN_COMBAT = auto()
-    DEAD = auto()
-    GHOST = auto()
-
-
-@dataclass
-class Entity:
-    id: int = field(init=False)
-    type: int
-    body: Body
-    speed: float
-    state: EntityState = field(init=False, default=EntityState.ALIVE)
-    combat_entity_id: int = field(init=False, default=-1)
-    _counter: ClassVar[int] = 0
-
-    def __post_init__(self):
-        type(self)._counter += 1
-        self.id = type(self)._counter
-        self.body.entity_id = self.id
-
-
-@dataclass(frozen=True)
-class PlayerState:
-    id: int
-    x: float
-    y: float
-    is_alive: bool
-    in_combat_with: int | None
 
 
 class GameScene:
@@ -70,6 +39,7 @@ class GameScene:
         self.dungeon = Dungeon()
         self.physics_world = PhysicsWorld()
         self.entities: dict[int, Entity] = {}
+        self.fsm: dict[int, FiniteStateMachine] = {}
         self.player_inputs: dict[int, Vector2] = {}
 
         self.dungeon.generate(
@@ -79,8 +49,8 @@ class GameScene:
 
     def create_player(self) -> PlayerState:
         spawn_point = self.dungeon.get_player_spawn_point()
-        min = Vector2.addition(spawn_point, Vector2(.20, .65))
-        max = Vector2.addition(spawn_point, Vector2(.80, .90))
+        min = Vector2.addition(spawn_point, Vector2(0.20, 0.65))
+        max = Vector2.addition(spawn_point, Vector2(0.80, 0.90))
 
         player = Entity(
             type=EntityType.PLAYER,
@@ -104,15 +74,49 @@ class GameScene:
             else None,
         )
 
+    def remove_player(self, player_id: int) -> None:
+        player = self.entities.get(player_id)
+        if player is None or player.type != EntityType.PLAYER:
+            return
+
+        if player.state == EntityState.IN_COMBAT:
+            self.combat_over(player_id, False)
+        else:
+            self._kill_entity(player_id)
+
     def set_player_input(self, player_id: int, direction: Direction) -> None:
         player_entity = self.entities.get(player_id)
         if player_entity is None or player_entity.type != EntityType.PLAYER:
             return
 
-        dx = int(direction & Direction.RIGHT != 0) - int(direction & Direction.LEFT != 0)
+        dx = int(direction & Direction.RIGHT != 0) - int(
+            direction & Direction.LEFT != 0
+        )
         dy = int(direction & Direction.DOWN != 0) - int(direction & Direction.UP != 0)
 
         self.player_inputs[player_id] = Vector2(dx, dy)
+
+    def combat_start(self, player_id: int, enemy_id: int):
+        player = self.entities.get(player_id)
+        if (
+            player is None
+            or player.type != EntityType.PLAYER
+            or player.state != EntityState.ALIVE
+        ):
+            return
+
+        enemy = self.entities.get(enemy_id)
+        if (
+            enemy is None
+            or enemy.type != EntityType.ENEMY
+            or enemy.state != EntityState.ALIVE
+        ):
+            return
+
+        player.combat_entity_id = enemy.id
+        enemy.combat_entity_id = player.id
+        player.state = EntityState.IN_COMBAT
+        enemy.state = EntityState.IN_COMBAT
 
     def combat_over(self, player_id: int, has_won: bool) -> None:
         player = self.entities.get(player_id)
@@ -170,7 +174,11 @@ class GameScene:
         self.player_inputs.clear()
 
     def _enemy_update(self, delta_time: float) -> None:
-        pass # TODO: Next PR Enemy
+        for enemy in self.entities.values():
+            if enemy.type == EntityType.PLAYER or enemy.state != EntityState.ALIVE:
+                continue
+
+            self.fsm[enemy.id].update(delta_time)
 
     def _kill_entity(self, id: int) -> None:
         entity = self.entities[id]
@@ -180,7 +188,7 @@ class GameScene:
     def _get_enemy_states(self) -> list[Enemy]:
         enemies: list[Enemy] = []
         for entity in self.entities.values():
-            if entity.type != EntityType.ENEMY:
+            if entity.type != EntityType.ENEMY or entity.state == EntityState.DEAD:
                 continue
 
             enemies.append(
@@ -188,7 +196,6 @@ class GameScene:
                     x=entity.body.position.x,
                     y=entity.body.position.y,
                     enemy_id=entity.id,
-                    fsm_state=EnemyFSMState.IDLE,
                 )
             )
 
@@ -222,7 +229,7 @@ class GameScene:
             step = Vector2.scaled_from(velocity, travel / speed)
             entity.body.move(step)
 
-            remaining =  Vector2.scaled_from(velocity, 1.0 - result.time_ratio)
+            remaining = Vector2.scaled_from(velocity, 1.0 - result.time_ratio)
 
             # Remove the component going into the surface
             n = result.normal
@@ -231,15 +238,30 @@ class GameScene:
 
     def __spawn_enemies(self) -> None:
         spawn_points: list[Vector2] = self.dungeon.get_enemy_spawn_points()
+        hit_box = Box(min=Vector2(0.20, 0.65), max=Vector2(0.80, 0.90))
+        enemy_states = create_enemy_states()
+        world_context = WorldContext(self)
 
-        hit_box = Box(min=Vector2(.20, .65), max=Vector2(.80, .90))
         for point in spawn_points:
+            room = self.dungeon.position_to_room(point)
+            if room is None:
+                continue
+
             hit_box_clone = hit_box.clone()
             hit_box_clone.move(point)
             enemy = Entity(
-                EntityType.ENEMY,
-                Body(is_static=False, position=point.clone(), box=hit_box_clone),
-                ENEMY_SPEED
+                type=EntityType.ENEMY,
+                body=Body(is_static=False, position=point.clone(), box=hit_box_clone),
+                speed=ENEMY_SPEED,
+                blackboard=Blackboard(
+                    min_wait_time=2.0,
+                    max_wait_time=5.0,
+                    search_radius=3.0,
+                    chase_radius=4.0,
+                    stopping_distance=0.25,
+                    room=room,
+                ),
             )
             self.entities[enemy.id] = enemy
             self.physics_world.add_body(enemy.body)
+            self.fsm[enemy.id] = FiniteStateMachine(enemy, enemy_states, world_context)
