@@ -386,6 +386,7 @@ Pull request numbers are given as evidence; the module documents describe the wo
 
 - Math Crawler was developed by bewong, jboon, dlippelt, tmitsuya and spyun as part of the 42 curriculum.
 - Fonts: m6x11plus by Daniel Linssen (itch.io); Cinzel, Cinzel Decorative, Crimson Pro and Lato (Google Fonts).
+- Icons: [Lucide](https://lucide.dev) (ISC License, © Lucide Icons and Contributors).
 - Dungeon tileset, knight (player 1) and skeleton sprites: Bitcrawl - Roguelike Free Pixelart Assets by aamatniekss (itch.io).
 - Soldier (player 2) sprite: Tiny RPG Character Asset Pack 01 v2.0 (free Soldier & Orc version) by Zerie (itch.io).
 - Combat knight: Valiant Knight - Pixel Art Asset Pack by unTied Games (itch.io), via Phaser's examples.
