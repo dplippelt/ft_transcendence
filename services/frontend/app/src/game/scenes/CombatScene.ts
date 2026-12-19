@@ -33,12 +33,7 @@ export default class CombatScene extends Phaser.Scene {
   }
 
   preload() {
-    this.input.on("pointerdown", () => {
-      if (this.input.activePointer.rightButtonDown()) {
-        if (this.eventData !== undefined)
-          this.endCombat(this.eventData);
-      }
-    });
+
   }
 
   create() {
@@ -47,7 +42,7 @@ export default class CombatScene extends Phaser.Scene {
       mana: initPlayerStatus.mana,
     };
 
-    this.enemyData = enemyTypes[EnemyLevel.NORMAL];
+    this.enemyData = enemyTypes[EnemyLevel.EASY];
 
     this.combatManager = new CombatManager(this, this.playerStatus, this.enemyData);
     this.combatManager.events.on(CombatEvents.ENDCOMBAT, () => {

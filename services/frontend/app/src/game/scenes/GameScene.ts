@@ -5,7 +5,6 @@ import Player from "../gameobjects/Player.ts";
 import { GameType } from "../../utils/utils.ts";
 import { Direction, type DungeonConfig } from "../map/DungeonModels.ts";
 
-// TODO: move out of here to share with multi-game scene
 export const dungeonConfig: DungeonConfig = {
     doorCount: { min: 2, max: 4 },
     roomWidth: { min: 5, max: 9 },
@@ -13,7 +12,6 @@ export const dungeonConfig: DungeonConfig = {
     roomCount: { min: 3, max: 3 },
 };
 
-// TODO: move out of here to share with multi-game scene
 export const tileSetMap: TileSetMap = {
   corners: {
     [Direction.TopLeft]: 2,
@@ -72,7 +70,6 @@ export const tileSetMap: TileSetMap = {
   }
 };
 
-// TODO: GameSession structure (local / network) -> thruth sayer; player hp, position etc, syncs up with the game itself
 export default class GameScene extends Scene {
   private _dungeon!: Dungeon;
   private _coopCamera!: GameObjects.Zone;
@@ -84,23 +81,15 @@ export default class GameScene extends Scene {
   }
 
   preload() {
-    // load in scene specific assets
   }
 
   create() {
     this._dungeon = new Dungeon(this, this._gameType);
     this._dungeon.build(dungeonConfig, tileSetMap, 1.5);
     this.setupCamera();
-    if ( this._gameType === GameType.LocalCoop )
+    if (this._gameType === GameType.LocalCoop) {
       this.events.on(Scenes.Events.PRE_RENDER, this.updateCoopCamera, this); // using PRE_RENDER event instead of calling it inside update() to prevent ghosting
-
-    // Temporarily mouse event for map generation
-    this.input.on("pointerdown", () => {
-      if (this.input.activePointer.leftButtonDown()) {
-        this.nextLevel();
-      }
-
-    });
+    }
   }
 
   getPlayerOne(): Player {
