@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom"
 import { useCallback, useRef } from "react";
+import { HistoryTraversalProvider } from "./contexts/HistoryTraversalContext";
 import { ActiveGameContext } from "./contexts/ActiveGameContext";
 import LandingPage from "./pages/LandingPage/LandingPage"
 import MainMenu from "./pages/MainMenu/MainMenu"
@@ -38,6 +39,7 @@ export default function App()
   return (
     <ActiveGameContext.Provider value={hasActiveGame}>
     <BrowserRouter>
+      <HistoryTraversalProvider>
       <PhaserGame gameRef={gameRef} />
       <Routes>
         <Route path={RoutePath.landingPage} element={ <LandingPage/> } />
@@ -67,6 +69,7 @@ export default function App()
       <MultiGameLauncher />
       <KeyboardWarning />
       <SessionExpirationHandler />
+      </HistoryTraversalProvider>
     </BrowserRouter>
     </ActiveGameContext.Provider>
   )

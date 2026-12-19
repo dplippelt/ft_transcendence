@@ -1,12 +1,12 @@
 import React, {
 	useEffect,
+	useRef,
 	useState,
 } from "react";
 import {
-	Navigate,
 	Link,
+	Navigate,
 	useLocation,
-	useNavigate,
 	useParams,
 } from "react-router-dom";
 import Background from "../../components/Background";
@@ -38,6 +38,8 @@ import {
 } from "../../contexts/LobbiesContext";
 
 import { useError, } from "../../contexts/ErrorContext";
+import { useHistoryTraversal } from "../../contexts/HistoryTraversalContext";
+import useBack from "../../hooks/useBack";
 import {
 	ErrorType,
 	mapLobbyApiError,
@@ -61,7 +63,7 @@ interface IGuestButtons
 
 interface IPlayer
 {
-  profileName?: string | null;
+    profileName?: string | null;
 	username: string;
 	avatar: string;
 	alt: string;
@@ -167,7 +169,7 @@ function LobbyWindow({ lobbyID }: ILobbyWindow,)
 	);
 }
 
-function StartGameButton({ lobbyID }: ILobbyWindow) 
+function StartGameButton({ lobbyID }: ILobbyWindow)
 {
     const { setError } = useError();
     const { lobbies, lobbyStartGame} = useLobbies();
@@ -203,7 +205,7 @@ function StartGameButton({ lobbyID }: ILobbyWindow)
             onClick={onStartGame}
             disabled={startDisabled}
             mobilePosition={ MobilePosition.top }
-        />        
+        />
     );
 }
 
@@ -236,7 +238,7 @@ function ResumeButton({ lobbyID }: ILobbyWindow )
 
 function LeaveButton({ lobbyID, setIsExiting }: IGuestButtons)
 {
-    const navigate = useNavigate();
+	const goBack = useBack();
 	const user = useCurrentUser();
 	const { setError } = useError();
 	const { leaveLobby } = useLobbies();
@@ -255,7 +257,7 @@ function LeaveButton({ lobbyID, setIsExiting }: IGuestButtons)
 				),
 			);
 
-			navigate(RoutePath.mpBrowser, { replace: true });
+			goBack(RoutePath.mpBrowser);
 		}
 		catch (error)
         {
@@ -291,7 +293,7 @@ function InviteButton({ lobbyID, setPopupType}: IInvitePopup)
 
 function CloseButton({ lobbyID, setIsExiting }: IGuestButtons)
 {
-	const navigate = useNavigate();
+	const goBack = useBack();
 	const { setError } = useError();
 	const user = useCurrentUser();
 	const { lobbies, closeLobby } = useLobbies();
@@ -317,7 +319,7 @@ function CloseButton({ lobbyID, setIsExiting }: IGuestButtons)
 				),
 			);
 
-			navigate(RoutePath.mpBrowser, { replace: true, },);
+			goBack(RoutePath.mpBrowser);
 		}
 		catch (error)
 		{
@@ -367,17 +369,49 @@ function GuestButtons({ lobbyID, setIsExiting  }: IGuestButtons,)
 	);
 }
 
+// goBack(fallback) from useBack, as a component: the <Navigate> equivalent
+// for "go back" instead of "go to a path".
+// The ref stops StrictMode's double effect from going back twice.
+function GoBackRedirect({ fallback }: { fallback: string })
+{
+	const goBack = useBack();
+	const done = useRef(false);
+
+	useEffect(() =>
+	{
+		if (done.current)
+			return;
+		done.current = true;
+		goBack(fallback);
+	}, [goBack, fallback]);
+
+	return <Background/>;
+}
+
 export default function Lobby()
 {
+    const { key } = useLocation();
+    // Reset the entry's join status before rendering a different history entry.
+    // Without resetting, local states belong to the prev lobby.
+    return <LobbyPage key={key} />;
+}
+
+function LobbyPage()
+{
 	const { error, setError } = useError();
-	const { lobbies, loadLobby, joinLobby, } = useLobbies();
+	const { lobbies, lobbyListStatus, lobbySwitchPending, loadLobby, joinLobby, } = useLobbies();
 	const { lobbyID } = useParams();
 	const user = useCurrentUser();
 	const location = useLocation();
+    const isHistoryTraversal = useHistoryTraversal();
 	const lobby = lobbyID ? lobbies[lobbyID] : undefined
 	const host = lobby ? getHost(lobby) : undefined;
 	const isMember = lobby?.members.some( member => member.user.id === user.id,) ?? false;
     const isHost = host?.user.id === user.id;
+    // LobbyPage is keyed by location.key. Capture the entry's initial snapshot
+    // so membership changes during a normal visit do not restart the entry effect.
+    const [skipHistoryLoad] = useState(() =>
+        isHistoryTraversal && lobbyListStatus === "ready" && !isMember);
 	const [isExiting, setIsExiting] = useState(false);
 	const [joinStatus, setJoinStatus,] = useState<JoinStatus>(JoinStatus.pending,);
 	const [popupType,setPopupType,] = useState<PopupType>(PopupType.none,);
@@ -390,6 +424,13 @@ export default function Lobby()
 			setJoinStatus(JoinStatus.failed,);
 			return;
 		}
+        // A history entry cannot create a new membership. If the current
+        // snapshot already confirms no membership, avoid an unnecessary GET.
+        if (skipHistoryLoad)
+        {
+            setJoinStatus(JoinStatus.failed);
+            return;
+        }
 		let cancelled = false;
 
 		async function enterLobby()
@@ -404,7 +445,15 @@ export default function Lobby()
 				const alreadyMember = loadedLobby.members.some( member => member.user.id === user.id,);
 
 				if (!alreadyMember)
+                {
+                    // Visiting an old history entry is not an explicit Join.
+                    if (isHistoryTraversal)
+                    {
+                        setJoinStatus(JoinStatus.failed);
+                        return;
+                    }
                     await joinLobby(lobbyID!);
+                }
 
 				if (!cancelled)
 				{
@@ -415,7 +464,11 @@ export default function Lobby()
 			{
 				if (cancelled)
 					return;
-				setError(mapLobbyApiError(error),);
+                const mapped = mapLobbyApiError(error);
+                // The lobby may have disappeared since the last snapshot.
+                // Only silence the expected not-found error on history traversal.
+                if (!isHistoryTraversal || mapped !== ErrorType.lobbyDoesNotExist)
+                    setError(mapped);
 				setJoinStatus(JoinStatus.failed,);
 			}
 		}
@@ -426,7 +479,7 @@ export default function Lobby()
 		{
 			cancelled = true;
 		};
-	}, [lobbyID, user.id, loadLobby, joinLobby, setError,]);
+	}, [lobbyID, user.id, loadLobby, joinLobby, setError, isHistoryTraversal, skipHistoryLoad]);
 
 	if (isExiting)
         return <Background/>;
@@ -434,20 +487,30 @@ export default function Lobby()
     if (joinStatus === JoinStatus.pending)
         return <Background/>;
 
+    // Accepting an invitation replaces this entry with the new lobby. The old
+    // lobby's membership update can arrive first: don't go back meanwhile.
+    if (lobbySwitchPending && (!lobby || !isMember))
+        return <Background/>;
+
     if (joinStatus === JoinStatus.ok && !isMember)
     {
         const path = location.state?.from ?? RoutePath.mainMenu;
-
-        return <Navigate to={path} replace />;
+        return <GoBackRedirect fallback={path} />;
     }
 
     if (joinStatus === JoinStatus.failed)
-        return <Navigate to={RoutePath.mpBrowser} replace />;
+    {
+        // Replace a stale entry rather than stepping back again (which can
+        // skip pages or repeatedly bounce between invalid history entries).
+        return isHistoryTraversal
+            ? <Navigate to={RoutePath.mpBrowser} replace />
+            : <GoBackRedirect fallback={RoutePath.mpBrowser} />;
+    }
 
     if (!lobby)
     {
         const path = location.state?.from ?? RoutePath.mainMenu;
-        return <Navigate to={path} replace />;
+        return <GoBackRedirect fallback={path} />;
     }
 
 	return (

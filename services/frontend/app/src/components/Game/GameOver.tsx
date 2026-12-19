@@ -18,7 +18,7 @@ interface IButtons
 	loggedIn: boolean;
     isOnline: boolean;
 	gameResult: GameState;
-	cleanupGame: () => void;
+	onReplay: () => void;
 }
 
 interface IGameOver
@@ -26,7 +26,7 @@ interface IGameOver
 	loggedIn: boolean;
     isOnline: boolean;
 	gameResult: GameState;
-	cleanupGame: () => void;
+	onReplay: () => void;
 }
 
 function SubText( { subText } : ISubText )
@@ -34,7 +34,7 @@ function SubText( { subText } : ISubText )
 	return <div className={styles.subText}>{subText}</div>;
 }
 
-function Buttons( { loggedIn, isOnline, gameResult, cleanupGame } :IButtons )
+function Buttons( { loggedIn, isOnline, gameResult, onReplay } :IButtons )
 {
 	const navigate = useNavigate();
     const backToLobby = useBackToLobby();
@@ -42,7 +42,7 @@ function Buttons( { loggedIn, isOnline, gameResult, cleanupGame } :IButtons )
 	const againText = gameResult === GameState.won ? "Play again" : "Try again";
     const buttonText = isOnline ? "Back to lobby" : "Exit game";
 
-	function startNewGame() { cleanupGame(); }
+	function startNewGame() { onReplay(); }
 	function exitGame()
     {
         if (isOnline)
@@ -61,7 +61,7 @@ function Buttons( { loggedIn, isOnline, gameResult, cleanupGame } :IButtons )
 	);
 }
 
-export default function GameOver( { loggedIn, isOnline, gameResult, cleanupGame } : IGameOver )
+export default function GameOver( { loggedIn, isOnline, gameResult, onReplay } : IGameOver )
 {
 	const title = gameResult === GameState.won ? "Well done!" : "Game over!";
 	const subText = gameResult === GameState.won ? "You Won!" : "You Lost...";
@@ -72,7 +72,7 @@ export default function GameOver( { loggedIn, isOnline, gameResult, cleanupGame 
 			<div className={styles.gameOver}>
 				<MenuTitle title={title} />
 				<SubText subText={subText} />
-				<Buttons loggedIn={loggedIn} isOnline={isOnline} gameResult={gameResult} cleanupGame={cleanupGame} />
+				<Buttons loggedIn={loggedIn} isOnline={isOnline} gameResult={gameResult} onReplay={onReplay} />
 			</div>
 			{ loggedIn && <SideBar /> }
 		</>

@@ -32,6 +32,10 @@ vi.mock("../../src/contexts/AuthContext", () => ({
 
 vi.mock("../../src/api/chatApi", () => apiMock);
 
+vi.mock("../../src/contexts/OperatorContext", () => ({
+    useOperators: () => ({ operators: 3 }),
+}));
+
 function subscribe(type: string, handler: (message: Record<string, unknown>) => void)
 {
     websocketMock.messages.set(type, handler);

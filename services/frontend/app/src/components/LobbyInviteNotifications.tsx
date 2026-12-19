@@ -1,5 +1,5 @@
-import { useContext, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { startTransition, useContext, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../contexts/AuthContext";
 import { ActiveGameContext } from "../contexts/ActiveGameContext";
@@ -20,10 +20,14 @@ interface IInviteNotificationCard
 // When A disappears and B becomes first, B starts with a clean state.
 function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificationCard)
 {
-    const { currentLobby: membership, switchToInvitedLobby, dismissLobbyInvite } = useLobbies();
+    const { currentLobby: membership, switchToInvitedLobby, dismissLobbyInvite, lobbySwitchPending, setLobbySwitchPending } = useLobbies();
     const navigate = useNavigate();
+    const location = useLocation();
     const hasActiveGame = useContext(ActiveGameContext);
     const [joining, setJoining] = useState(false);
+    // lobbySwitchPending is shared, so it also covers a switch started by a
+    // previous invitation card that is still in flight.
+    const switching = joining || lobbySwitchPending;
     const [confirmation, setConfirmation] = useState<{
         leaveLobby: boolean;
         gameType: GameType | null;
@@ -43,7 +47,7 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
 
     async function accept()
     {
-        if (joining)
+        if (switching)
             return;
 
         const gameType = getActiveGameType();
@@ -61,16 +65,27 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
 
         setJoining(true);
         setError(ErrorType.none);
+        // Holds back the old Lobby page's redirect until we have navigated.
+        setLobbySwitchPending(true);
 
         try
         {
             // Confirming closure of a local game is not consent to leave an
             // unknown server-side lobby. Let the server request that separately.
             await switchToInvitedLobby(String(invite.lobby_id), invite.invitation_id, confirmation?.leaveLobby ?? false);
-            navigate(`${RoutePath.mpLobby}/${invite.lobby_id}`);
+            // Switching from a lobby or game replaces it, so history never leads back to the old lobby.
+            const fromLobbyOrGame = location.pathname.startsWith(RoutePath.mpLobby)
+                || location.pathname.startsWith(RoutePath.game);
+            navigate(`${RoutePath.mpLobby}/${invite.lobby_id}`, { replace: fromLobbyOrGame });
+            // React Router applies navigations in a transition. Clearing the flag
+            // in the same transition renders both together; a plain update would
+            // render first and let the old Lobby page redirect.
+            startTransition(() => setLobbySwitchPending(false));
         }
         catch (cause)
         {
+            // No navigation to wait for.
+            setLobbySwitchPending(false);
             const mapped = mapLobbyApiError(cause);
             if (mapped === ErrorType.lobbySwitchConfirmationRequired)
             {
@@ -126,7 +141,7 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
                         {" Continue?"}
                     </p>
                     <div className={styles.actions}>
-                        <MossButton label={joining ? "Switching..." : "Leave & join"} disabled={joining} onClick={() => void accept()} />
+                        <MossButton label={joining ? "Switching..." : "Leave & join"} disabled={switching} onClick={() => void accept()} />
                         <MossButton label="Cancel" disabled={joining} onClick={() => setConfirmation(null)} />
                     </div>
                 </div>
@@ -134,7 +149,7 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
                 <>
                     {error !== ErrorType.none && <ErrorText error={error} />}
                     <div className={styles.actions}>
-                        <MossButton label={joining ? "Joining..." : "Join"} disabled={joining || cannotJoin} onClick={() => void accept()} />
+                        <MossButton label={joining ? "Joining..." : "Join"} disabled={switching || cannotJoin} onClick={() => void accept()} />
                         <MossButton label="Dismiss" disabled={joining} onClick={dismiss} />
                     </div>
                 </>
