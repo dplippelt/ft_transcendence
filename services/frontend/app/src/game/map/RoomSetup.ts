@@ -98,6 +98,7 @@ export class RoomSetup {
   private setupExitRoom(entrance: RoomNode, map: Map): RoomNode {
     map.roomGraph.resetNodes();
     entrance.visited = true;
+    entrance.score = 0;
 
     let maxDepth: number = 1;
     let maxSize: number = 1;
