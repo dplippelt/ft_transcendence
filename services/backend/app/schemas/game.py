@@ -82,6 +82,7 @@ class GameSceneState(BaseModel):
     dungeon_seed: int
     dungeon_config: DungeonConfigState
     enemies: list[Enemy]
+    exit_door_unlocked: bool
 
 
 class GameSnapshot(BaseModel):

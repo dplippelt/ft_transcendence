@@ -15,6 +15,7 @@ from app.game.game_scene.game_models import (
     EntityType,
     PlayerState,
 )
+from app.game.game_scene.level_progress import LevelProgress, LevelState
 from app.game.game_scene.physics_world import Body, Box, CollisionData, PhysicsWorld
 from app.game.game_scene.world_context import WorldContext
 from app.game.math_utils.bounding_box import Bound2D
@@ -41,6 +42,8 @@ class GameScene:
         self.entities: dict[int, Entity] = {}
         self.fsm: dict[int, FiniteStateMachine] = {}
         self.player_inputs: dict[int, Vector2] = {}
+        self.world = WorldContext(self)
+        self.level = LevelProgress(self.world)
 
         self.dungeon.generate(
             self.dungeon_seed, self.dungeon_config, self.physics_world
@@ -63,6 +66,7 @@ class GameScene:
         )
         self.physics_world.add_body(player.body)
         self.entities[player.id] = player
+        self.level.add_player()
 
         return PlayerState(
             id=player.id,
@@ -76,13 +80,17 @@ class GameScene:
 
     def remove_player(self, player_id: int) -> None:
         player = self.entities.get(player_id)
-        if player is None or player.type != EntityType.PLAYER:
+        if (player is None
+            or player.type != EntityType.PLAYER
+            or player.state == EntityState.DEAD):
             return
 
         if player.state == EntityState.IN_COMBAT:
             self.combat_over(player_id, False)
         else:
             self._kill_entity(player_id)
+            self.level.player_defeated()
+
 
     def set_player_input(self, player_id: int, direction: Direction) -> None:
         player_entity = self.entities.get(player_id)
@@ -131,11 +139,13 @@ class GameScene:
             self._kill_entity(player.combat_entity_id)
             player.combat_entity_id = -1
             player.state = EntityState.ALIVE
+            self.level.enemy_defeated()
         else:
             self._kill_entity(player.id)
             enemy = self.entities[player.combat_entity_id]
             enemy.combat_entity_id = -1
             enemy.state = EntityState.ALIVE
+            self.level.player_defeated()
 
     def get_player_state(self, player_id: int) -> PlayerState | None:
         player = self.entities.get(player_id)
@@ -155,12 +165,14 @@ class GameScene:
     def update(self, delta_time: float) -> None:
         self._player_update(delta_time)
         self._enemy_update(delta_time)
+        self.level.update()
 
     def get_state(self) -> GameSceneState:
         return GameSceneState(
             dungeon_seed=self.dungeon_seed,
             dungeon_config=self._get_dungeon_config_state(),
             enemies=self._get_enemy_states(),
+            exit_door_unlocked=self.level.get_level_state() in (LevelState.LEVEL_CLEARED, LevelState.LEVEL_WON)
         )
 
     def _player_update(self, delta_time: float) -> None:
@@ -240,8 +252,8 @@ class GameScene:
         spawn_points: list[Vector2] = self.dungeon.get_enemy_spawn_points()
         hit_box = Box(min=Vector2(0.20, 0.65), max=Vector2(0.80, 0.90))
         enemy_states = create_enemy_states()
-        world_context = WorldContext(self)
 
+        enemy_count = 0
         for point in spawn_points:
             room = self.dungeon.position_to_room(point)
             if room is None:
@@ -262,6 +274,9 @@ class GameScene:
                     room=room,
                 ),
             )
+            enemy_count += 1
             self.entities[enemy.id] = enemy
             self.physics_world.add_body(enemy.body)
-            self.fsm[enemy.id] = FiniteStateMachine(enemy, enemy_states, world_context)
+            self.fsm[enemy.id] = FiniteStateMachine(enemy, enemy_states, self.world)
+
+        self.level.set_enemy_count(enemy_count)

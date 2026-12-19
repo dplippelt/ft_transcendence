@@ -66,6 +66,22 @@ class WorldContext:
         entity.body.move(direction.normalize().scale(entity.speed * dt))
         return False
 
+    def open_passage(self) -> None:
+        self.dungeon.unlock_door_passage(self.physics_world)
+
+    def player_reached_exit(self) -> bool:
+        if self.dungeon.exit_stairs is None:
+            return False
+
+        exit = self.dungeon.exit_stairs
+        bodies = self.physics_world.box_overlap(exit, EXCLUDE_STATIC)
+        for body in bodies:
+            entity = self.game_scene.entities.get(body.entity_id)
+            if entity is not None and entity.type == EntityType.PLAYER and entity.state == EntityState.ALIVE:
+                return True
+
+        return False
+
     def __get_direction(
         self, position: Vector2, target: Vector2 | Body | None
     ) -> Vector2:
