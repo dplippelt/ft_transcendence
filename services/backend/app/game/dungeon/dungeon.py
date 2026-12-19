@@ -14,6 +14,7 @@ class Dungeon:
         self.map: Map | None = None
         self.walls: list[Body] = []
         self.exit_door: Body | None = None
+        self.exit_stairs: Box | None = None
         self.map_builder: MapBuilder = MapBuilder()
         self.room_setup: RoomSetup = RoomSetup()
 
@@ -23,6 +24,7 @@ class Dungeon:
         self.room_setup.apply(self.map)
         self.__create_wall_colliders(physics_world)
         self.__door_passage(physics_world)
+        self.__exit_passage()
 
     def get_player_spawn_point(self) -> Vector2:
         if (
@@ -43,6 +45,12 @@ class Dungeon:
             for room in self.map.rooms
             if room.type is RoomType.STANDARD and room.tile_node is not None
         ]
+
+    def get_exit_point(self) -> Vector2:
+        if self.map is None or self.map.exit is None or self.map.exit.tile_node is None:
+            raise RuntimeError("Unable to retrieve the exit point")
+
+        return self.map.exit.tile_node.position.to_vector2()
 
     def position_to_room(self, position: Vector2) -> Room | None:
         if self.map is None:
@@ -119,7 +127,12 @@ class Dungeon:
         )
         physics_world.add_body(self.exit_door)
 
-    # TODO: invoke this function when all enemies are defeated (next PR)
+    def __exit_passage(self) -> None:
+        position = self.get_exit_point()
+        min = position.clone().addXY(.1, .1)
+        max = position.clone().addXY(.9, .9)
+        self.exit_stairs = Box(min, max)
+
     def unlock_door_passage(self, physics_world: PhysicsWorld) -> None:
         if self.exit_door is None:
             return
