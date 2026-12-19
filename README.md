@@ -260,7 +260,8 @@ Module 10 is our custom module. The listed "complete web-based game" module requ
 
 Pull request numbers are given as evidence; the module documents describe the work per module.
 
-### bewong
+<details>
+<summary><strong>bewong</strong></summary>
 
 - **Contributions**:
    - **Project management:** Team coordination, project planning, task prioritization, dependency management and code reviews.
@@ -278,7 +279,10 @@ Pull request numbers are given as evidence; the module documents describe the wo
    - **Application state and lifecycle management.** Authentication, browser navigation, lobby membership and game sessions have interconnected but distinct lifecycles. Browser history navigation could unintentionally trigger lobby joins or restart games, while account deletion required considering both persistent data and active application state. I addressed these challenges by clarifying state ownership, separating navigation from intentional user actions, and coordinating cleanup across application components.
    - **Testing and architectural trade-offs.** SQLite-based tests did not adequately represent PostgreSQL behavior, particularly database constraints and concurrent operations. I moved backend testing to PostgreSQL, accepting additional infrastructure overhead for more representative tests, and introduced frontend regression tests. I also evaluated the impact of automatic session renewal on HTTP authentication, WebSocket connections and multiplayer sessions, prioritizing centralized session expiration handling over a larger refactor to reduce integration risk.
 
-### jboon
+</details>
+
+<details>
+<summary><strong>jboon</strong></summary>
 
 - **Contributions**:
    - Phaser setup (#1) and player movement (#4).
@@ -290,8 +294,10 @@ Pull request numbers are given as evidence; the module documents describe the wo
    - **Authoritative game server:** For online multiplayer, the game server had to be the source of truth. Players connecting and disconnecting at the same time caused race conditions when registering websockets, and I fixed this with asyncio locks. I also had to manage coroutines and clean up each game session properly. Translating TypeScript to Python wasn't hard in itself, but it required close attention to how the two languages handle data structures, because the differences can cause subtle bugs. For example, a TS Set didn't map cleanly to a Python set, which caused the layout mismatch described above. Keeping the client and server versions in parity took ongoing effort.
    - **Management of time and priorities:** I did an internship during this project, which slowed my progress considerably. Progress on the game server picked up again once I asked Takato for help. With his input, the server became more structured and was properly implemented, so the frontend could process the snapshots. This freed me to focus on the missing game scene and the features that had to run on the backend. 
    
+</details>
 
-### dlippelt
+<details>
+<summary><strong>dlippelt</strong></summary>
 
 - **Contributions**:
    - **Frontend structure and design system:** the Sass setup with a shared palette, fonts and mixins (#3), reusable components, contexts for auth, user, friends and chat (#10, #17), and back navigation based on browser history (#66).
@@ -305,7 +311,10 @@ Pull request numbers are given as evidence; the module documents describe the wo
    - **Keeping two turn timers in step.** Phaser's timer decides when a turn ends, but the visible bar is a CSS animation in React, and the two fell out of step: Escape during the enemy's turn brought the bar back, and switching tabs only paused the game during combat. I kept Phaser's timer as the only source of truth: the bar restarts from the elapsed time Phaser reports, and pause and blur handling moved into the game manager scene so it covers every scene.
    - **A shared camera for local co-op.** The camera follows the midpoint between both players, and a tether stops them from moving more than a screen apart. Updating the camera in update() left it a frame behind the sprites, making them ghost, because Phaser syncs physics positions afterwards; it now moves just before rendering. When a player died or exited, enemies kept chasing the hidden dead player and the survivor stayed tethered to their last position. Dead players are now removed, and the tether is released as soon as either player dies or exits.
 
-### tmitsuya
+</details>
+
+<details>
+<summary><strong>tmitsuya</strong></summary>
 
 - **Contributions**:
    - **Combat system (single player):** cards, a dynamically weighted deck and hand (#5, #9, #19), equation evaluation (#15), turn flow (#23), the layout manager and tween-based combat animations (#44), with the guard rule (#44), solvable target numbers with combos (#58) and the selected operators in combat (#65).
@@ -323,7 +332,10 @@ Pull request numbers are given as evidence; the module documents describe the wo
    - **Keeping time and coping with slow networks.** The game loop slept one tick minus its work time, so it ran slightly slower than the clients sent actions and the action queues kept growing. On slow connections, snapshots were also bigger than the bandwidth, and one slow player delayed the other. I switched to fixed ticks from accumulated real time, shrank the snapshots (about 1.8 kB in combat, 350 B in the dungeon) and gave every connection its own sender task (#113).
    - **Reconnection and lobby lifecycle.** After a reconnect, the server dropped every action because the sequence numbers did not restart, and a player who resumed alone got a frozen game. I reset the sequence on (re)connect, let close codes decide when to reconnect, and kept lobbies and game sessions in sync (#96, #99, #102).
 
-### spyun
+</details>
+
+<details>
+<summary><strong>spyun</strong></summary>
 
 - **Contributions**:
    - The FastAPI project structure (#2), user endpoints (#24) and friend-gated real-time chat (#22).
@@ -336,6 +348,8 @@ Pull request numbers are given as evidence; the module documents describe the wo
    - **Rate limiter growth and races.** The first invite limiter kept an unsorted list of timestamps per key, which grew without bound and was not safe under concurrent requests. I replaced it with an O(1) fixed-window counter per key and fixed two races found in review (#43, #45, #48).
    - **Authenticating WebSockets.** Browsers cannot set custom headers on the WebSocket handshake, so the chat socket first took the token as a query parameter, sharing its lookup with HTTP authentication (#22). bewong later replaced this with single-use tickets.
    - **Keeping client addresses behind the proxy.** Behind Caddy, every request comes from the proxy's address, which would merge all users into one rate-limit bucket. The backend now trusts forwarded headers, which is only safe because Caddy is the only service with a published port (#95).
+
+</details>
 
 ---
 
