@@ -20,11 +20,14 @@ interface IInviteNotificationCard
 // When A disappears and B becomes first, B starts with a clean state.
 function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificationCard)
 {
-    const { currentLobby: membership, switchToInvitedLobby, dismissLobbyInvite, setLobbySwitchPending } = useLobbies();
+    const { currentLobby: membership, switchToInvitedLobby, dismissLobbyInvite, lobbySwitchPending, setLobbySwitchPending } = useLobbies();
     const navigate = useNavigate();
     const location = useLocation();
     const hasActiveGame = useContext(ActiveGameContext);
     const [joining, setJoining] = useState(false);
+    // lobbySwitchPending is shared, so it also covers a switch started by a
+    // previous invitation card that is still in flight.
+    const switching = joining || lobbySwitchPending;
     const [confirmation, setConfirmation] = useState<{
         leaveLobby: boolean;
         gameType: GameType | null;
@@ -44,7 +47,7 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
 
     async function accept()
     {
-        if (joining)
+        if (switching)
             return;
 
         const gameType = getActiveGameType();
@@ -138,7 +141,7 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
                         {" Continue?"}
                     </p>
                     <div className={styles.actions}>
-                        <MossButton label={joining ? "Switching..." : "Leave & join"} disabled={joining} onClick={() => void accept()} />
+                        <MossButton label={joining ? "Switching..." : "Leave & join"} disabled={switching} onClick={() => void accept()} />
                         <MossButton label="Cancel" disabled={joining} onClick={() => setConfirmation(null)} />
                     </div>
                 </div>
@@ -146,7 +149,7 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
                 <>
                     {error !== ErrorType.none && <ErrorText error={error} />}
                     <div className={styles.actions}>
-                        <MossButton label={joining ? "Joining..." : "Join"} disabled={joining || cannotJoin} onClick={() => void accept()} />
+                        <MossButton label={joining ? "Joining..." : "Join"} disabled={switching || cannotJoin} onClick={() => void accept()} />
                         <MossButton label="Dismiss" disabled={joining} onClick={dismiss} />
                     </div>
                 </>
