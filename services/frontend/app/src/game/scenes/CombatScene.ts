@@ -71,8 +71,6 @@ export default class CombatScene extends Phaser.Scene {
     EventBus.addListener(CombatEvent.getTurnTimerState, this.combatManager.sendElapsedPlayerTime, this.combatManager)
     EventBus.addListener(CombatEvent.attack, this.combatManager.execute, this.combatManager);
     EventBus.addListener(CombatEvent.draw, this.combatManager.redrawCards, this.combatManager);
-
-    EventBus.emit("current-scene-ready", this);
   }
 
   update() {

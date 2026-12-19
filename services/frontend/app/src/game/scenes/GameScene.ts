@@ -102,8 +102,6 @@ export default class GameScene extends Scene {
       }
 
     });
-
-    EventBus.emit("current-scene-ready", this);
   }
 
   getPlayerOne(): Player {
