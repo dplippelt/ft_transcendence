@@ -12,6 +12,7 @@ export interface StartGameOptions {
 
 const gameConfig: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
+  banner: false,
   disableContextMenu: true,
   transparent: true,
   scale: {

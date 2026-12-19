@@ -133,10 +133,7 @@ export default function TargetNumbers()
 	const nNumbers = filteredNumbers.length;
 
 	if ( nNumbers < 1 || nNumbers > numberPositions.length )
-	{
-		console.error(`Invalid number of target values: ${nNumbers}`);
 		return null;
-	}
 
 	const positions = numberPositions[nNumbers - 1]
 
