@@ -244,16 +244,13 @@ export default function FriendsProvider( { children } : {children: ReactNode} )
 				{
 					await request;
 				}
-				catch (error)
+				catch
 				{
 					if ( !isCurrentSession() || revisionRef.current !== revision )
 						return;
 
 					if ( retriesLeft === 0 )
-					{
-						console.warn("Failed to refresh friends", error);
 						return;
-					}
 
 					retryTimeoutID = window.setTimeout(() =>
 					{
@@ -330,10 +327,7 @@ export default function FriendsProvider( { children } : {children: ReactNode} )
     {
         if (accessTokenRef.current !== requestToken || sessionRevisionRef.current !== sessionRevision)
             return;
-        await refresh().catch(error =>
-        {
-            console.warn("Failed to refresh friends after mutation", error);
-        });
+        await refresh().catch(() => {});
     }
 
 	async function addFriend( target: FriendRequestTarget )

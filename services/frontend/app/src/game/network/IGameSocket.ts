@@ -11,7 +11,6 @@ export enum ActionType {
   DRAW_CARD = 3,
   PLAY_CARDS = 4,
   LEAVE = 5,
-  DEBUG_START_COMBAT = 99, // TODO: remove when combats start from enemy collisions
 }
 
 // Python IntFlag + auto() -> 1, 2, 4, 8 (bit flags, so diagonals can be combined)
@@ -54,6 +53,7 @@ export enum ServerGameState {
   RUNNING = 2,
   LEVEL_COMPLETE = 3,
   GAME_OVER = 4,
+  GAME_WON = 5,
 }
 
 export enum PlayerState {
@@ -72,14 +72,15 @@ export interface SnapshotPlayer {
   sequence: number;
   state: PlayerState;
   hp: number;
+  max_hp: number;
   mp: number;
+  max_mp: number;
 }
 
 export interface SnapshotEnemy {
   enemy_id: number;
   x: number;
   y: number;
-  fsm_state: number;
 }
 
 interface DungeonConfigState {
@@ -93,6 +94,7 @@ interface GameSceneState {
   dungeon_seed: number;
   dungeon_config: DungeonConfigState;
   enemies: SnapshotEnemy[];
+  exit_door_unlocked: boolean;
 }
 
 export interface GameSnapshot {
@@ -104,6 +106,8 @@ export interface GameSnapshot {
   user_player_id: number;
   players: SnapshotPlayer[];
   game_scene: GameSceneState
+  level: number;
+  total_level: number;
   combat: CombatState[];
   receivedAt: number;
 }

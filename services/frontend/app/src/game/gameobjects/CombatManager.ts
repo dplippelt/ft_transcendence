@@ -77,7 +77,6 @@ export default class CombatManager {
     this.fillCardHand();
     this.executeManager.reset();
     this.executeManager.generateTargetNumbersFromHand(this.cardManager.cardHand);
-    this.executeManager.test_getValidFormula(this.scene);
   }
 
   fillCardHand() {

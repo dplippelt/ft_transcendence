@@ -32,8 +32,6 @@ export default class MultiCombatScene extends Scene implements INetworkScene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.removeUIListeners(listeners);
     });
-
-    EventBus.emit("current-scene-ready", this);
   }
 
   nextAction(): Action | null {

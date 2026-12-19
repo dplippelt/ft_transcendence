@@ -19,11 +19,13 @@ MAX_INPUT_BACKLOG = 3 # actions allowed to wait in the queue
 
 
 class GameSimulation:
-    def __init__(self, game_id: str, ops_mask: int | None = None):
+    def __init__(self, game_id: str, ops_mask: int | None = None, total_level: int = 2):
         self.game_id: str = game_id
         self.tick_id: int = 0
         self.game_state: GameState = GameState.PAUSED
 
+        self.level: int = 1
+        self.total_level = total_level
         self.game_scene = GameScene()
         self.players: dict[int, Player] = {}
         self.player_actions: dict[int, deque[PlayerAction]] = {}
@@ -33,6 +35,9 @@ class GameSimulation:
         self.ops_mask: int | None = ops_mask
 
     def tick(self, delta_time: float) -> None:
+        if self.is_game_end():
+            return
+
         self.tick_id += 1
 
         # 1. one action per player per tick
@@ -46,8 +51,8 @@ class GameSimulation:
             self._apply_action(user_id, player_action.action)
             player.sequence = player_action.sequence
 
-        # 2. TODO (Jose: movement, enemies, collisions -> start combats)
         self.game_scene.update(delta_time)
+        self._check_level_completed()
         self._game_player_update()
 
         # 3. time-driven
@@ -56,6 +61,7 @@ class GameSimulation:
 
         # 4. finished combats: copy hp/mp back, remove after a grace period
         self._clean_up_combats()
+        self._check_game_over()
 
     def _apply_action(self, user_id: int, action: Action):
         combat = self.combats.get(user_id)
@@ -74,14 +80,13 @@ class GameSimulation:
 
     def _start_combat(self, user_id: int, enemy_id: int) -> None:
         player = self.players[user_id]
-        # TODO: max_hp should come from Player.max_hp (add it to the Player model in the final PR)
         combat = CombatManager(
             combat_id=str(uuid4()),
             player_id=player.player_id,
             enemy_id=enemy_id,
-            player=CombatPlayerStatus(hp=player.hp, max_hp=player.hp, mp=player.mp),
-            enemy=EnemyLevel.EASY.value, #TODO should be from the enemy's level
-            ops_mask=self.ops_mask
+            player=CombatPlayerStatus(hp=player.hp, max_hp=player.max_hp, mp=player.mp, max_mp=player.max_mp),
+            enemy=EnemyLevel.EASY.value,  # TODO should be from the enemy's level
+            ops_mask=self.ops_mask,
         )
         combat.start(self.tick_id)
         self.combats[user_id] = combat
@@ -114,6 +119,42 @@ class GameSimulation:
         elif state.result is CombatResult.WIN:
             self.game_scene.combat_over(player.player_id, True)
 
+    def _check_level_completed(self) -> None:
+        if not self.game_scene.is_completed() or self.combats:
+            return
+
+        if self.level < self.total_level:
+            self._next_level()
+        else:
+            self.game_state = GameState.GAME_WON
+
+    def _next_level(self) -> None:
+        new_level = GameScene()
+        for player in self.players.values():
+            game_player = new_level.create_player()
+            player.x = game_player.x
+            player.y = game_player.y
+            player.player_id = game_player.id
+            player.hp = player.max_hp
+            player.mp = player.max_mp
+            player.state |= PlayerState.ALIVE
+
+        self.game_scene = new_level
+        self.level += 1
+
+    def _check_game_over(self) -> None:
+        if self.combats:
+            return
+
+        for player in self.players.values():
+            if player.state & PlayerState.ALIVE:
+                return
+
+        self.game_state = GameState.GAME_OVER
+
+    def is_game_end(self) -> bool:
+        return self.game_state == GameState.GAME_OVER or self.game_state == GameState.GAME_WON
+
     def _game_player_update(self):
         for user_id, player in self.players.items():
             if not (player.state & PlayerState.ALIVE):
@@ -143,7 +184,9 @@ class GameSimulation:
             state=PlayerState.ALIVE | PlayerState.CONNECTED,
             sequence=0,
             hp=10,
+            max_hp=10,
             mp=10,
+            max_mp=10,
         )
 
     def connect_player(self, user_id: int):
@@ -162,10 +205,23 @@ class GameSimulation:
         self.players[user_id].state &= ~PlayerState.CONNECTED
 
     def remove_player(self, user_id: int) -> None:
-        self.players.pop(user_id, None)
+        player = self.players.pop(user_id, None)
         self.player_actions.pop(user_id, None)
         self.combats.pop(user_id, None)
         self._combat_finished_at.pop(user_id, None)
+
+        if player is not None:
+            self.game_scene.remove_player(player.player_id)
+
+    def get_players(self) -> list[Player]:
+        players: list[Player] = []
+
+        for player in self.players.values():
+            if (player.state & PlayerState.ALIVE) == 0 or (player.state & PlayerState.CONNECTED) == 0:
+                continue
+            players.append(player)
+
+        return players
 
     def enqueue_player_action(self, user_id: int, player_action: PlayerAction):
         assert user_id in self.players, f"user {user_id} not listed"
@@ -199,7 +255,9 @@ class GameSimulation:
             tick_id=self.tick_id,
             state=self.game_state,
             user_player_id=self.players[user_id].player_id,
-            players=list(self.players.values()),
+            players=self.get_players(),
             game_scene=self.game_scene.get_state(),
+            level=self.level,
+            total_level=self.total_level,
             combat=[self.combats[user_id].get_state()] if user_id in self.combats else [],
         )

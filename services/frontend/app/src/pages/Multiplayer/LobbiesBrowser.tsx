@@ -253,7 +253,6 @@ export default function LobbiesBrowser()
         }
         catch (error)
         {
-            console.error("Failed to refresh lobbies:", error);
             setError(mapLobbyApiError(error));
         }
     }, [refreshLobbies, setError]);

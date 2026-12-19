@@ -35,15 +35,10 @@ export default function App()
     return game !== null && (gameType === undefined || game.registry.get(RegistryKey.gameURL)?.gameType === gameType);
   }, []);
 
-  // Event emitted from the PhaserGame component
-  const currentScene = (scene: Phaser.Scene) => {
-    console.log(`current loaded scene: ${scene.scene.key}`);
-  }
-
   return (
     <ActiveGameContext.Provider value={hasActiveGame}>
     <BrowserRouter>
-      <PhaserGame currentActiveScene={currentScene} gameRef={gameRef} />
+      <PhaserGame gameRef={gameRef} />
       <Routes>
         <Route path={RoutePath.landingPage} element={ <LandingPage/> } />
         <Route path={RoutePath.auth} element={<Auth />} />

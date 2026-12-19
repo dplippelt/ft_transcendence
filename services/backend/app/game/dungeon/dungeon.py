@@ -1,9 +1,10 @@
 import random
 
-from app.game.dungeon.dungeon_models import DungeonConfig, RoomType, Tile
+from app.game.dungeon.dungeon_models import DungeonConfig, Room, RoomType, Tile
 from app.game.dungeon.map_builder import Map, MapBuilder
 from app.game.dungeon.room_setup import RoomSetup
 from app.game.game_scene.physics_world import Body, Box, PhysicsWorld
+from app.game.math_utils.random_util import random_point
 from app.game.math_utils.vector2 import Vector2
 
 
@@ -13,6 +14,7 @@ class Dungeon:
         self.map: Map | None = None
         self.walls: list[Body] = []
         self.exit_door: Body | None = None
+        self.exit_stairs: Box | None = None
         self.map_builder: MapBuilder = MapBuilder()
         self.room_setup: RoomSetup = RoomSetup()
 
@@ -22,9 +24,14 @@ class Dungeon:
         self.room_setup.apply(self.map)
         self.__create_wall_colliders(physics_world)
         self.__door_passage(physics_world)
+        self.__exit_passage()
 
     def get_player_spawn_point(self) -> Vector2:
-        if self.map is None or self.map.entrance is None or self.map.entrance.tile_node is None:
+        if (
+            self.map is None
+            or self.map.entrance is None
+            or self.map.entrance.tile_node is None
+        ):
             raise RuntimeError("Unable to retrieve player spawn point")
 
         return self.map.entrance.tile_node.position.to_vector2()
@@ -38,6 +45,30 @@ class Dungeon:
             for room in self.map.rooms
             if room.type is RoomType.STANDARD and room.tile_node is not None
         ]
+
+    def get_exit_point(self) -> Vector2:
+        if self.map is None or self.map.exit is None or self.map.exit.tile_node is None:
+            raise RuntimeError("Unable to retrieve the exit point")
+
+        return self.map.exit.tile_node.position.to_vector2()
+
+    def position_to_room(self, position: Vector2) -> Room | None:
+        if self.map is None:
+            return None
+
+        tile_position = position.to_vector2int()
+        for room in self.map.rooms:
+            if room.aabb.is_point_within(tile_position):
+                return room
+        return None
+
+    def get_random_position_in_room(self, position: Vector2) -> Vector2:
+        room = self.position_to_room(position)
+        if room is None:
+            return position
+
+        inside = room.aabb.clone().shrink()
+        return random_point(inside.min, inside.max).to_vector2()
 
     def __create_wall_colliders(self, physics_world: PhysicsWorld) -> None:
         if self.map is None:
@@ -96,7 +127,12 @@ class Dungeon:
         )
         physics_world.add_body(self.exit_door)
 
-    # TODO: invoke this function when all enemies are defeated (next PR)
+    def __exit_passage(self) -> None:
+        position = self.get_exit_point()
+        min = position.clone().addXY(.1, .1)
+        max = position.clone().addXY(.9, .9)
+        self.exit_stairs = Box(min, max)
+
     def unlock_door_passage(self, physics_world: PhysicsWorld) -> None:
         if self.exit_door is None:
             return

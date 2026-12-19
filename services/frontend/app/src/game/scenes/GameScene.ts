@@ -1,5 +1,4 @@
 import { Scene, Scenes, GameObjects } from "phaser";
-import { EventBus } from "../EventBus";
 import { Dungeon } from "../gameobjects/dungeon/Dungeon.ts";
 import { WallType, FloorType, PassageType, FoilageType, type TileSetMap } from "../map/TileSetMap.ts";
 import Player from "../gameobjects/Player.ts";
@@ -102,8 +101,6 @@ export default class GameScene extends Scene {
       }
 
     });
-
-    EventBus.emit("current-scene-ready", this);
   }
 
   getPlayerOne(): Player {

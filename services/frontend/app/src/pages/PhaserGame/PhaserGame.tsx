@@ -17,19 +17,12 @@ import { ErrorType } from "../../utils/errors";
 import useGameStartRestriction from "../../hooks/useGameStartRestriction";
 import ConnectionOverlay from "../../components/Game/ConnectionOverlay";
 
-export interface IRefPhaserGame {
-  game: Phaser.Game | null;
-  scene: Phaser.Scene | null;
-}
-
 interface IPhaserGame
 {
-  currentActiveScene?: (scene_instance: Phaser.Scene) => void;
   gameRef: React.RefObject<Phaser.Game | null>;
 }
 
 interface IGame {
-  currentActiveScene?: (scene_instance: Phaser.Scene) => void;
   gameRef: React.RefObject<Phaser.Game | null>;
   canStartGame: boolean;
   gameURL: GameURL | null;
@@ -37,7 +30,7 @@ interface IGame {
   cleanupGame: () => void;
 }
 
-function Game( { currentActiveScene, gameRef, canStartGame, gameURL, fetchTicket, cleanupGame } : IGame )
+function Game( { gameRef, canStartGame, gameURL, fetchTicket, cleanupGame } : IGame )
 {
     const startedSessionRef = useRef<string | null>(null);
 
@@ -57,18 +50,6 @@ function Game( { currentActiveScene, gameRef, canStartGame, gameURL, fetchTicket
       }
     }, [gameRef, canStartGame, gameURL, fetchTicket, cleanupGame]);
 
-    useEffect(() => {
-      EventBus.on("current-scene-ready", (scene_instance: Phaser.Scene) => {
-        if (currentActiveScene && typeof currentActiveScene === "function") {
-          currentActiveScene(scene_instance);
-        }
-      });
-
-      return () => {
-        EventBus.removeListener("current-scene-ready");
-      };
-    }, [currentActiveScene]);
-
     return <div id="game-container" />;
 }
 
@@ -78,7 +59,7 @@ function Game( { currentActiveScene, gameRef, canStartGame, gameURL, fetchTicket
  * whether to destroy the running instance on navigation using an explicit allowlist
  * of routes (Friends, Profile, etc.) where the game should keep running
  * in the background. */
-export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGame )
+export default function PhaserGame( { gameRef } : IPhaserGame )
 {
   const { auth, sessionExpired } = useAuth();
   const { setError } = useError();
@@ -329,7 +310,6 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
       <div className={`${styles.gameWrapper} ${ isGameURL ? "" : styles.hidden }`}>
         <GameBackground inCombat={inCombat} />
         <Game
-          currentActiveScene={currentActiveScene}
           gameRef={gameRef}
           canStartGame={canStartGame}
           gameURL={gameURLParams}
@@ -337,8 +317,7 @@ export default function PhaserGame( { currentActiveScene, gameRef } : IPhaserGam
           cleanupGame={cleanupGame}
         />
         <CombatUI inCombat={inCombat} />
-        {/* TODO: level indicator for online co-op */}
-        { isGameURL && !inCombat && !isOnline && <LevelIndicator /> }
+        { isGameURL && !inCombat && <LevelIndicator /> }
         <GameUI gameMenuVis={gameMenuVis} loggedIn={loggedIn} />
         { isOnline && isGameURL && <ConnectionOverlay status={connectionStatus} /> }
       </div>

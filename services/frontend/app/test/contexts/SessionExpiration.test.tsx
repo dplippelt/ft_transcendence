@@ -32,6 +32,7 @@ vi.mock("../../src/components/Game/CombatUI", () => ({ default: () => null }));
 vi.mock("../../src/components/Game/GameBackground", () => ({ default: () => null }));
 vi.mock("../../src/components/Game/GameOver", () => ({ default: () => null }));
 vi.mock("../../src/components/Game/ConnectionOverlay", () => ({default: () => null,}));
+vi.mock("../../src/components/Game/LevelIndicator", () => ({ default: () => null}));
 const cleanup = vi.hoisted(() => vi.fn());
 vi.mock("../../src/hooks/useSessionCleanup", () => ({ default: () => cleanup }));
 vi.mock("../../src/components/Background", () => ({ default: () => null }));

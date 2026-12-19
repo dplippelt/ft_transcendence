@@ -97,9 +97,7 @@ export function LobbyChatHistory()
 
 		function refresh()
 		{
-			void loadLobbyMessages(currentLobbyID).catch(error =>
-				console.warn("Failed to load lobby chat history:", error)
-			);
+			void loadLobbyMessages(currentLobbyID).catch(() => {});
 		}
 
 		// Backfill on entry/refresh and after the shared WebSocket reconnects.
