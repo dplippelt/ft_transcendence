@@ -33,6 +33,7 @@ export class MultiGameManagerScene extends Scene {
   private _isGameOver: boolean = false;
   private _isGameVisible: boolean = true;
   private _isChatFocused: boolean = false;
+  private _isGameMenuOpen: boolean = false;
 
   constructor() {
     super("multi-game-manager");
@@ -85,11 +86,13 @@ export class MultiGameManagerScene extends Scene {
 
     EventBus.addListener(GameEvent.gameVis, this.onGameVisChange, this);
     EventBus.addListener(GameEvent.chatFocus, this.onChatFocusChange, this);
+    EventBus.addListener(GameEvent.gameMenuVis, this.onGameMenuVisChange, this);
 
     this.events.once(Phaser.Scenes.Events.DESTROY, () => {
       window.clearInterval(keepAlive);
       EventBus.removeListener(GameEvent.gameVis, this.onGameVisChange, this);
       EventBus.removeListener(GameEvent.chatFocus, this.onChatFocusChange, this);
+      EventBus.removeListener(GameEvent.gameMenuVis, this.onGameMenuVisChange, this);
     });
   }
 
@@ -101,12 +104,18 @@ export class MultiGameManagerScene extends Scene {
     this._isChatFocused = focused;
   }
 
+  private onGameMenuVisChange(open: boolean) {
+    this._isGameMenuOpen = open;
+  }
+
   /* Disables keyboard input and capture for the game scenes while the chat is focused
    * (or the game is not visible), so keys like WASD and Backspace reach the chat input.
+   * Also disabled while the game menu is open: an online game can't be paused, so this
+   * stops the player from moving or playing cards behind the menu.
    * Applied every frame instead of on change: MultiGameScene is re-created on reconnect and
    * its KeyboardComponent calls enableGlobalCapture() when the local player spawns. */
   private updateGlobalCapture() {
-    const shouldCapture = this._isGameVisible && !this._isChatFocused;
+    const shouldCapture = this._isGameVisible && !this._isChatFocused && !this._isGameMenuOpen;
 
     for (const scene of [this._gameScene, this._combatScene]) {
       const keyboard = scene?.input?.keyboard;
