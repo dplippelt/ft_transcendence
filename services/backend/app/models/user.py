@@ -74,7 +74,7 @@ class User(Base):
         nullable=True,
     )
 
-    two_factor_last_management_timecode: Mapped[int | None] = mapped_column(
+    two_factor_last_used_timecode: Mapped[int | None] = mapped_column(
         Integer,
         nullable=True,
     )

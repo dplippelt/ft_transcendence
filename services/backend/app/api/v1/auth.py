@@ -71,7 +71,6 @@ from app.services.two_factor_service import (
     generate_two_factor_secret,
     hash_recovery_code,
     match_unused_encrypted_two_factor_timecode,
-    verify_encrypted_two_factor_code,
 )
 from app.services.user_service import ensure_username_is_available
 from app.services.websocket_ticket_service import (
@@ -162,8 +161,8 @@ def normalize_email(email: str) -> str:
     return email.strip().lower()
 
 
-def create_token_for_user(user: User) -> Token:
-    access_token = create_access_token(data={"sub": str(user.id)})
+def create_token_for_user(user_id: int) -> Token:
+    access_token = create_access_token(data={"sub": str(user_id)})
 
     return Token(
         access_token=access_token,
@@ -173,7 +172,7 @@ def create_token_for_user(user: User) -> Token:
 
 def complete_login_for_user(user: User,) -> Token | TwoFactorChallenge:
     if not user.two_factor_enabled:
-        return create_token_for_user(user)
+        return create_token_for_user(user.id)
 
     challenge_token  = create_two_factor_challenge_token(user.id)
 
@@ -327,7 +326,7 @@ def get_user_for_two_factor_update(db: Session, user_id: int,) -> User:
         db.query(User)
         .filter(User.id == user_id)
         .populate_existing()
-        .with_for_update() #lock the row to prevent race conditions during two-factor setup/confirmation
+        .with_for_update()  # Serialize 2FA state changes with TOTP login.
         .one()
     )
 
@@ -796,7 +795,7 @@ def begin_two_factor_setup(db: Session, current_user: User) -> TwoFactorSetupRes
     if user.two_factor_secret is None:
         secret = generate_two_factor_secret()
         user.two_factor_secret = encrypt_two_factor_secret(secret,)
-        user.two_factor_last_management_timecode = None
+        user.two_factor_last_used_timecode = None
 
         try:
             db.commit()
@@ -837,7 +836,7 @@ def confirm_two_factor(data: TwoFactorCode, db: DbSession, current_user: Current
     matched_timecode = match_unused_encrypted_two_factor_timecode(
         encrypted_secret,
         data.code,
-        user.two_factor_last_management_timecode,
+        user.two_factor_last_used_timecode,
     )
 
     if matched_timecode is None:
@@ -846,7 +845,7 @@ def confirm_two_factor(data: TwoFactorCode, db: DbSession, current_user: Current
             code=ErrorCode.INVALID_TWO_FACTOR_CODE,
         )
 
-    user.two_factor_last_management_timecode = matched_timecode
+    user.two_factor_last_used_timecode = matched_timecode
     user.two_factor_enabled = True
 
     recovery_codes = generate_recovery_codes()
@@ -889,7 +888,15 @@ def two_factor_login(data: TwoFactorLogin, db: DbSession, request: Request,):
         )
 
     _check_two_factor_rate_limit(user_id)
-    user = db.query(User).filter(User.id == user_id).first()
+    # Serialize TOTP consumption with login and all 2FA management operations.
+    # A challenge may refer to a user that has since been deleted.
+    user = (
+        db.query(User)
+        .filter(User.id == user_id)
+        .populate_existing()
+        .with_for_update()
+        .one_or_none()
+    )
 
     if user is None or not user.is_active:
         raise unauthorized(
@@ -911,16 +918,29 @@ def two_factor_login(data: TwoFactorLogin, db: DbSession, request: Request,):
             code=ErrorCode.TWO_FACTOR_CHALLENGE_INVALID,
         )
 
-    if not verify_encrypted_two_factor_code(
+    matched_timecode = match_unused_encrypted_two_factor_timecode(
         encrypted_secret,
         data.code,
-    ):
+        user.two_factor_last_used_timecode,
+    )
+    if matched_timecode is None:
         raise unauthorized(
-            "Invalid two-factor authentication code",
+            "Invalid or already used two-factor authentication code",
             code=ErrorCode.INVALID_TWO_FACTOR_CODE,
         )
 
-    return create_token_for_user(user)
+    user.two_factor_last_used_timecode = matched_timecode
+    try:
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        raise bad_request(
+            "Two-factor authentication failed",
+            code=ErrorCode.TWO_FACTOR_FAILED,
+        )
+
+    # Issue the token only after the time step has been durably consumed.
+    return create_token_for_user(user_id)
 
 @router.delete("/2fa", response_model=UserResponse)
 def disable_two_factor(data: TwoFactorCode, db: DbSession, current_user: CurrentUser,):
@@ -948,7 +968,7 @@ def disable_two_factor(data: TwoFactorCode, db: DbSession, current_user: Current
     matched_timecode = match_unused_encrypted_two_factor_timecode(
         encrypted_secret,
         data.code,
-        user.two_factor_last_management_timecode,
+        user.two_factor_last_used_timecode,
     )
 
     if matched_timecode is None:
@@ -959,7 +979,7 @@ def disable_two_factor(data: TwoFactorCode, db: DbSession, current_user: Current
 
     user.two_factor_enabled = False
     user.two_factor_secret = None
-    user.two_factor_last_management_timecode = None
+    user.two_factor_last_used_timecode = None
 
     db.query(TwoFactorRecoveryCode).filter(
         TwoFactorRecoveryCode.user_id == user.id,
@@ -1036,7 +1056,7 @@ def two_factor_recovery(data: TwoFactorRecoveryLogin, db: DbSession, request: Re
             code=ErrorCode.TWO_FACTOR_FAILED,
         )
 
-    return create_token_for_user(user)
+    return create_token_for_user(user_id)
 
 
 @router.post("/2fa/recovery-codes", response_model=TwoFactorRecoveryCodesResponse,)
@@ -1061,7 +1081,7 @@ def regenerate_two_factor_recovery_codes(data: TwoFactorCode, db: DbSession, cur
     matched_timecode = match_unused_encrypted_two_factor_timecode(
         encrypted_secret,
         data.code,
-        user.two_factor_last_management_timecode,
+        user.two_factor_last_used_timecode,
     )
 
     if matched_timecode is None:
@@ -1070,7 +1090,7 @@ def regenerate_two_factor_recovery_codes(data: TwoFactorCode, db: DbSession, cur
             code=ErrorCode.INVALID_TWO_FACTOR_CODE,
         )
 
-    user.two_factor_last_management_timecode = matched_timecode
+    user.two_factor_last_used_timecode = matched_timecode
     recovery_codes = generate_recovery_codes()
 
     db.query(TwoFactorRecoveryCode).filter(

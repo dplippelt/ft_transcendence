@@ -22,6 +22,7 @@ MIGRATIONS=(
     "$MIGRATIONS_DIR/20261129_remove_legacy_scores_and_dungeons.sql"
     "$MIGRATIONS_DIR/20261203_relative_avatar_urls.sql"
     "$MIGRATIONS_DIR/20261206_case_insensitive_username.sql"
+    "$MIGRATIONS_DIR/20261218_shared_totp_timecode.sql"
 )
 
 
@@ -85,7 +86,7 @@ check_2fa()
 		'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc \
 		"SELECT column_name FROM information_schema.columns \
 		WHERE table_name = '\''users'\'' \
-		AND column_name = '\''two_factor_last_management_timecode'\'';"'
+		AND column_name = '\''two_factor_last_used_timecode'\'';"'
 }
 
 case "${1:-}" in
