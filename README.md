@@ -38,6 +38,7 @@ Players explore procedurally generated dungeons. When a monster catches them, a 
 - **Dungeon exploration**: procedurally generated rooms and hallways, enemies that spot and chase the player, and an exit that unlocks once every enemy is defeated.
 - **Card-based combat**: targets that need 1, 2 or 3 operators deal 2, 4 or 8 damage. Turns are timed, mana (MP) redraws the hand, and a hit protects the player from the enemy's next attack.
 - **Three game modes**: single player, local co-op (two players on one keyboard) and online co-op (two players on separate computers, run by the server).
+- **Cooperative rules**: a fallen player is revived at the start of the next level.
 - **Game customization**: choose which operators are in play (at least one); addition and subtraction are the default.
 - **In-game manual**: an illustrated How to Play page.
 - **Accounts and social features**: password or Google sign-in, optional 2FA, profiles, friends with live online status, real-time chat, multiplayer lobbies and invitations, and permanent account deletion.
@@ -70,10 +71,8 @@ The containers use Node.js 22 (frontend build), Python 3.13 (backend), PostgreSQ
 
 - **`.env`** (committed): non-sensitive settings only, such as the database name, the public Google client ID and the public origin. It contains no passwords or keys.
 - **`.env.secrets`** (ignored by Git): credentials and keys. `make` creates it and generates the secrets (`POSTGRES_PASSWORD`, `DATABASE_URL`, `SECRET_KEY` and the two 2FA keys). A template is provided in `.env.secrets.example`.
-
-**HTTPS.** Caddy is the only service with a port on the host. By default the application runs at `https://localhost:8443` (`HTTPS_PORT=8443`, `PUBLIC_ORIGIN=https://localhost:8443`), and the API is served under `/api`. Caddy issues the TLS certificate from its own local CA, which is kept in a Docker volume. By default the frontend is built into the proxy image and served by Caddy as static files; `make dev` runs the Vite dev server behind Caddy instead.
-
-**Google sign-in (optional).** Create an OAuth web client in the [Google Cloud Console](https://console.cloud.google.com/), set `GOOGLE_CLIENT_ID` in `.env` and `GOOGLE_CLIENT_SECRET` in `.env.secrets`, and register the redirect URI `https://localhost:8443/api/auth/google/redirect/callback` exactly. Never commit the client secret.
+- **HTTPS.** Caddy is the only service with a port on the host. By default the application runs at `https://localhost:8443` (`HTTPS_PORT=8443`, `PUBLIC_ORIGIN=https://localhost:8443`), and the API is served under `/api`. Caddy issues the TLS certificate from its own local CA, which is kept in a Docker volume. By default the frontend is built into the proxy image and served by Caddy as static files; `make dev` runs the Vite dev server behind Caddy instead.
+- **Google sign-in (optional).** Create an OAuth web client in the [Google Cloud Console](https://console.cloud.google.com/), set `GOOGLE_CLIENT_ID` in `.env` and `GOOGLE_CLIENT_SECRET` in `.env.secrets`, and register the redirect URI `https://localhost:8443/api/auth/google/redirect/callback` exactly. Never commit the client secret.
 
 ### Run the project
 
@@ -126,8 +125,6 @@ The Makefile lists all other targets, including test subsets per feature (`make 
 
 ## Team Information
 
-[To team: confirm the roles below]
-
 | Member | Login | Role(s) | Responsibilities |
 |---|---|---|---|
 | Bell Wong | bewong | Project Manager, Full-stack Developer | Team coordination and planning. Authentication (password, Google OAuth, 2FA), user management, API integration, real-time notifications and presence, security, testing and CI. |
@@ -154,7 +151,7 @@ The Makefile lists all other targets, including test subsets per feature (`make 
 | API and database access | spyun | bewong |
 | Infrastructure (Docker, configuration, deployment) | bewong | dlippelt, spyun |
 
-- **Sub-teams and code review.** Each feature was handled by at least two members: the lead and a reviewer who knew the context. Over the project the team opened 99 pull requests and submitted 323 reviews; on 44 pull requests a reviewer requested changes before approving.
+- **Sub-teams and code review.** Each feature was handled by at least two members: the lead and a reviewer who knew the context. Over the project the team opened 110+ pull requests and submitted 360+ reviews; on 80+ pull requests a reviewer requested changes before approving.
 - **Task management.** PRD features became Linear tickets (`FT-xxx`). Each ticket was implemented on its own branch and merged through a reviewed GitHub pull request, with CI on every pull request.
 - **Parallel development.** Pages were often built against mock data while the endpoints were being written, and connected once the API was ready.
 - **Meetings.** The whole team met weekly to report progress and decide design changes; sub-teams met whenever they needed to.
@@ -221,12 +218,12 @@ Every foreign key to `users` uses `ON DELETE CASCADE`, so deleting an account re
 | Web interface and design system | Landing page, menus, settings, side bar, popups, 404 page; shared palette, fonts, mixins and 20+ reusable components. | dlippelt (UI), bewong (integration) |
 | Dungeon exploration | Generated rooms and hallways, enemies that spot and chase players, an exit that unlocks when the level is cleared. | jboon, tmitsuya |
 | Card-based combat | Weighted deck, equation evaluation, combos, solvable target numbers, animations and timed turns. | tmitsuya, jboon |
-| Game UI and React↔Phaser bridge | HP and MP bars, combat buttons, turn timer, target numbers, level indicator, game menu (pauses the timer) and game over screen. | dlippelt (tmitsuya: online variant) |
+| Game UI and React↔Phaser bridge | HP and MP bars, combat buttons, turn timer, target numbers, level indicator, game menu (pauses the timer) and game over screen. | dlippelt, tmitsuya (online variant) |
 | Single player and local co-op | Play alone, or two players on one keyboard with a shared camera and co-op rules for death, revival and the exit. | jboon, tmitsuya, dlippelt (local co-op) |
 | Online co-op | Two players on separate computers; the server runs the map, physics, enemies and combat, with reconnection and resume from the lobby. | tmitsuya, jboon |
 | Game customization | Choose which operators appear in combat, before each game or on the Settings page; remembered per user. Online co-op uses the host's choice. | dlippelt, tmitsuya |
 | How to Play manual | Illustrated manual with zoomable images. | dlippelt |
-| Authentication | Username and password, Google sign-in with PKCE (link and unlink), TOTP 2FA, and session expiration handling. | bewong, spyun (UI: dlippelt) |
+| Authentication | Username and password, Google sign-in with PKCE (link and unlink), TOTP 2FA, and session expiration handling. | bewong, spyun, dlippelt (UI) |
 | Profiles and friends | Own and public profiles with avatar upload, friend requests, and live online status. | bewong, dlippelt, spyun |
 | Chat | Real-time 1:1 chat between friends with persistent history. | spyun, dlippelt, bewong |
 | Lobbies and invitations | Create, browse and join lobbies, lobby chat, host handover, and expiring invitations. A single-player game cannot be started from inside a lobby. | spyun, bewong, tmitsuya, dlippelt |
@@ -317,8 +314,6 @@ Pull request numbers are given as evidence; the module documents describe the wo
    - **Connection handling:** single-use tickets for the game socket (#97), reload fixes (#96), the connection overlay with automatic reconnection (#102), and slow-connection improvements (#113).
    - **Lobby and game session:** resume, leave and host handover while a game is running (#99).
    - **End of the online game:** the win and lose conditions decided by the server (#121), and moving the surviving players to the next level with HP and MP restored (#123).
-   - **Code review:** reviewed 36 pull requests by other members, mainly game scene and the game server and frontend/backend features.
-   - **Documentation**: the initial README and its structure (#94).
 - **Challenges**:
    - **Generating varied but playable hands**. Sampling cards from fixed weights often dealt the same value several times or a hand without operators. I made the generation dynamic: every card drawn lowers the weight of its value, the weights are normalized with a softmax, and every hand is guaranteed at least one operator and two numbers. On top of that, target numbers are only built from formulas the hand can reach, with limited retries, a valid fallback and no division by zero (#9, #19, #58).
    - **Keeping animations in step with the combat logic.** Dealing, selecting, attacking and taking damage are chains of Phaser tweens, and the next step of the combat must not run before the animation has finished. Otherwise the screen showed a state the logic had already left: for example, clicking redraw quickly made a card jump to a selection slot for a moment before moving back to the hand. I chained the steps through the tweens’ completion callbacks and disabled the attack and redraw buttons while a chain is running (#44, #58, #110).
@@ -357,20 +352,12 @@ Pull request numbers are given as evidence; the module documents describe the wo
 7. [Docker](https://docs.docker.com), [Caddy](https://caddyserver.com/docs/) and [MDN Web Docs](https://developer.mozilla.org).
 8. [pytest](https://docs.pytest.org) and [Vitest](https://vitest.dev) documentation.
 
-[To team: add the references you actually used and remove any you did not]
-
 ### Use of AI
-
-[To team: describe how you used AI tools, for which tasks and which parts of the project.]
 
 - **bewong**: AI tool was used as an learning assistants throughout the project. It supported architectural discussions, understanding unfamiliar technologies,  exploring implementation alternatives  and helping identify potential edge cases.
 - **jboon**: I used AI for research, debugging, code design, and translating code from TypeScript to Python. It worked well as an alternative to reading the Phaser docs. It gave me code examples and explanations of how Phaser objects work, which helped me build the Game Scene and its related Game Objects. It also helped me explore algorithms for procedural dungeon generation, build a state machine, and understand how an authoritative server works and what it looks like. Finally, it was a great tool for translating specific object types, data structures, and code from TypeScript to Python for the backend.
 - **dlippelt**: I used AI tools to learn unfamiliar frameworks and concepts, explore and compare approaches, and discover edge cases. I also used them for debugging, for reviewing my code after the first implementation (checking their suggested fixes before applying them), and for writing pull request descriptions. I generated the menu and combat backgrounds and the Attack and Redraw button icons with an AI image generator.
-- **tmitsuya**: I used Claude Code as an assistant for the online co-op game:
-   - Design discussions (server-authoritative architecture in combats, fixed-tick game loop, snapshot / event synchronization, interpolation)
-   - Code proposals that were then reviewed, rewritten and integrated by hand (backend combat logic, multiplayer scenes and synchronization on the frontend);
-   - Additional code review of pushed branches, debugging help, and refining wording for pull request descriptions and commit messages.
-   - All AI-assisted code was read, tested and often restructured.
+- **tmitsuya**: I used Claude Code as an assistant for architecture discussions (a server-authoritative combat system, the fixed-tick game loop, snapshot / event synchronization, interpolation), code proposals that I then reviewed, rewrote and integrated by hand (backend combat logic, the multiplayer scenes and synchronization on the frontend), additional code review of pushed branches, debugging help, and refining wording for pull request descriptions and commit messages.
 - **spyun**: For the backend and infrastructure, I used AI tools to learn new technologies, compare approaches and double-check my code for edge cases. I reviewed and tested everything myself before committing.
 
 ---
