@@ -11,6 +11,7 @@ import { RoutePath } from "../../src/utils/utils";
 const mocks = vi.hoisted(() => ({
     lobbies: {} as Record<string, { id: number; in_game: boolean; members: { role: string; user: { id: number; username: string } }[] }>,
     lobbyListStatus: "ready" as "loading" | "ready" | "error",
+    lobbySwitchPending: false,
     loadLobby: vi.fn(),
     joinLobby: vi.fn(),
     leaveLobby: vi.fn(),
@@ -76,6 +77,7 @@ describe("Lobby history navigation", () => {
         vi.resetAllMocks();
         globalThis.IS_REACT_ACT_ENVIRONMENT = true;
         mocks.lobbyListStatus = "ready";
+        mocks.lobbySwitchPending = false;
         mocks.lobbies = {
             "7": { id: 7, in_game: false, members: [{ role: "host", user: { id: 2, username: "bob" } }] },
             "8": { id: 8, in_game: false, members: [{ role: "host", user: { id: 3, username: "charlie" } }] },
@@ -205,6 +207,36 @@ describe("Lobby history navigation", () => {
         expect(location).toBe(browser);
         expect(mocks.joinLobby).toHaveBeenCalledTimes(2);
         expect(mocks.lobbies["8"].members.some(m => m.user.id === 1)).toBe(true);
+    });
+
+    it("does not go back while an invitation switch is pending, so the new lobby replaces the old entry", async () => {
+        await render();
+        await act(async () => navigate(lobbyPath));
+        expect(location).toBe(lobbyPath);
+
+        // Accepting an invitation to lobby 8: the old lobby's membership
+        // update arrives before the switch response.
+        mocks.lobbySwitchPending = true;
+        mocks.lobbies["7"].members = mocks.lobbies["7"].members.filter(m => m.user.id !== 1);
+        await render();
+        expect(location).toBe(lobbyPath);
+
+        // The switch response arrives: the invite card replaces the old entry.
+        mocks.lobbies["8"].members.push({ role: "guest", user: { id: 1, username: "alice" } });
+        mocks.lobbySwitchPending = false;
+        await act(async () => navigate(`${RoutePath.mpLobby}/8`, { replace: true }));
+        expect(location).toBe(`${RoutePath.mpLobby}/8`);
+
+        await act(async () => navigate(-1));
+        expect(location).toBe(browser);
+    });
+
+    it("goes back when removed from the lobby without a pending switch", async () => {
+        await render();
+        await act(async () => navigate(lobbyPath));
+        mocks.lobbies["7"].members = mocks.lobbies["7"].members.filter(m => m.user.id !== 1);
+        await render();
+        expect(location).toBe(browser);
     });
 
     it("does not join a stale lobby even when its entry was the initial URL", async () => {

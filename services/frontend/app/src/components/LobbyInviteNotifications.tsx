@@ -20,7 +20,7 @@ interface IInviteNotificationCard
 // When A disappears and B becomes first, B starts with a clean state.
 function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificationCard)
 {
-    const { currentLobby: membership, switchToInvitedLobby, dismissLobbyInvite } = useLobbies();
+    const { currentLobby: membership, switchToInvitedLobby, dismissLobbyInvite, setLobbySwitchPending } = useLobbies();
     const navigate = useNavigate();
     const location = useLocation();
     const hasActiveGame = useContext(ActiveGameContext);
@@ -62,6 +62,8 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
 
         setJoining(true);
         setError(ErrorType.none);
+        // Holds back the old Lobby page's redirect until we have navigated.
+        setLobbySwitchPending(true);
 
         try
         {
@@ -90,6 +92,9 @@ function InviteNotificationCard({ invite, remainingInvites }: IInviteNotificatio
         }
         finally
         {
+            // Cleared after navigate(), in the same render, so the old lobby
+            // entry is already replaced when the Lobby page could redirect.
+            setLobbySwitchPending(false);
             setJoining(false);
         }
     }

@@ -399,7 +399,7 @@ export default function Lobby()
 function LobbyPage()
 {
 	const { error, setError } = useError();
-	const { lobbies, lobbyListStatus, loadLobby, joinLobby, } = useLobbies();
+	const { lobbies, lobbyListStatus, lobbySwitchPending, loadLobby, joinLobby, } = useLobbies();
 	const { lobbyID } = useParams();
 	const user = useCurrentUser();
 	const location = useLocation();
@@ -485,6 +485,11 @@ function LobbyPage()
         return <Background/>;
 
     if (joinStatus === JoinStatus.pending)
+        return <Background/>;
+
+    // Accepting an invitation replaces this entry with the new lobby. The old
+    // lobby's membership update can arrive first: don't go back meanwhile.
+    if (lobbySwitchPending && (!lobby || !isMember))
         return <Background/>;
 
     if (joinStatus === JoinStatus.ok && !isMember)

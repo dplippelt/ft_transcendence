@@ -65,6 +65,8 @@ interface ILobbiesContext
     currentLobby: LobbyData | undefined;
     lobbyListStatus: LobbyListStatus;
     lobbyInvites: LobbyInvite[];
+    lobbySwitchPending: boolean;
+    setLobbySwitchPending: (pending: boolean) => void;
     resetLobbies: () => void;
     refreshLobbies: () => Promise<void>;
     loadLobby: (lobbyID: LobbyID) => Promise<LobbyData>;
@@ -189,6 +191,10 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
     const [lobbies, setLobbies] = useState<Lobbies>({});
     const [lobbyInvites, setLobbyInvites] = useState<LobbyInvite[]>([]);
     const [startedMultiGame, setStartedMultiGame] = useState<StartedMultiGame | null>(null);
+    // True while an accepted invitation is switching lobbies, until the new
+    // lobby has been navigated to. The old lobby's membership update can
+    // arrive before the switch response, so the Lobby page must not redirect.
+    const [lobbySwitchPending, setLobbySwitchPending] = useState(false);
     // Included token and id to ensure lobby info belongs to specific user instead of global loading status
     const [lobbySnapshot, setLobbySnapshot] = useState<{
         token: string;
@@ -233,6 +239,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         setLobbySnapshot(null);
         setLobbyInvites([]);
         setStartedMultiGame(null);
+        setLobbySwitchPending(false);
     }, []);
 
     const refreshLobbies = useCallback(async () =>
@@ -734,6 +741,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         currentLobby,
         lobbyListStatus,
         lobbyInvites,
+        lobbySwitchPending,
         startedMultiGame,
         resetLobbies,
         refreshLobbies,
@@ -751,11 +759,13 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         loadLobbyMessages,
         sendLobbyChatMessage,
         clearStartedMultiGame,
+        setLobbySwitchPending,
     }), [
         lobbies,
         currentLobby,
         lobbyListStatus,
         lobbyInvites,
+        lobbySwitchPending,
         startedMultiGame,
         resetLobbies,
         refreshLobbies,
@@ -773,6 +783,7 @@ export default function LobbiesProvider({ children }: { children: ReactNode })
         loadLobbyMessages,
         sendLobbyChatMessage,
         clearStartedMultiGame,
+        setLobbySwitchPending,
     ]);
     
     return (

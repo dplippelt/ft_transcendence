@@ -44,6 +44,7 @@ vi.mock("../../src/contexts/LobbiesContext", () => ({
         currentLobby: mocks.currentLobby,
         lobbyInvites: mocks.lobbyInvites,
         switchToInvitedLobby: mocks.switchToInvitedLobby,
+        setLobbySwitchPending: vi.fn(),
         dismissLobbyInvite: mocks.dismissLobbyInvite,
         lobbyListStatus: mocks.lobbyListStatus,
         startedMultiGame: mocks.startedMultiGame,
