@@ -3,7 +3,7 @@ import LegalPage, { CONTACT_URL, type ILegalSection } from "./LegalPage";
 import { RoutePath } from "../../utils/utils";
 import styles from "./Legal.module.scss";
 
-export const LAST_UPDATED = "06 December 2026";
+export const LAST_UPDATED = "19 December 2026";
 
 const sections: ILegalSection[] = [
 	{
@@ -93,7 +93,7 @@ const sections: ILegalSection[] = [
 		body: (
 			<div className={styles.paragraph}>
 				You can stop using Math Crawler at any time and delete your account on your profile page. The <Link className={styles.link} to={RoutePath.privacy}>Privacy Policy</Link> explains
-				what deletion currently removes and what it keeps.
+				what deleting your account removes.
 			</div>
 		),
 	},

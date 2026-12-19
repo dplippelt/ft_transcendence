@@ -3,7 +3,7 @@ import LegalPage, { CONTACT_URL, type ILegalSection } from "./LegalPage";
 import { RoutePath } from "../../utils/utils";
 import styles from "./Legal.module.scss";
 
-export const LAST_UPDATED = "06 December 2026";
+export const LAST_UPDATED = "19 December 2026";
 
 const sections: ILegalSection[] = [
 	{
@@ -103,7 +103,7 @@ const sections: ILegalSection[] = [
 		body: (
 			<>
 				<ul>
-					<li>Account data, friendships and direct messages are kept for as long as your account exists. Nothing is deleted automatically.</li>
+					<li>Account data, friendships and direct messages are kept for as long as your account exists and are deleted when you delete it (see below). Nothing is deleted automatically before that.</li>
 					<li>Lobby chat messages are deleted when the lobby closes.</li>
 					<li>Connection tickets expire after 30 seconds and lobby invitations after 10 minutes.</li>
 					<li>Google sign-in data expires after 10 minutes and can be used only once. We store only hashes of it.</li>
@@ -112,17 +112,19 @@ const sections: ILegalSection[] = [
 					<li>Removing a friend ends the friendship but does not delete your earlier messages with them.</li>
 					<li>Unlinking your Google account removes the link but keeps the name and picture already taken from it, unless you change them.</li>
 				</ul>
-				<div className={styles.paragraph}><strong>Deleting your account.</strong> You can delete your account yourself on your profile page. Here is what currently happens when you do:</div>
-				<ul>
-					<li>Your account is deactivated, so you can no longer log in and other players can no longer find you.</li>
-					<li>Your avatar (uploaded or from Google) and two-factor authentication data are deleted.</li>
-					<li>Your username and email are renamed with a "deleted" marker.</li>
-				</ul>
-				<div className={styles.paragraph}>
-					Some data is currently not removed: your display name, your password hash, your past direct and lobby messages, your friendships,
-					and the account record itself. Your original username and email can still be read within the renamed values. If you
-					want these erased as well, contact us.
-				</div>
+					<div className={styles.paragraph}><strong>Deleting your account.</strong> You can delete your account yourself on your profile page. This is permanent and cannot be undone. When you delete it:</div>
+					<ul>
+						<li>Your account details are deleted: your username, display name, email address, password hash and any linked Google account.</li>
+						<li>Your avatar and two-factor authentication data are deleted.</li>
+						<li>Your friendships and friend requests, both sent and received, are deleted.</li>
+						<li>All direct messages you sent or received are deleted, so they also disappear for the friends you chatted with.</li>
+						<li>You leave any lobby you are in, and your lobby chat messages and lobby invitations are deleted.</li>
+						<li>You are logged out on all devices.</li>
+						<li>Your username and email address can be used again for a new account.</li>
+					</ul>
+					<div className={styles.paragraph}>
+						Deleting your account does not remove server logs that contain your IP address. They are kept until the server is reset.
+					</div>
 			</>
 		),
 	},
