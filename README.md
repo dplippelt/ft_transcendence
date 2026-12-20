@@ -23,7 +23,7 @@ Beyond developing a complete web application, the project focuses on teamwork, p
 9. [Individual Contributions](#individual-contributions)
 10. [Resources](#resources)
 11. [Known Limitations](#known-limitations)
-12. [License and Credits](#license-and-credits)
+12. [Credits](#credits)
 
 ---
 
@@ -384,7 +384,7 @@ Pull request numbers are given as evidence; the module documents describe the wo
 
 ---
 
-## License and Credits
+## Credits
 
 - Math Crawler was developed by bewong, jboon, dlippelt, tmitsuya and spyun as part of the 42 curriculum.
 - Fonts: m6x11plus by Daniel Linssen (itch.io); Cinzel, Cinzel Decorative, Crimson Pro and Lato (Google Fonts).
