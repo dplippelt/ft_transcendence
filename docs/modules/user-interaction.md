@@ -6,7 +6,7 @@
 
 ## Why we chose it
 
-Math Crawler is designed around cooperative gameplay. Profiles, friendships, chat, presence and invitations create a social environment that allows players to find friends, communicate and organize cooperative games.
+Math Crawler can played cooperatively. Profiles, friendships, chat, presence and invitations create a social environment that allows players to find friends, communicate and organize cooperative games.
 
 These features are interconnected rather than independent, making consistent user relationships and shared application state important architectural considerations.
 

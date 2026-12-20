@@ -23,7 +23,7 @@ Players use different browsers, and a browser game that only works in one of the
 
 ## Browser-specific limitations
 
-- **Firefox and the local certificate**: Firefox can use its own certificate store. If it still shows a warning after `caddy-root.crt` was trusted in the operating system, import the certificate in Firefox under Settings → Privacy & Security → Certificates → View Certificates → Authorities.
+- **The local certificate**: every browser needs `caddy-root.crt` to be trusted before it opens the application without a warning (see Instructions in the README). Google Chrome and Brave use the operating system's certificate store, so importing it there once covers both. Firefox can use its own certificate store instead: if it still shows a warning after the certificate was trusted in the operating system, also import it in Firefox under Settings → Privacy & Security → Certificates → View Certificates → Authorities.
 
 ---
 
@@ -32,8 +32,11 @@ Players use different browsers, and a browser game that only works in one of the
 - **Different engines, one look.** Chromium and Firefox style form controls with different pseudo-elements, and their default styles differ. Styling each control for both engines, and drawing controls ourselves where needed, keeps the interface the same everywhere.
 - **Browser updates.** A browser update changed the look of the default checkbox. Drawing it with our own CSS removed that dependency (#126).
 - **Detecting capabilities instead of browsers.** Checking for a keyboard through media queries works the same in every browser, while user-agent strings are unreliable and Brave reports itself as Chrome.
+- **Signing in with Google in every browser.** Google's sign-in library behaves differently per browser: Chrome uses FedCM, its built-in sign-in prompt; Firefox does not support FedCM and falls back to popups and iframes, which its stricter cookie protection can break; and Brave blocks Google sign-in buttons on other sites by default. We replaced the library with a server-side redirect flow: the whole tab goes to Google and back, which every browser handles the same way (#93).
+
 
 **Contributions**
 
 - All members: development and day-to-day testing in Firefox, Google Chrome and Brave.
 - dlippelt: Cross-browser styling and keyboard detection (#3, #12, #87, #100, #126).
+- bewong: Google sign-in through a server-side redirect instead of popups and FedCM (#93).

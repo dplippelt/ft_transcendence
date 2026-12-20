@@ -6,7 +6,7 @@
 
 ## Why we chose it
 
-Co-op is the heart of Math Crawler. Online co-op lets two friends play together from separate computers, starting from a lobby.
+We wanted players to be able to play Math Crawler together across distance. Online co-op lets two friends play together from separate computers, starting from a lobby.
 
 ---
 
