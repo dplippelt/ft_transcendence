@@ -110,8 +110,9 @@ export class MultiGameManagerScene extends Scene {
     this._isGameMenuOpen = open;
   }
 
-  /* Disables keyboard input and capture for the game scenes while the chat is focused
-   * (or the game is not visible), so keys like WASD and Backspace reach the chat input.
+  /* Stops the game scenes from reading keys and turns off the (global) key capture while
+   * the chat is focused (or the game is not visible), so keys like WASD and Backspace
+   * reach the chat input.
    * Also disabled while the game menu is open: an online game can't be paused, so this
    * stops the player from moving or playing cards behind the menu.
    * Applied every frame instead of on change: MultiGameScene is re-created on reconnect and
