@@ -31,6 +31,9 @@ export class MultiGameManagerScene extends Scene {
   private _fixedTimeStep: number | null = null;
   private _elapsedTime: number = 0;
   private _isGameOver: boolean = false;
+  private _isGameVisible: boolean = true;
+  private _isChatFocused: boolean = false;
+  private _isGameMenuOpen: boolean = false;
 
   constructor() {
     super("multi-game-manager");
@@ -75,12 +78,70 @@ export class MultiGameManagerScene extends Scene {
         this._gameSocket.sendAction(NONE_ACTION);
       }
     }, 1000);
+
+    this.input.keyboard?.on("keydown-ESC", () => {
+      if (!this._isGameVisible) {
+        return; // Ignore ESC when game is not visible.
+      }
+      EventBus.emit(GameEvent.gameMenu);
+    });
+
+    EventBus.addListener(GameEvent.gameVis, this.onGameVisChange, this);
+    EventBus.addListener(GameEvent.chatFocus, this.onChatFocusChange, this);
+    EventBus.addListener(GameEvent.gameMenuVis, this.onGameMenuVisChange, this);
+
     this.events.once(Phaser.Scenes.Events.DESTROY, () => {
       window.clearInterval(keepAlive);
+      EventBus.removeListener(GameEvent.gameVis, this.onGameVisChange, this);
+      EventBus.removeListener(GameEvent.chatFocus, this.onChatFocusChange, this);
+      EventBus.removeListener(GameEvent.gameMenuVis, this.onGameMenuVisChange, this);
     });
   }
 
+  private onGameVisChange(visible: boolean) {
+    this._isGameVisible = visible;
+  }
+
+  private onChatFocusChange(focused: boolean) {
+    this._isChatFocused = focused;
+  }
+
+  private onGameMenuVisChange(open: boolean) {
+    this._isGameMenuOpen = open;
+  }
+
+  /* Stops the game scenes from reading keys and turns off the (global) key capture while
+   * the chat is focused (or the game is not visible), so keys like WASD and Backspace
+   * reach the chat input.
+   * Also disabled while the game menu is open: an online game can't be paused, so this
+   * stops the player from moving or playing cards behind the menu.
+   * Applied every frame instead of on change: MultiGameScene is re-created on reconnect and
+   * its KeyboardComponent calls enableGlobalCapture() when the local player spawns. */
+  private updateGlobalCapture() {
+    const shouldCapture = this._isGameVisible && !this._isChatFocused && !this._isGameMenuOpen;
+
+    // Per scene: stop the game/combat scenes from reading keys
+    for (const scene of [this._gameScene, this._combatScene]) {
+      const keyboard = scene?.input?.keyboard;
+      if (!keyboard) {
+        continue;
+      }
+
+      if (keyboard.enabled && !shouldCapture) {
+        keyboard.resetKeys(); // so a held key doesn't keep the player moving
+      }
+      keyboard.enabled = shouldCapture;
+    }
+    // Global (shared KeyboardManager): whether the browser's default key handling is prevented
+    if (shouldCapture) {
+      this.input.keyboard?.enableGlobalCapture();
+    } else {
+      this.input.keyboard?.disableGlobalCapture();
+    }
+  }
+
   update(time: number, delta: number) {
+    this.updateGlobalCapture();
     const socket = this._gameSocket;
     if (!socket?.isOpen || !this._fixedTimeStep) {
       return;

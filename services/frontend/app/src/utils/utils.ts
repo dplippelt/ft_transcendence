@@ -98,6 +98,7 @@ export enum RouteParam
 export enum GameEvent
 {
 	gameMenu = "game-menu",
+	gameMenuVis = "game-menu-visibility",
 	gameVis = "game-visibility",
 	chatFocus = "chat-focused",
 	gameState = "game-state",

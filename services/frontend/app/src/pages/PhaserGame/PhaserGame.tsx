@@ -120,6 +120,7 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
     EventBus.removeListener(GameEvent.gameVis);
     EventBus.removeListener(GameEvent.chatFocus);
     EventBus.removeListener(GameEvent.gameMenu);
+    EventBus.removeListener(GameEvent.gameMenuVis);
     EventBus.removeListener(GameEvent.blur);
     EventBus.removeListener(CombatEvent.initPlayerHP);
     EventBus.removeListener(CombatEvent.updatePlayerHP);
@@ -340,6 +341,11 @@ export default function PhaserGame( { gameRef } : IPhaserGame )
   // listeners for these events and resets gameState, so this forces
   // re-registration when a new game starts from the Game Over screen
   [location.pathname, isGameURL, gameState, gameType, requiresLogin, loggedIn, auth.status, sessionExpired, opsMask, gameURLParams, redirectToGameUrl, cleanupGame, gameRef, offlineGameRestriction, setError, navigate, isOnline, hasStrayOps, sessionId, staleGameEntry]);
+
+  // Online games can't pause, so MultiGameManagerScene uses this to ignore player input while the menu is open
+  useEffect(() => {
+    EventBus.emit(GameEvent.gameMenuVis, gameMenuVis);
+  }, [gameMenuVis]);
 
   useEffect(() => {
     function updateInCombat( inCombat: boolean ) { setInCombat(inCombat); }

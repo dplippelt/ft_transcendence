@@ -159,11 +159,17 @@ export class GameManagerScene extends Scene {
   private updateGlobalCapture() {
     const shouldCapture = this._isGameVisible && !this._isChatFocused;
 
+    // Per scene: stop the game/combat scenes from reading keys
     for (const scene of this.getActiveScenes()) {
-      if (scene.input.keyboard) scene.input.keyboard.enabled = shouldCapture;
-
-      if (shouldCapture) scene.input.keyboard?.enableGlobalCapture();
-      else scene.input.keyboard?.disableGlobalCapture();
+      if (scene.input.keyboard) {
+        scene.input.keyboard.enabled = shouldCapture;
+      }
+    }
+    // Global (shared KeyboardManager): whether the browser's default key handling is prevented
+    if (shouldCapture) {
+      this.input.keyboard?.enableGlobalCapture();
+    } else {
+      this.input.keyboard?.disableGlobalCapture();
     }
   }
 
