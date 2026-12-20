@@ -80,7 +80,9 @@ export class MultiGameManagerScene extends Scene {
     }, 1000);
 
     this.input.keyboard?.on("keydown-ESC", () => {
-      if (!this._isGameVisible) return; // Ignore ESC when game is not visible.
+      if (!this._isGameVisible) {
+        return; // Ignore ESC when game is not visible.
+      }
       EventBus.emit(GameEvent.gameMenu);
     });
 
@@ -117,19 +119,23 @@ export class MultiGameManagerScene extends Scene {
   private updateGlobalCapture() {
     const shouldCapture = this._isGameVisible && !this._isChatFocused && !this._isGameMenuOpen;
 
+    // Per scene: stop the game/combat scenes from reading keys
     for (const scene of [this._gameScene, this._combatScene]) {
       const keyboard = scene?.input?.keyboard;
-      if (!keyboard)
+      if (!keyboard) {
         continue;
+      }
 
-      if (keyboard.enabled && !shouldCapture)
+      if (keyboard.enabled && !shouldCapture) {
         keyboard.resetKeys(); // so a held key doesn't keep the player moving
+      }
       keyboard.enabled = shouldCapture;
-
-      if (shouldCapture)
-        keyboard.enableGlobalCapture();
-      else
-        keyboard.disableGlobalCapture();
+    }
+    // Global (shared KeyboardManager): whether the browser's default key handling is prevented
+    if (shouldCapture) {
+      this.input.keyboard?.enableGlobalCapture();
+    } else {
+      this.input.keyboard?.disableGlobalCapture();
     }
   }
 
