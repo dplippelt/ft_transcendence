@@ -50,7 +50,7 @@ Players explore procedurally generated dungeons. When a monster catches them, a 
 
 ### Platform
 
-Google Chrome (latest stable) on desktop. A keyboard is required to play; the application shows a warning on devices that might not have one.
+Desktop browsers: Google Chrome (latest stable, our default), Mozilla Firefox and Brave. A keyboard is required to play; the application shows a warning on devices that might not have one.
 
 ---
 
@@ -250,7 +250,8 @@ Every foreign key to `users` uses `ON DELETE CASCADE`, so deleting an account re
 | 10 | Modules of choice | Major | Cooperative dungeon crawler (complete web-based cooperative game) | 2 | jboon, tmitsuya, dlippelt | [custom-cooperative-game.md](docs/modules/custom-cooperative-game.md) |
 | 11 | Gaming and UX | Major | Remote players | 2 | tmitsuya, jboon | [remote-players.md](docs/modules/remote-players.md) |
 | 12 | Gaming and UX | Minor | Game customization options | 1 | dlippelt, tmitsuya | [game-customization.md](docs/modules/game-customization.md) |
-|  |  |  | **Total** | **17** |  |  |
+| 13 | Accessibility and Internationalization | Minor | Support for additional browsers | 1 | bewong, jboon, dlippelt, tmitsuya, spyun | [additional-browsers.md](docs/modules/additional-browsers.md) |
+|  |  |  | **Total** | **18** |  |  |
 
 Module 10 is our custom module. The listed "complete web-based game" module requires users to play against each other, while Math Crawler is cooperative. Its document explains why we chose it, the technical challenges it addresses, the value it adds and why it deserves Major status. Each module's document in `docs/modules/` describes why we chose it, how it was implemented and its technical challenges.
 
@@ -374,7 +375,7 @@ Pull request numbers are given as evidence; the module documents describe the wo
 
 ## Known Limitations
 
-1. **Browsers and devices**: Google Chrome on desktop is the supported setup. Firefox and Safari were tested during development but not fully verified. A keyboard is required.
+1. **Browsers and devices**: Google Chrome, Mozilla Firefox and Brave on desktop are supported. Browser-specific limitations are listed in [additional-browsers.md](docs/modules/additional-browsers.md). A keyboard is required.
 2. **Sessions**: Access tokens expire after 180 minutes, and automatic session renewal is not implemented. Users must authenticate again when their session expires. The frontend handles session invalidation centrally. Existing WebSocket connections are authenticated at connection time but are not independently revalidated against token expiration throughout their lifetime.
 3. **Online co-op**: two players per game. Sessions are kept in memory, so restarting the backend ends running games. After five failed reconnection attempts the client offers a way back to the lobby.
 4. **Refresh during a game**: refreshing during a single-player or local co-op game starts a new game, because that state only lives in the browser. An online co-op game reconnects to the running session.
